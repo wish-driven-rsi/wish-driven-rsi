@@ -157,6 +157,29 @@ def test_b2_uses_five_direct_samples_and_reports_pass_at_1():
     assert all(sample["pass"] for sample in result["samples"])
 
 
+def test_b2_samples_draw_disjoint_seeds_across_sample_indices():
+    # The runner passes seed=base+sample_index; B2's five draws per unit must not reuse
+    # another unit's seeds, or the three samples per task repeat the same generations.
+    base = 1000
+    seeds_by_sample = []
+    for sample_index in range(3):
+        llm = FakeLLM([text_result("```python\n" + SOLUTION + "```") for _ in range(5)])
+        result = run_direct_unit(
+            make_task(),
+            get_condition("B2"),
+            llm,
+            seed=base + sample_index,
+            sample_index=sample_index,
+        )
+        assert result["seed"] == base + sample_index
+        draws = [call["seed"] for call in llm.calls]
+        assert draws == [sample["seed"] for sample in result["samples"]]
+        seeds_by_sample.append(draws)
+    all_draws = [seed for draws in seeds_by_sample for seed in draws]
+    assert len(set(all_draws)) == len(all_draws) == 15
+    assert seeds_by_sample[0][0] == base
+
+
 def test_b3_is_one_call_on_the_wish_only():
     llm = FakeLLM([text_result("```python\n" + SOLUTION + "```")])
     result = run_direct_unit(make_task(), get_condition("B3"), llm)
