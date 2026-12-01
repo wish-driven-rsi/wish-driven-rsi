@@ -86,7 +86,8 @@ the specification gap. Generic questions actively hurt, withholding the targeted
 hurts more, and writing acceptance tests first from inputs-only visible tests is disastrous,
 although in all three conditions many episodes end before any solution is written
 (Section~\ref{sec:failures}). The detector's ranking is mostly source identity: a
-source-only baseline matches it, and within a single benchmark it is near chance.
+source-only baseline matches it, and within a benchmark it is near chance wherever there are
+enough positives to measure.
 
 The rest of the report gives the design and corrected protocol (Section~\ref{sec:approach}),
 the measured run and its results (Section~\ref{sec:experiments}), the limitations that bound
@@ -387,9 +388,11 @@ matches or beats the encoder: AUROC 0.963 against 0.952 on constraints, 0.921 ag
 examples and 0.722 against 0.744 on error behaviour. The labels are largely determined by
 source: every BigCodeBench train task has constraints and examples, and 30\% have error
 behaviour, against 17\% and 8\% constraints for HumanEval+ and MBPP+. Within a single source
-the encoder is near chance: constraints AUROC 0.468 on HumanEval+ (10 of 60 positive) and
-0.534 on MBPP+ (14 of 171), and error behaviour 0.516 on BigCodeBench (80 of 269); centring its
-scores by source leaves AUROC between 0.44 and 0.58. The detector therefore learns
+the encoder is near chance wherever there are enough positives to measure: constraints AUROC
+0.468 on HumanEval+ (10 of 60 positive) and 0.534 on MBPP+ (14 of 171), and error behaviour
+0.516 on BigCodeBench (80 of 269). The HumanEval+ and MBPP+ error-behaviour subsets have only 4
+and 1 positives, so their AUROCs (0.728 and 0.906) are inconclusive. Centring the
+encoder's scores by source leaves AUROC between 0.44 and 0.58. The detector therefore learns
 source-conditional priors, not which requirement a particular wish leaves out. H3's questions
 are still sensible, since asking a BigCodeBench task about its constraints is correct, but this
 evidence does not show per-wish silence detection.
@@ -524,7 +527,8 @@ the raw intent for 12 of 600 wishes.
 fine-tuned model, and the committed head uses 600 full-batch AdamW steps (learning rate 0.01,
 L2 0.3) rather than the proposal's three-epoch minibatch recipe; its aggregate edge over TF-IDF
 is small, and its error-behaviour F1 at 0.5 is low. A source-only baseline matches its AUROC
-and it is near chance within a single benchmark, so its scores mostly encode the task's source
+and it is near chance within a benchmark wherever the subset is large enough to measure, so its
+scores mostly encode the task's source
 (Section~\ref{sec:detector}); outer folds are also not stratified by source. The pilot does not run the L2$_c$
 single-field-drop conditions, so per-category attribution is by task subset. H5 is not
 implemented.
@@ -552,7 +556,8 @@ context, its differences from H0 and H4 cross zero, generic questions hurt, with
 targeted answers hurts more, and acceptance tests first is catastrophic under inputs-only
 visible tests; those three penalties are partly early termination, not only wrong code. The
 detector's ranking is mostly source identity: a source-only baseline matches it and it is
-near chance within a benchmark, so per-wish silence detection remains an open problem.
+near chance within a benchmark wherever there are enough positives to measure, so per-wish
+silence detection remains an open problem.
 
 The first step is to re-run the loop conditions with the corrected harness, which no longer
 ends an episode on an unparseable reply. The full study should then scale to the 300 held-out
