@@ -42,8 +42,8 @@ calibrated on deployed-style OOF scores and each task is clamped to 2-3 question
 - The encoder is frozen and the head is a single linear layer; there is no
   fine-tuning. The reported OOF numbers are the detector evidence, not a pilot
   result.
-- The `error_behaviour` F1 at the default 0.5 threshold is 0 because its
-  calibrated probability stays near the 12.6% base rate; AUROC and average
+- The `error_behaviour` F1 at the default 0.5 threshold is 0.046 because its
+  calibrated probability stays near the 17.0% base rate; AUROC and average
   precision are the informative ranking metrics for that label.
 - Platt calibration is fitted on nested out-of-fold predictions of the train split;
   the 300 held-out and 100 pilot tasks are untouched.
