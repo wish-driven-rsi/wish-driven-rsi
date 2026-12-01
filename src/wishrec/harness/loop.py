@@ -480,15 +480,22 @@ def run_direct_unit(
     run_id: str = "",
     sample_index: int = 0,
 ) -> dict:
-    """Run B2 (several direct samples) or B3 (one frontier sample) for one task."""
+    """Run B2 (several direct samples) or B3 (one frontier sample) for one task.
+
+    The runner passes ``seed = base + sample_index``, so drawing ``seed + index`` would make
+    sample ``k`` reuse four of sample ``k - 1``'s five seeds.  Draw ``index`` of sample ``k``
+    instead uses ``base + k * count + index``: draw 0 of sample 0 keeps ``base``, and no two
+    units of the same task share a draw.
+    """
     started = time.monotonic()
     count = 1 if condition.b3 else max(condition.b2_samples, 1)
+    first_draw_seed = seed + sample_index * (count - 1)
     samples = [
         _direct_one(
             task,
             condition,
             llm,
-            seed=seed + index,
+            seed=first_draw_seed + index,
             include_visible=not condition.b3,
         )
         for index in range(count)
