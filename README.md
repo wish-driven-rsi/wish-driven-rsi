@@ -1,7 +1,7 @@
 # What Does a Wish Leave Out?
 
-[![CI](https://github.com/yb2630/superagent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yb2630/superagent/actions/workflows/ci.yml)
-[![Paper](https://github.com/yb2630/superagent/actions/workflows/paper.yml/badge.svg?branch=main)](https://github.com/yb2630/superagent/actions/workflows/paper.yml)
+[![CI](https://github.com/wish-driven-rsi/wish-driven-rsi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wish-driven-rsi/wish-driven-rsi/actions/workflows/ci.yml)
+[![Paper](https://github.com/wish-driven-rsi/wish-driven-rsi/actions/workflows/paper.yml/badge.svg?branch=main)](https://github.com/wish-driven-rsi/wish-driven-rsi/actions/workflows/paper.yml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](.python-version)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -40,8 +40,8 @@ reproduced without a GPU.
 ### 1. Clone, install, test
 
 ```bash
-git clone https://github.com/yb2630/superagent.git
-cd superagent
+git clone https://github.com/wish-driven-rsi/wish-driven-rsi.git
+cd wish-driven-rsi
 uv sync --frozen
 make test
 ```
