@@ -49,7 +49,7 @@ detector:
 # Refit the final detector on the committed smoothed train wishes and write
 # results/detector-smoothed/.  CPU only; this reproduces the reported detector.
 detector-smoothed:
-	PYTHONPATH=src $(UV) run python -m wishrec.detector.train --run-id r2b \
+	PYTHONPATH=src $(UV) run python -m wishrec.detector.train --run-id r2 \
 		--smoothed-wishes results/runs/r2b-pilot/smoothing/wishes.jsonl \
 		--output results/detector-smoothed
 
