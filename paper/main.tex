@@ -47,7 +47,8 @@ at the point estimate (53.7\%, recovery 0.16) and it beats generic questioning H
 by +9.3 pp [+1.7, +17.0]; but it does not beat the ceiling or sibling-function context H4
 (51.7\%), and its difference from H0 (+1.7 pp [$-5.7$, $+9.0$]) crosses zero. Generic
 questions hurt ($-7.7$ pp), withholding H3's answers hurts ($-11.0$ pp), acceptance tests
-first is catastrophic ($-23.3$ pp), and the one-call baseline is weak (31.0\%). The detector
+first is catastrophic ($-23.3$ pp), and the one-call baseline is weak (31.0\%); these three
+penalties are partly episodes that end without a solution rather than wrong code. The detector
 is a usable ranker but not a solved component (macro-F1 0.792; AUROC 0.952 constraints,
 0.744 error behaviour, 0.632 examples). We state the corrected protocol, the per-category and
 failure evidence, and the limits of a 100-task, single-session pilot.
@@ -81,8 +82,9 @@ of the gap at the point estimate, and does so while asking fewer questions and t
 turns. It still does not reach the ceiling, and its gap over H0 and H4 crosses zero, so the
 honest claim is relative: targeting is better than generic asking, not sufficient to close
 the specification gap. Generic questions actively hurt, withholding the targeted answers
-hurts more, and writing acceptance tests first from inputs-only visible tests is disastrous.
-The detector ranks constraints well but its error-behaviour label remains weak.
+hurts more, and writing acceptance tests first from inputs-only visible tests is disastrous,
+although in all three conditions many episodes end before any solution is written
+(Section~\ref{sec:failures}). The detector ranks constraints well but its error-behaviour label remains weak.
 
 The rest of the report gives the design and corrected protocol (Section~\ref{sec:approach}),
 the measured run and its results (Section~\ref{sec:experiments}), the limitations that bound
@@ -253,8 +255,11 @@ ceiling and its difference from H0 is $+1.7$ pp [$-5.7$, $+9.0$], which crosses 
 statistically indistinguishable from H3 (H3 $-$ H4 $+2.0$ pp [$-6.3$, $+9.7$]) and from H0
 ($-0.3$ pp [$-6.0$, $+5.3$]). H3$^-$ is 11.0 points below H3 (42.7\% against 53.7\%; difference $-11.0$ pp [$-18.7$, $-2.7$]),
 so knowing the answers matters more than the act of asking them, but asking generically
-appears to cost more than it gains. H1 is 23.3 points below H0 (28.7\%), a result that is
-partly a protocol effect under inputs-only visible tests. B2's five samples raise its pass
+appears to cost more than it gains. Part of both penalties is termination rather than wrong
+code (Section~\ref{sec:failures}): 55 H3$^-$ units and 54 H2 units end without writing a
+solution, against 1 for H3 and 9 for H0. H1 is 23.3 points below H0 (28.7\%), a result that is
+partly a protocol effect under inputs-only visible tests and partly early termination (146 of
+its 300 units never write \texttt{solution.py}). B2's five samples raise its pass
 rate to 54.7\% but its first-sample pass@1 is 51.3\% ($-0.7$ pp), so extra samples are not a
 substitute for information. B3 is a weak one-call baseline at 31.0\%.
 
@@ -400,20 +405,59 @@ error behaviour on 37\%; intent is never selected.
 \end{table}
 
 \subsection{Failure analysis and interpretation}
+\label{sec:failures}
 
 Across all 2{,}700 units there are 1{,}263 passes and 1{,}437 failures under the any-sample
 rule used for pass rate (1{,}253 under first-sample pass@1). The failure buckets are dominated
 by \texttt{AssertionError} (858, 59.7\%), followed by \texttt{NoSolution} (281,
 19.6\%), \texttt{TypeError} (92, 6.4\%), \texttt{ValueError} (63, 4.4\%) and
-\texttt{AttributeError} (61, 4.2\%). The runner's \texttt{NoSolution} bucket means the agent
-never wrote \texttt{solution.py} and did not pass; the assertion bucket is a wrong
-implementation that ran. This distribution is what a hidden-suite pilot should look like: most
-failures are semantic, not infrastructure. Only 26 units time out and 8 end in
-\texttt{XMLSyntaxError}.
+\texttt{AttributeError} (61, 4.2\%). The assertion bucket is a wrong implementation that ran;
+only 26 units time out and 8 end in \texttt{XMLSyntaxError}.
+
+The runner's \texttt{NoSolution} bucket means the agent never wrote \texttt{solution.py}, and
+it is not semantic failure (Table~\ref{tab:nosolution}). In 129 of the 281 units the pilot
+harness ended the episode on a reply it could not parse as a tool call: malformed tool JSON
+(57), output truncated at the token limit (14) or prose (58). The other 152 were explicit
+\texttt{finish} calls, and 125 of the 281 had seen the inputs-only visible tests, which print
+outputs without asserting, ``pass'' on the unchanged stub. Both mechanisms concentrate in
+H1, H2 and H3$^-$, so the H1$-$H0, H2$-$H0, H3$^-$$-$H3 and H3$-$H2 contrasts partly measure
+when an episode stops rather than what the agent recovered. Excluding the harness-terminated
+units moves H1 from 0.287 to 0.381 and H2 from 0.443 to 0.477; this is a descriptive
+sensitivity check, not a corrected estimate, because the excluded units are not missing at
+random. The harness has since been changed to return feedback on an unparseable reply instead
+of ending the episode; the committed pilot predates that change.
+
+\begin{table}[!ht]
+  \centering
+  \small
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Condition & NoSolution & unparsed reply & explicit finish & stub ``passed'' & pass@1 & excl.\ unparsed \\
+    \midrule
+    H1 & 146 & 74 & 72 & 76 & 0.287 & 0.381 \\
+    H3$^-$ & 55 & 8 & 47 & 47 & 0.427 & 0.438 \\
+    H2 & 54 & 21 & 33 & 2 & 0.443 & 0.477 \\
+    B1 & 10 & 10 & 0 & 0 & 0.623 & 0.645 \\
+    H0 & 9 & 9 & 0 & 0 & 0.520 & 0.536 \\
+    H4 & 6 & 6 & 0 & 0 & 0.517 & 0.527 \\
+    H3 & 1 & 1 & 0 & 0 & 0.537 & 0.538 \\
+    \midrule
+    Total & 281 & 129 & 152 & 125 & & \\
+    \bottomrule
+  \end{tabular}
+  \caption{Why loop units ended without a solution (B2 and B3 have none). ``Unparsed reply''
+  is malformed tool JSON, truncated output or prose, on which the pilot harness ended the
+  episode; ``stub passed'' counts NoSolution units whose inputs-only visible tests passed on
+  the unchanged stub. The last column recomputes pass@1 without the unparsed-reply units, as a
+  descriptive sensitivity check. Source: \protect\path{results/analysis/nosolution_causes.json}.}
+  \label{tab:nosolution}
+\end{table}
 
 The corrected negative and positive results should be read together. Targeting is doing
 something: H3 beats H2 and recovers 16\% of the measured gap, and H3$^-$ is clearly below H3,
-so the dialogue channel matters. It is not doing enough: H3 is within 1.7 points of H0 and
+so the dialogue channel matters, although 47 of H3$^-$'s 55 NoSolution units had seen the
+stub pass its visible tests, so part of that gap is termination behaviour rather than the
+value of the answers. It is not doing enough: H3 is within 1.7 points of H0 and
 2.0 points of H4, and both intervals cross zero. Three mechanisms are plausible. First, the
 categories the detector ranks best may be the ones the model can already partly infer from the
 stub and visible tests, so the marginal value of an answer is limited. Second, H3 compiles its
@@ -462,6 +506,12 @@ is small, and its error-behaviour F1 at 0.5 is low. The pilot does not run the L
 single-field-drop conditions, so per-category attribution is by task subset. H5 is not
 implemented.
 
+\textbf{Episode termination.} The pilot harness ended an episode on any reply without a
+parseable tool call, and inputs-only visible tests pass on the unchanged stub. Together these
+produce 281 NoSolution units concentrated in H1, H2 and H3$^-$ (Table~\ref{tab:nosolution}), so
+contrasts involving those conditions mix requirement recovery with termination behaviour. A
+re-run with the corrected loop is needed to separate them.
+
 \textbf{Recovery denominator.} Recovery uses B1 and H0 measured on the same 100 tasks, so the
 denominator is itself noisy. We report paired task-level intervals for contrasts and treat
 recovery as a descriptive normalization, not a precise effect size.
@@ -477,10 +527,12 @@ null under a parser that deleted later prose from L3 and visible tests that rest
 values. But targeting does not beat the ceiling or sibling-function
 context, its differences from H0 and H4 cross zero, generic questions hurt, withholding the
 targeted answers hurts more, and acceptance tests first is catastrophic under inputs-only
-visible tests. The detector ranks constraints well but its error-behaviour label remains
-weak.
+visible tests; those three penalties are partly early termination, not only wrong code. The
+detector ranks constraints well but its error-behaviour label remains weak.
 
-The full study should scale to the 300 held-out tasks with multiple seeds and sessions, add
+The first step is to re-run the loop conditions with the corrected harness, which no longer
+ends an episode on an unparseable reply. The full study should then scale to the 300 held-out
+tasks with multiple seeds and sessions, add
 the L2$_c$ single-field conditions with examples truly removed, enlarge the error-behaviour
 sample, and test H5. It should also settle whether the generic-question penalty is a real
 property of generic dialogue or a turn-budget artifact by matching turns across clarification
@@ -510,6 +562,9 @@ All empirical numbers in this report come from the corrected run under
         executed notebook.
 \end{itemize}
 
+The NoSolution breakdown in Table~\ref{tab:nosolution} comes from
+\path{results/analysis/nosolution_causes.json}, produced from the committed units by
+\texttt{make analysis}.
 Data counts, split sizes and the corrected protocol come from \path{results/levels/stats.json}
 and \path{results/levels/manifest.json}; the detector artifact is under
 \path{results/detector-smoothed/}. The originally submitted milestone is preserved under
