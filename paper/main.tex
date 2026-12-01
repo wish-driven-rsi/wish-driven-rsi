@@ -50,7 +50,8 @@ questions hurt ($-7.7$ pp), withholding H3's answers hurts ($-11.0$ pp), accepta
 first is catastrophic ($-23.3$ pp), and the one-call baseline is weak (31.0\%); these three
 penalties are partly episodes that end without a solution rather than wrong code. The detector
 is a usable ranker but not a solved component (macro-F1 0.792; AUROC 0.952 constraints,
-0.744 error behaviour, 0.632 examples). We state the corrected protocol, the per-category and
+0.744 error behaviour, 0.632 examples), and a baseline that only knows the source benchmark
+matches it, so its ranking largely reflects which benchmark a task comes from. We state the corrected protocol, the per-category and
 failure evidence, and the limits of a 100-task, single-session pilot.
 \end{abstract}
 
@@ -84,7 +85,8 @@ honest claim is relative: targeting is better than generic asking, not sufficien
 the specification gap. Generic questions actively hurt, withholding the targeted answers
 hurts more, and writing acceptance tests first from inputs-only visible tests is disastrous,
 although in all three conditions many episodes end before any solution is written
-(Section~\ref{sec:failures}). The detector ranks constraints well but its error-behaviour label remains weak.
+(Section~\ref{sec:failures}). The detector's ranking is mostly source identity: a
+source-only baseline matches it, and within a single benchmark it is near chance.
 
 The rest of the report gives the design and corrected protocol (Section~\ref{sec:approach}),
 the measured run and its results (Section~\ref{sec:experiments}), the limitations that bound
@@ -336,8 +338,10 @@ residual: 54 pilot tasks are BigCodeBench, whose assertion-based visible tests s
 worked examples even when the examples field is deleted at L3.
 
 The targeted condition's largest gain is on constraints, which is also the category the
-detector ranks best (AUROC 0.952). That is the encouraging pattern: when the detector knows
-which field is missing and the stakeholder can supply it, H3 recovers more than H0. The gain
+detector ranks best (AUROC 0.952), although that ranking is largely source identity
+(Section~\ref{sec:detector}): every BigCodeBench task has constraints. That is the
+encouraging pattern: when the right field is asked about and the stakeholder can supply it, H3
+recovers more than H0. The gain
 is still partial: on constraints H3 passes 48.5\% against H0 45.0\% and B1 63.2\%, so most of
 the subset's specification gap remains. On examples and error behaviour the subset estimates
 are smaller, and the error subset cannot carry much weight.
@@ -364,6 +368,7 @@ are smaller, and the error subset cannot carry much weight.
 \end{table}
 
 \subsection{Detector results}
+\label{sec:detector}
 
 Table~\ref{tab:detector} gives five-fold out-of-fold detection on the 500 smoothed train
 wishes. Intent and signature/types are positive on all 500 train tasks, so their AUROC is
@@ -375,6 +380,19 @@ with Brier 0.0439 and ECE 0.0142. TF-IDF is close on the aggregate (macro-F1 0.7
 (0.744 vs 0.695); calibration is comparable (Brier 0.0470 vs 0.0439). The encoder's practical
 advantage is that it scores a raw wish without a task-specific lexical model, not that it wins
 every metric.
+
+A stronger baseline than the global prior shows what the detector learns. A predictor that
+only knows the source benchmark, fit as per-source label rates on each outer training fold,
+matches or beats the encoder: AUROC 0.963 against 0.952 on constraints, 0.921 against 0.632 on
+examples and 0.722 against 0.744 on error behaviour. The labels are largely determined by
+source: every BigCodeBench train task has constraints and examples, and 30\% have error
+behaviour, against 17\% and 8\% constraints for HumanEval+ and MBPP+. Within a single source
+the encoder is near chance: constraints AUROC 0.468 on HumanEval+ (10 of 60 positive) and
+0.534 on MBPP+ (14 of 171), and error behaviour 0.516 on BigCodeBench (80 of 269); centring its
+scores by source leaves AUROC between 0.44 and 0.58. The detector therefore learns
+source-conditional priors, not which requirement a particular wish leaves out. H3's questions
+are still sensible, since asking a BigCodeBench task about its constraints is correct, but this
+evidence does not show per-wish silence detection.
 
 Error behaviour remains the weak label: 85 positives in the 500 train tasks, average
 precision 0.315, and F1 at the deployed 0.5 threshold is 0.046 because calibrated
@@ -395,12 +413,15 @@ error behaviour on 37\%; intent is never selected.
     Prior & 0.746 & 0.577 & 0.251 & 0.442 & 0.472 & 0.0806 & 0.0096 \\
     TF-IDF & 0.789 & 0.648 & 0.871 & 0.947 & 0.695 & 0.0470 & 0.0131 \\
     Encoder & 0.792 & 0.654 & 0.632 & 0.952 & 0.744 & 0.0439 & 0.0142 \\
+    Source only & -- & -- & 0.921 & 0.963 & 0.722 & -- & -- \\
     \bottomrule
   \end{tabular}
   \caption{Five-fold out-of-fold detection on the 500 smoothed train tasks. ``Varying'' averages
   examples, constraints and error behaviour; intent and signature/types are positive on every
-  task, so their AUROC is undefined. Source:
-  \protect\path{results/runs/r2b-pilot/detector-smoothed/metrics.json}.}
+  task, so their AUROC is undefined. ``Source only'' predicts each label's rate in the task's
+  source benchmark, fit on the same outer folds; only its ranking metrics are computed. Sources:
+  \protect\path{results/runs/r2b-pilot/detector-smoothed/metrics.json} and
+  \protect\path{results/analysis/source_baseline.json}.}
   \label{tab:detector}
 \end{table}
 
@@ -502,7 +523,9 @@ the raw intent for 12 of 600 wishes.
 \textbf{Detector and levels.} The detector is a frozen encoder with a linear probe, not a
 fine-tuned model, and the committed head uses 600 full-batch AdamW steps (learning rate 0.01,
 L2 0.3) rather than the proposal's three-epoch minibatch recipe; its aggregate edge over TF-IDF
-is small, and its error-behaviour F1 at 0.5 is low. The pilot does not run the L2$_c$
+is small, and its error-behaviour F1 at 0.5 is low. A source-only baseline matches its AUROC
+and it is near chance within a single benchmark, so its scores mostly encode the task's source
+(Section~\ref{sec:detector}); outer folds are also not stratified by source. The pilot does not run the L2$_c$
 single-field-drop conditions, so per-category attribution is by task subset. H5 is not
 implemented.
 
@@ -528,7 +551,8 @@ values. But targeting does not beat the ceiling or sibling-function
 context, its differences from H0 and H4 cross zero, generic questions hurt, withholding the
 targeted answers hurts more, and acceptance tests first is catastrophic under inputs-only
 visible tests; those three penalties are partly early termination, not only wrong code. The
-detector ranks constraints well but its error-behaviour label remains weak.
+detector's ranking is mostly source identity: a source-only baseline matches it and it is
+near chance within a benchmark, so per-wish silence detection remains an open problem.
 
 The first step is to re-run the loop conditions with the corrected harness, which no longer
 ends an episode on an unparseable reply. The full study should then scale to the 300 held-out
@@ -563,8 +587,9 @@ All empirical numbers in this report come from the corrected run under
 \end{itemize}
 
 The NoSolution breakdown in Table~\ref{tab:nosolution} comes from
-\path{results/analysis/nosolution_causes.json}, produced from the committed units by
-\texttt{make analysis}.
+\path{results/analysis/nosolution_causes.json} and the source-only detector baseline in
+Table~\ref{tab:detector} from \path{results/analysis/source_baseline.json}, both produced from
+committed artifacts by \texttt{make analysis}.
 Data counts, split sizes and the corrected protocol come from \path{results/levels/stats.json}
 and \path{results/levels/manifest.json}; the detector artifact is under
 \path{results/detector-smoothed/}. The originally submitted milestone is preserved under
