@@ -399,7 +399,7 @@ section 4.
 ### Results branch / token problems
 
 The token is only passed through the git credential helper environment. If the push fails,
-check that the token has **contents write** on `yb2630/superagent`; a read-only token can
+check that the token has **contents write** on `wish-driven-rsi/wish-driven-rsi`; a read-only token can
 still clone but not push. The notebook refuses to package any file containing the token. Never
 paste a token into a cell, issue comment or the results directory.
 
