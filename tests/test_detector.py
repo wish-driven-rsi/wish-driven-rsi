@@ -346,3 +346,18 @@ def test_report_limitations_are_derived_from_the_metrics():
     assert f"{prevalence:.1%} base rate" in report
     assert f"across all {kept:,} kept tasks" in report
     assert f"in the {metrics['data']['tasks']} train tasks" in report
+
+
+@pytest.mark.parametrize(
+    "artifact", ["results/detector-smoothed", "results/runs/r2b-pilot/detector-smoothed"]
+)
+def test_committed_report_limitations_match_its_metrics(artifact):
+    """The committed report's prose must agree with the metrics it was rendered from."""
+    from pathlib import Path
+
+    metrics = json.loads(Path(f"{artifact}/metrics.json").read_text(encoding="utf-8"))
+    report = Path(f"{artifact}/report.md").read_text(encoding="utf-8")
+    error = metrics["detection"]["encoder"]["per_label"]["error_behaviour"]
+    prevalence = metrics["data"]["label_prevalence"]["error_behaviour"]
+    assert f"F1 at the default 0.5 threshold is {error['f1']:.3f}" in report
+    assert f"{prevalence:.1%} base rate" in report
