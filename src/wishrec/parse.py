@@ -106,6 +106,16 @@ def _function_signature_source(source: str, fn: ast.FunctionDef) -> str:
     start = fn.lineno - 1
     if not 0 <= start < len(lines):
         return ""
+    # A lambda in the return annotation has colons of its own; the header colon is the
+    # first depth-0 colon after the annotation ends.  Token columns count characters while
+    # the AST counts UTF-8 bytes, so convert the annotation's end column.
+    annotation_end = (0, 0)
+    if fn.returns is not None and fn.returns.end_lineno is not None:
+        last_line = lines[fn.returns.end_lineno - 1].encode("utf-8")
+        annotation_end = (
+            fn.returns.end_lineno - fn.lineno + 1,
+            len(last_line[: fn.returns.end_col_offset].decode("utf-8")),
+        )
     remaining = iter(lines[start:])
     depth = 0
     end: tuple[int, int] | None = None
@@ -117,7 +127,7 @@ def _function_signature_source(source: str, fn: ast.FunctionDef) -> str:
                 depth += 1
             elif token.string in ")]}":
                 depth -= 1
-            elif token.string == ":" and depth == 0:
+            elif token.string == ":" and depth == 0 and token.start >= annotation_end:
                 end = token.end
                 break
     except (tokenize.TokenError, IndentationError):

@@ -442,6 +442,12 @@ def test_signature_source_handles_multiline_headers_and_trailing_comments():
     )
 
 
+def test_signature_source_skips_colons_inside_a_lambda_return_annotation():
+    source = "def f(x) -> lambda: int:\n    return x\n"
+    fn = ast.parse(source).body[0]
+    assert _function_signature_source(source, fn) == "def f(x) -> lambda: int:"
+
+
 def test_signature_source_for_one_line_def_stops_at_the_header_colon():
     source = "def f(x): return x\n\nprint(1)\n"
     fn = ast.parse(source).body[0]
