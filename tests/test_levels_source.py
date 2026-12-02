@@ -17,6 +17,8 @@ from fakes import FakeDetector, FakeEndpoint, generic_response
 from wishrec.config import DERIVED_DIR, LEVELS_DIR, REPO_ROOT
 from wishrec.harness import report, runner, smoothing
 from wishrec.harness.conditions import resolve_conditions
+from wishrec.harness.config import EndpointConfig
+from wishrec.harness.llm import LLMClient
 from wishrec.harness.models import LevelsSource, load_tasks, resolve_levels
 
 V2_DIR = REPO_ROOT / "results" / "levels-v2"
@@ -261,3 +263,109 @@ def test_report_refuses_runs_on_different_levels(tmp_path):
         runs.append(run_dir)
     with pytest.raises(ValueError, match="different levels"):
         report.levels_tasks_path(runs)
+
+
+def _changed_levels(tmp_path: Path, name: str = "other") -> LevelsSource:
+    """Levels with the same task key as ``_record()`` but different record content."""
+    changed = _record()
+    changed["visible_asserts"] = "assert add(2, 2) == 4"
+    root = tmp_path / name
+    root.mkdir()
+    return resolve_levels(_levels_dir(root, records=[changed]))
+
+
+def test_a_forced_shard_on_other_levels_drops_the_old_levels_units(tmp_path, monkeypatch):
+    first = resolve_levels(_levels_dir(tmp_path))
+    second = _changed_levels(tmp_path)
+
+    def run(levels: LevelsSource, shard: int, **extra) -> dict:
+        return runner.run_units(
+            tasks=load_tasks(
+                split="pilot", tasks_path=levels.tasks_path, derived_root=levels.derived_root
+            ),
+            conditions=resolve_conditions(["H0"]),
+            run_id="levels-shards",
+            output_dir=tmp_path / "run",
+            samples=2,
+            shard=shard,
+            shards=2,
+            levels=levels,
+            progress=lambda message: None,
+            **extra,
+        )
+
+    with FakeEndpoint(handler=generic_response) as endpoint:
+        monkeypatch.setenv("VLLM_BASE_URL", endpoint.base_url)
+        monkeypatch.setenv("VLLM_TOOL_MODE", "auto")
+        monkeypatch.setattr(runner, "load_default_detector", FakeDetector)
+        run(first, 0)
+        assert run(first, 1)["summary"]["units"] == 2
+        # Shard 1's unit was made from the first levels; it must not count for the second.
+        result = run(second, 0, force=True)
+    assert result["summary"]["units"] == 1
+    assert result["manifest"]["status"] == "partial"
+    results = (tmp_path / "run" / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(results) == 1
+
+
+def test_report_refuses_a_legacy_v1_run_mixed_with_other_levels(tmp_path):
+    legacy = tmp_path / "legacy"
+    legacy.mkdir()
+    (legacy / "manifest.json").write_text("{}", encoding="utf-8")
+    recorded = tmp_path / "recorded"
+    recorded.mkdir()
+    (recorded / "manifest.json").write_text(
+        json.dumps({"levels": resolve_levels(_levels_dir(tmp_path)).identity()}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="different levels"):
+        report.levels_tasks_path([legacy, recorded])
+
+
+def test_report_accepts_a_legacy_run_beside_a_recorded_v1_run(tmp_path):
+    legacy = tmp_path / "legacy"
+    legacy.mkdir()
+    (legacy / "manifest.json").write_text("{}", encoding="utf-8")
+    recorded = tmp_path / "recorded"
+    recorded.mkdir()
+    (recorded / "manifest.json").write_text(
+        json.dumps({"levels": resolve_levels().identity()}), encoding="utf-8"
+    )
+    assert report.levels_tasks_path([legacy, recorded]) == LEVELS_DIR / "tasks.jsonl"
+
+
+def _smooth(levels: LevelsSource, output: Path, base_url: str, *, force: bool = False) -> None:
+    tasks = load_tasks(split="pilot", tasks_path=levels.tasks_path, require_derived=False)
+    llm = LLMClient(EndpointConfig(base_url=base_url, model="fake"))
+    smoothing.smooth_tasks(
+        tasks, llm, output, levels=levels, force=force, progress=lambda message: None
+    )
+
+
+def test_smoothing_refuses_to_resume_records_made_from_other_levels(tmp_path):
+    first = resolve_levels(_levels_dir(tmp_path))
+    changed = _record()
+    changed["levels"]["L3"] = changed["fields"]["intent"] = "Add two numbers."
+    root = tmp_path / "other"
+    root.mkdir()
+    second = resolve_levels(_levels_dir(root, records=[changed]))
+    output = tmp_path / "smoothing"
+    with FakeEndpoint(handler=generic_response) as endpoint:
+        _smooth(first, output, endpoint.base_url)
+        with pytest.raises(RuntimeError, match="--force"):
+            _smooth(second, output, endpoint.base_url)
+        _smooth(second, output, endpoint.base_url, force=True)
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["levels"]["tasks_sha256"] == second.identity()["tasks_sha256"]
+    record = json.loads((output / "wishes.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert record["raw_wish"] == "Add two numbers."
+
+
+def test_smoothing_refuses_other_levels_even_with_identical_wishes(tmp_path):
+    first = resolve_levels(_levels_dir(tmp_path))
+    second = _changed_levels(tmp_path)  # same L3 and split, different tasks.jsonl
+    output = tmp_path / "smoothing"
+    with FakeEndpoint(handler=generic_response) as endpoint:
+        _smooth(first, output, endpoint.base_url)
+        with pytest.raises(RuntimeError, match="--force"):
+            _smooth(second, output, endpoint.base_url)

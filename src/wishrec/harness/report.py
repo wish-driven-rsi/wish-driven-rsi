@@ -32,6 +32,7 @@ from .config import (
     sha256_file,
     utc_now_iso,
 )
+from .models import resolve_levels
 
 CATEGORY_ATTRIBUTION = (
     "signature_types",
@@ -51,10 +52,12 @@ def levels_tasks_path(run_dirs: list[Path]) -> Path | None:
     """Return the ``tasks.jsonl`` the runs' manifests record, or ``None`` for the default.
 
     A run written with ``--levels`` records the levels artifact it used; reporting it
-    against another artifact would attribute categories from the wrong records.  Runs on
+    against another artifact would attribute categories from the wrong records.  A manifest
+    without ``levels`` predates the option and was made from the v1 default.  Runs on
     different levels, or a levels file that changed since the run, are refused.
     """
     recorded: dict[str, dict] = {}
+    legacy = False
     for run_dir in run_dirs:
         manifest_path = Path(run_dir) / "manifest.json"
         if not manifest_path.is_file():
@@ -62,8 +65,13 @@ def levels_tasks_path(run_dirs: list[Path]) -> Path | None:
         levels = json.loads(manifest_path.read_text(encoding="utf-8")).get("levels") or {}
         if levels.get("tasks_sha256"):
             recorded[str(levels["tasks_sha256"])] = levels
+        else:
+            legacy = True
     if not recorded:
         return None
+    if legacy:
+        default = resolve_levels().identity()
+        recorded.setdefault(str(default["tasks_sha256"]), default)
     if len(recorded) > 1:
         paths = sorted(str(item.get("tasks_path")) for item in recorded.values())
         raise ValueError(f"the runs were made from different levels artifacts: {paths}")

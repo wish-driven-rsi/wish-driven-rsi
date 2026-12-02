@@ -97,6 +97,39 @@ def _smooth_one(task: Task, llm: LLMClient) -> dict:
     }
 
 
+def _check_resume(
+    output_dir: Path,
+    existing: dict[str, dict],
+    tasks: list[Task],
+    levels: LevelsSource | None,
+) -> None:
+    """Refuse to reuse records that were made from other levels or other wishes."""
+    manifest_path = output_dir / MANIFEST_NAME
+    if levels is not None and manifest_path.is_file():
+        previous = json.loads(manifest_path.read_text(encoding="utf-8")).get("levels") or {}
+        current = levels.identity()
+        if previous and previous.get("tasks_sha256") != current["tasks_sha256"]:
+            raise RuntimeError(
+                f"{output_dir} holds wishes smoothed from {previous.get('tasks_path')} "
+                f"({previous.get('tasks_sha256')}), not {current['tasks_path']} "
+                f"({current['tasks_sha256']}); use another --output or rerun with --force"
+            )
+    stale = [
+        task.key
+        for task in tasks
+        if task.key in existing
+        and (
+            existing[task.key].get("raw_wish") != str(task.wish).strip()
+            or existing[task.key].get("split") != task.split
+        )
+    ]
+    if stale:
+        raise RuntimeError(
+            f"{len(stale)} existing smoothed record(s) were made from a different wish or "
+            f"split ({', '.join(stale[:5])}); use another --output or rerun with --force"
+        )
+
+
 def smooth_tasks(
     tasks: list[Task],
     llm: LLMClient,
@@ -110,7 +143,9 @@ def smooth_tasks(
     """Smooth ``tasks`` into ``output_dir/wishes.jsonl``; resume from existing records.
 
     ``levels`` names the artifact the tasks came from; when given, its paths and SHA-256s
-    are recorded in the manifest under ``levels``.
+    are recorded in the manifest under ``levels``.  Existing records are reused only when
+    they were made from the same levels and still match each task's wish and split;
+    anything else needs ``force``.
     """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -118,6 +153,8 @@ def smooth_tasks(
     if force and artifact_path.exists():
         artifact_path.unlink()
     existing = {} if force else _read_existing(artifact_path)
+    if existing:
+        _check_resume(output_dir, existing, tasks, levels)
 
     pending = [task for task in tasks if task.key not in existing]
     fallback_count = sum(1 for record in existing.values() if record.get("fallback"))

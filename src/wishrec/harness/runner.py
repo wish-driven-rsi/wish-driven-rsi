@@ -170,8 +170,14 @@ def build_config(
     seed: int = GENERATOR_SEED,
     smoothing: SmoothingArtifact | None = None,
     detector_path: Path | None = None,
+    levels: LevelsSource | None = None,
 ) -> dict:
-    """Return the run config whose hash decides whether stored units can be resumed."""
+    """Return the run config whose hash decides whether stored units can be resumed.
+
+    The levels ``tasks.jsonl`` SHA-256 is part of the config: v2 pins the v1 pilot keys, so
+    the task keys alone cannot tell units made from different levels apart.
+    """
+    levels = levels if levels is not None else resolve_levels()
     return {
         "run_id": run_id,
         "task_keys": [task.key for task in tasks],
@@ -183,6 +189,7 @@ def build_config(
         "generator": generator_config().safe_identity,
         "frontier": frontier_config().safe_identity,
         "harness_source_hash": harness_source_hash(),
+        "levels_tasks_sha256": sha256_file(levels.tasks_path),
         "smoothing": smoothing.identity() if smoothing is not None else None,
         "detector": {
             key: value
@@ -212,8 +219,18 @@ def _compact(result: dict) -> dict:
     }
 
 
-def summarise(run_dir: Path, config: dict, *, planned_units: int | None = None) -> tuple[dict, str]:
-    """Summarise the stored units of one run directory; return the summary and Markdown."""
+def summarise(
+    run_dir: Path,
+    config: dict,
+    *,
+    planned_units: int | None = None,
+    config_hash: str | None = None,
+) -> tuple[dict, str]:
+    """Summarise the stored units of one run directory; return the summary and Markdown.
+
+    With ``config_hash``, units written under another config (for example from other
+    levels before a forced partial rerun) are left out, as ``results.jsonl`` leaves them.
+    """
     conditions = config["conditions"]
     summaries: dict[str, dict] = {}
     total_units = 0
@@ -232,6 +249,8 @@ def summarise(run_dir: Path, config: dict, *, planned_units: int | None = None) 
                     continue
                 if allowed_samples and unit.get("sample_index", 0) not in allowed_samples:
                     continue
+                if config_hash is not None and unit.get("config_hash") != config_hash:
+                    continue  # left over from another config (e.g. other levels)
                 if unit.get("api_error"):
                     continue  # scored on the stub; the unit is missing, not a failure
                 units.append(unit)
@@ -467,6 +486,7 @@ def run_units(
     if not 0 <= shard < shards:
         raise ValueError(f"shard must be in [0, {shards - 1}], got {shard}")
 
+    levels = levels if levels is not None else resolve_levels()
     artifact = None
     if smoothing_path is not None:
         artifact = load_smoothing(smoothing_path)
@@ -482,6 +502,7 @@ def run_units(
         seed=seed,
         smoothing=artifact,
         detector_path=detector_path,
+        levels=levels,
     )
     digest = _config_hash(config)
     output_dir = Path(output_dir)
@@ -496,7 +517,6 @@ def run_units(
                 f"run {run_id!r} exists with config {previous.get('config_hash')} != {digest}; "
                 "rerun with --force"
             )
-    levels = levels if levels is not None else resolve_levels()
     levels_identity = levels.identity()
     previous_levels = previous.get("levels") or {}
     if (
@@ -619,7 +639,9 @@ def run_units(
 
     stored_records = _stored_unit_records(output_dir, config, digest)
     stored = len(stored_records)
-    summary, report = summarise(output_dir, config, planned_units=len(planned_all))
+    summary, report = summarise(
+        output_dir, config, planned_units=len(planned_all), config_hash=digest
+    )
     summary["status"] = "complete" if stored >= len(planned_all) else "partial"
     atomic_write_json(output_dir / "summary.json", summary)
     atomic_write_text(output_dir / "report.md", report)
@@ -773,6 +795,7 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
         smoothing=artifact,
         detector_path=args.detector,
+        levels=levels,
     )
     if args.dry_run:
         planned = len(tasks) * len(conditions) * max(1, args.samples)
