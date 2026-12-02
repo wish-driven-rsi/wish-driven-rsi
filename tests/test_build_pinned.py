@@ -202,3 +202,20 @@ def test_pinned_hash_is_of_the_input_even_when_the_build_overwrites_it(
     block = json.loads((out / "manifest.json").read_text(encoding="utf-8"))["split"]["pinned_pilot"]
     assert hashlib.sha256(pinned.read_bytes()).hexdigest() != original
     assert block["sha256"] == original
+
+
+def test_manifest_repo_state_is_read_before_the_build_writes_its_outputs(tmp_path: Path) -> None:
+    """The build's own untracked outputs must not make its manifest say ``dirty``."""
+    out = tmp_path / "out"
+    seen: dict[str, bool] = {}
+
+    def fake_repo_state() -> dict[str, Any]:
+        seen["outputs_existed"] = (out / "tasks.jsonl").exists() or (out / "derived").exists()
+        return {"branch": "b", "commit": "c", "dirty": False}
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(build, "git_info", fake_repo_state)
+        assert _run(out, []) in (0, 2)
+    assert seen == {"outputs_existed": False}
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["git"] == {"branch": "b", "commit": "c", "dirty": False}

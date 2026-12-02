@@ -690,6 +690,9 @@ def main(argv: list[str] | None = None) -> int:
             visible_tests=args.visible_tests,
         )
 
+    # Read the repository state before any output is written: the build's own untracked
+    # files would otherwise always make the manifest report a dirty tree.
+    repo_state = git_info()
     started = time.monotonic()
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     args.out.mkdir(parents=True, exist_ok=True)
@@ -900,7 +903,7 @@ def main(argv: list[str] | None = None) -> int:
         "parser_version": PARSER_VERSION,
         "validator_version": VALIDATOR_VERSION,
         "parsing": parsing_block,
-        "git": git_info(),
+        "git": repo_state,
         "environment": environment_info(),
         "sources": download_records,
         "counts": counts,
