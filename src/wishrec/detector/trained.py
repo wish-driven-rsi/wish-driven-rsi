@@ -71,12 +71,13 @@ class CategoryQuestion:
 class TrainedDetector:
     """The deployed detector: frozen encoder, linear head, Platt calibrators, H3 policy."""
 
-    name = "trained-silence-detector/r1"
-
     def __init__(self, model: dict, *, encoder_fn: EncoderFn | None = None) -> None:
         if tuple(model.get("labels") or ()) != tuple(LABELS):
             raise ValueError(f"model labels {model.get('labels')} do not match {LABELS}")
         self.model = model
+        # Derived from the artifact; R1 artifacts predate ``training.run_id`` and are "r1".
+        run_id = (model.get("training") or {}).get("run_id") or "r1"
+        self.name = f"trained-silence-detector/{run_id}"
         self.labels = tuple(model["labels"])
         self.head = LinearHead.from_dict(model["head"])
         self.calibrators = list(model["calibrators"])
@@ -122,8 +123,8 @@ class TrainedDetector:
     def select_questions(self, wish: str, *, budget: int = 5) -> list[CategoryQuestion]:
         """Apply the clamped H3 policy and return at most ``budget`` questions, best first."""
         probabilities = self.predict_proba([wish])
-        selected = clamp_selection(probabilities, self.threshold)[0]
-        scores = utility_scores(probabilities, self.labels)[0]
+        selected = clamp_selection(probabilities, self.threshold, utility=self.utility)[0]
+        scores = utility_scores(probabilities, self.labels, self.utility)[0]
         chosen = [
             index
             for index in sorted(range(len(self.labels)), key=lambda j: (-scores[j], j))

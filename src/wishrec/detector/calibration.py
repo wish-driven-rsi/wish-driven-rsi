@@ -8,6 +8,7 @@ wish.
 
 from __future__ import annotations
 
+import logging
 import math
 from typing import Any
 
@@ -18,6 +19,8 @@ from scipy.optimize import minimize
 from .constants import LABELS, TARGET_MEAN_QUESTIONS
 
 EPS = 1e-6
+
+logger = logging.getLogger(__name__)
 
 
 def logit(probabilities: npt.ArrayLike, eps: float = EPS) -> np.ndarray:
@@ -70,7 +73,19 @@ def fit_platt(probabilities: np.ndarray, labels: np.ndarray) -> dict:
         bounds=[(-20.0, 20.0), (-20.0, 20.0)],
     )
     if not result.success or not np.all(np.isfinite(result.x)):
-        return {"slope": 1.0, "intercept": 0.0, "constant": False, "rate": None}
+        # Fall back to the identity map, but make the failure visible: the flag is stored
+        # in the calibrator record (absent on successful fits and on older artifacts).
+        logger.warning(
+            "Platt optimizer failed (%s); falling back to the identity calibrator",
+            getattr(result, "message", "non-finite solution"),
+        )
+        return {
+            "slope": 1.0,
+            "intercept": 0.0,
+            "constant": False,
+            "rate": None,
+            "optimizer_failed": True,
+        }
     return {
         "slope": float(result.x[0]),
         "intercept": float(result.x[1]),
@@ -209,7 +224,8 @@ def calibrate_threshold(
             row["threshold"],
         ),
     )
-    threshold = round(float(best["threshold"]), 6)
+    # Keep the exact float: rounding a midpoint can cross a score and change the counts.
+    threshold = float(best["threshold"])
     mean_questions = round(float(selection_counts(matrix, threshold).mean()), 4)
     return {
         "threshold": threshold,
