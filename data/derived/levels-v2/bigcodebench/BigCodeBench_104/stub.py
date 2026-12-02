@@ -1,0 +1,9 @@
+import pandas as pd
+
+import matplotlib.pyplot as plt
+
+from itertools import cycle
+
+def task_func(df, groups=['A', 'B', 'C', 'D', 'E']):
+    # TODO: implement this function.
+    pass

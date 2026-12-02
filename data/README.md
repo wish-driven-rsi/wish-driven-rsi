@@ -79,3 +79,10 @@ installed libraries, so rebuild with `--validated-from results/levels-v2/manifes
 refuses a manifest with a different protocol, split version or visible-test mode. Check the
 derived files with `python -m wishrec.materialize --check-only --tasks
 results/levels-v2/tasks.jsonl --derived data/derived/levels-v2`.
+
+The committed v2 build (`results/levels-v2/tasks.jsonl`, SHA-256
+`f8b77c8632a3b97850ee22a8aea51e03a3b8bd9971594adf189bce98c6156d1b`) parsed 1,675 of 1,682
+rows (7 HumanEval+ parse exclusions), validated 1,582 (1 HumanEval+ and 92 BigCodeBench
+failures) and kept 1,100 tasks split 500/200/300 + 100 (train/evolution/heldout/pilot).
+It has not replaced the v1 levels: the stable split assigns tasks differently, so the v2 pilot
+shares only 12 of the 100 v1 pilot tasks.

@@ -1,0 +1,37 @@
+from solution import task_func
+from solution import *  # BigCodeBench official harness runs test and solution
+                          # in one namespace; this keeps module constants resolved.
+import unittest
+import shutil
+import pandas as pd
+
+class TestCases(unittest.TestCase):
+
+    def setUp(self):
+        """Create the data directory if it doesn't exist."""
+        if not os.path.exists(OUTPUT_DIR):
+            os.makedirs(OUTPUT_DIR)
+
+    def tearDown(self):
+        """Clean up by removing files created during tests (if any)."""
+        shutil.rmtree(OUTPUT_DIR, ignore_errors=True)
+
+    def test_basic_dataframe(self):
+        """Test saving a simple DataFrame."""
+        df = pd.DataFrame({'A': [1, 2], 'B': ['x', 'y']})
+        expected_path = os.path.join(OUTPUT_DIR, 'basic.csv')
+        result_path = task_func(df, 'basic.csv')
+        self.assertEqual(expected_path[expected_path.rindex('/') + 1:], result_path[result_path.rindex('/') + 1:])
+        self.assertTrue(os.path.exists(result_path))
+
+    def test_with_numeric_and_text(self):
+        """Test a DataFrame with both numeric and text columns."""
+        df = pd.DataFrame({'Numeric': [10, 20], 'Text': ['Hello', 'World']})
+        result_path = task_func(df, 'numeric_text.csv')
+        self.assertTrue(os.path.exists(result_path))
+
+    def test_with_special_characters(self):
+        """Test a DataFrame containing special characters."""
+        df = pd.DataFrame({'Data': ['"Quoted"', ',Comma']})
+        result_path = task_func(df, 'special_chars.csv')
+        self.assertTrue(os.path.exists(result_path))

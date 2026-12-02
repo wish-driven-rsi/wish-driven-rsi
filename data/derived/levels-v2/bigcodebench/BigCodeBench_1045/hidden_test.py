@@ -1,0 +1,48 @@
+from solution import task_func
+from solution import *  # BigCodeBench official harness runs test and solution
+                          # in one namespace; this keeps module constants resolved.
+import unittest
+from datetime import datetime, timedelta
+import numpy as np
+class TestCases(unittest.TestCase):
+    """Test cases for the function task_func."""
+    def test_recent_date(self):
+        """
+        Test the function with a recent date.
+        """
+        test_date = "2022-01-01 00:00:00"
+        expected_result = (datetime.now() - datetime(2022, 1, 1)).total_seconds()
+        expected_result += np.sum(LEAP_SECONDS >= 2022)
+        self.assertEqual(task_func(test_date), int(expected_result))
+    def test_date_before_leap_seconds(self):
+        """
+        Test the function with a date before the introduction of leap seconds.
+        """
+        test_date = "1960-01-01 00:00:00"
+        expected_result = (datetime.now() - datetime(1960, 1, 1)).total_seconds()
+        expected_result += np.sum(LEAP_SECONDS >= 1960)
+        self.assertEqual(task_func(test_date), int(expected_result))
+    def test_date_with_leap_second(self):
+        """
+        Test the function with a date in a year when a leap second was added.
+        """
+        test_date = "2016-01-01 00:00:00"
+        expected_result = (datetime.now() - datetime(2016, 1, 1)).total_seconds()
+        expected_result += np.sum(LEAP_SECONDS >= 2016)
+        self.assertAlmostEqual(task_func(test_date), int(expected_result), delta=1)
+    def test_future_date(self):
+        """
+        Test the function with a future date.
+        """
+        future_date = datetime.now() + timedelta(days=30)
+        future_date_str = future_date.strftime("%Y-%m-%d %H:%M:%S")
+        result = task_func(future_date_str)
+        expected_result = -30 * 24 * 3600  # Negative seconds for future dates
+        # Allowing a margin of error of 1 second
+        self.assertTrue(abs(result - expected_result) <= 1)
+    def test_current_date(self):
+        """
+        Test the function with the current date and time.
+        """
+        current_date_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self.assertTrue(0 <= task_func(current_date_str) <= 2)

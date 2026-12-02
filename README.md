@@ -171,11 +171,13 @@ and data flow.
 | Path | Status | Notes |
 | --- | --- | --- |
 | `results/levels/` | committed | Rebuilt by `make levels` (inputs-only mode); pinned sources and hashes in `manifest.json`. |
+| `results/levels-v2/` | committed | v2 levels (parser protocol v2, split v2) from `make levels-v2`; 1,100 tasks, 1,582 validated of 1,675 parsed. Not yet used by the detector or pilot, which still read `results/levels/`. |
 | `results/detector/` | committed | Earlier raw-label detector artifact; not used by the final result. |
 | `results/detector-smoothed/` | committed | Final detector refit on the committed smoothed train wishes; reproducible with `make detector-smoothed`. |
 | `results/runs/r2b-pilot/` | committed | Measured GPU evidence; the 2,700 unit traces and the executed notebook are the record of the one GPU step. |
 | `results/runs/r2b-local-dry-run/` | committed | CPU-only fake-endpoint verification summary; its `.local-dry-run` output is gitignored. |
 | `data/raw/`, `data/derived/levels/`, `data/manifest.json` | committed | Pinned benchmark files and the materialized visible/hidden tests; `make levels` verifies them and `python -m wishrec.materialize --check-only` checks their hashes. |
+| `data/derived/levels-v2/` | committed | Materialized tests for the v2 levels; check with `python -m wishrec.materialize --check-only --tasks results/levels-v2/tasks.jsonl --derived data/derived/levels-v2`. |
 | `data/cache/`, `data/raw/_hf-cache/` | regenerated | Gitignored validation and download caches. |
 | `.venv/` | regenerated | Created by `uv sync --frozen`. |
 

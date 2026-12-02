@@ -1,0 +1,46 @@
+from solution import task_func
+from solution import *  # BigCodeBench official harness runs test and solution
+                          # in one namespace; this keeps module constants resolved.
+import unittest
+from unittest.mock import patch, MagicMock
+
+class TestCases(unittest.TestCase):
+
+    @patch('subprocess.Popen')
+    @patch('platform.system')
+    def test_case_1(self, mock_system, mock_popen):
+        mock_system.return_value = 'Darwin'
+        process_mock = MagicMock()
+        process_mock.poll.side_effect = [None] * 9 + [0]
+        process_mock.returncode = 0
+        mock_popen.return_value = process_mock
+        result = task_func('https://www.google.com')
+        self.assertEqual(['open', 'https://www.google.com'], mock_popen.call_args_list[0][0][0])
+        self.assertIsInstance(result, int)
+        self.assertEqual(result, 0)
+
+    @patch('subprocess.Popen')
+    @patch('platform.system')
+    def test_case_2(self, mock_system, mock_popen):
+        mock_system.return_value = 'Windows'
+        process_mock = MagicMock()
+        process_mock.poll.side_effect = [None] * 9 + [0]
+        process_mock.returncode = 0
+        mock_popen.return_value = process_mock
+        result = task_func('https://www.openai.com')
+        self.assertEqual(['start', 'https://www.openai.com'], mock_popen.call_args_list[0][0][0])
+        self.assertIsInstance(result, int)
+        self.assertEqual(result, 0)
+
+    @patch('subprocess.Popen')
+    @patch('platform.system')
+    def test_case_3(self, mock_system, mock_popen):
+        mock_system.return_value = 'Linux'
+        process_mock = MagicMock()
+        process_mock.poll.side_effect = [None] * 9 + [1]
+        process_mock.returncode = 1
+        mock_popen.return_value = process_mock
+        result = task_func('')
+        self.assertEqual(['xdg-open', ''], mock_popen.call_args_list[0][0][0])
+        self.assertIsInstance(result, int)
+        self.assertEqual(result, 1)

@@ -1,0 +1,9 @@
+import pandas as pd
+
+from sklearn.cluster import KMeans
+
+import matplotlib.pyplot as plt
+
+def task_func(s1, s2, n_clusters=3):
+    # TODO: implement this function.
+    pass
