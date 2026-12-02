@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data"
@@ -58,6 +59,13 @@ LEVELS = ("L0", "L1", "L2", "L3")
 #: the default: running the build or materializer without flags reproduces those artifacts.
 VISIBLE_TEST_MODES = ("full", "inputs_only")
 DEFAULT_VISIBLE_TESTS = "inputs_only"
+
+#: How prose is split into the five fields.  ``v1`` built the committed
+#: ``results/levels`` and must keep reproducing it byte for byte, so it is the default.
+#: ``v2`` fixes the field-extraction findings of the code review (#9, tracked in #34):
+#: MBPP+ keeps its whole prompt as the intent and validates it like HumanEval+.
+PARSE_PROTOCOLS = ("v1", "v2")
+DEFAULT_PARSE_PROTOCOL: Final = "v1"
 
 
 @dataclass(frozen=True)
