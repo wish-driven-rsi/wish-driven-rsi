@@ -2,7 +2,15 @@
 
 The agent never runs inside the harness process: every visible-test run and the hidden
 evaluation execute in a fresh subprocess whose working directory is the per-unit
-workspace.  The environment drops API keys, the repository path and ``PYTHONPATH``.
+workspace.  The child environment is scrubbed: it omits API keys, the repository path
+and ``PYTHONPATH``.
+
+This is hygiene, not a sandbox.  Generated code runs with the harness user's privileges,
+so it can still read the parent's ``/proc/<ppid>/environ`` (which holds the real API keys)
+and any file reachable by absolute path, such as ``data/derived/...``.  If the model output is
+not trusted, run units in a container or sandbox that restricts filesystem visibility,
+process visibility (a separate PID namespace, so the parent's ``/proc`` is unreachable) and
+the credential environment; a network-only namespace is not sufficient.
 """
 
 from __future__ import annotations
