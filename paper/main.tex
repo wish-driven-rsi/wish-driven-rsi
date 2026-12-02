@@ -36,7 +36,8 @@ still violate what the user meant. We mechanically degrade benchmark specificati
 wishes by deleting four of the five requirement fields, train a small \emph{silence detector} to predict
 which categories a wish leaves implicit, and use those predictions to target clarification
 questions. This report measures the design on a 100-task development pilot under the
-corrected protocol: the whole docstring prose before the examples is the intent,
+corrected protocol: for HumanEval+ the whole docstring prose before the examples is the intent
+(MBPP+ keeps only its first sentence),
 HumanEval+/MBPP+ visible tests show inputs and observed output without expected values, and
 BigCodeBench visible tests remain assertion-based. The run is nine conditions, three samples
 per task, 2{,}700 units, one A100-SXM4-40GB session, 2.902 GPU-hours and \$0 paid API. The
@@ -69,8 +70,9 @@ This report is the corrected measured version of that design. An earlier run pro
 null for targeted clarification, but its parser took only the first docstring sentence as the
 intent, so a requirement stated later was filed as a constraint and deleted at L3, and its
 HumanEval+/MBPP+ visible tests carried expected values, so the examples field was silently
-restored. The committed levels use the corrected protocol: the intent is the whole prose block
-before the examples, later unlabelled prose is part of the request, and HumanEval+/MBPP+
+restored. The committed levels use the corrected protocol: for HumanEval+ the intent is the whole prose block
+before the examples and later unlabelled prose is part of the request (MBPP+ intent is still
+only the first sentence of its prose), and HumanEval+/MBPP+
 visible tests print observed output instead of expected values. BigCodeBench visible tests
 stay assertion-based and are a stated residual. The same nine conditions were re-run on the
 corrected levels; this report integrates that run and recomputes every headline number from
@@ -139,7 +141,8 @@ some of it. Single-field drops L2$_c$ would attribute recovery to a category, bu
 nine-condition pilot does not run them, so the per-category analysis below groups tasks by the
 L0 field whose separately rendered content the wish omits rather than by an L2$_c$ contrast.
 
-The corrected parser keeps the whole prose block before the examples as the intent. Later
+For HumanEval+ the corrected parser keeps the whole prose block before the examples as the intent;
+MBPP+ still takes only the first sentence (Section~\ref{sec:limitations}). For HumanEval+, later
 unlabelled sentences are part of that request, not hidden constraints; explicit
 \emph{Constraints}/\emph{Raises} labels and sentences carrying an error cue are additionally
 classified into the constraint and error-behaviour fields, while the prose itself remains the
@@ -522,6 +525,22 @@ name suggests. Inputs-only visible tests remove expected values for HumanEval+/M
 makes the H1 acceptance-test condition weak by construction: its 28.7\% is partly a protocol
 artifact, not a fair test of acceptance-test-first practice. The smoothing step falls back to
 the raw intent for 12 of 600 wishes.
+
+\textbf{Parser and labels.} The parser has three known defects, documented rather than fixed.
+(i) MBPP+ intent is still only the first sentence of the prose; later sentences become
+constraints or error behaviour and are removed at L2/L3 (31 tasks affected, e.g.\ mbppplus/607
+loses ``The function should return the matching substring, a start index and an end index''),
+so MBPP+ L3 is more degraded than the whole-prose description implies. BigCodeBench intent is the
+structured \texttt{description} field with stray argument and doctest lines moved out. (ii) For
+HumanEval+, labelled Note/Raises sentences are copied into the constraint and error-behaviour
+fields but also left in the intent, so all 19 constraint fields and all 5 error-behaviour fields
+appear verbatim in the raw parsed L3 intent (the smoothed pilot wishes may paraphrase them)
+although their labels mark them deleted; this adds label noise and makes
+HumanEval+ L3 less degraded than labelled. Eight HumanEval+ tasks with an empty examples field
+(HE/132, 137, 144, 151, 154, 158, 67, 90; two are pilot tasks) carry I/O examples inside the L3
+wish. (iii) The intent verb allow-list (return, create, write, compute, find, count, implement)
+rejects 26 HumanEval+ tasks whose prose starts ``Check\ldots'', ``Filter\ldots'', ``Add\ldots'' or
+``Calculate\ldots'', a selection effect on the task pool.
 
 \textbf{Detector and levels.} The detector is a frozen encoder with a linear probe, not a
 fine-tuned model, and the committed head uses 600 full-batch AdamW steps (learning rate 0.01,
