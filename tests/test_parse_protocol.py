@@ -334,3 +334,65 @@ def test_v2_intent_without_a_requirement_is_rejected(intent):
 def test_v2_intent_with_a_requirement_is_accepted(intent):
     row = dict(MBPP_SHORT_ROW, prompt=intent)
     assert parse_task("mbppplus", row, protocol="v2").fields["intent"] == intent
+
+
+MBPP_URL_TASKS = {
+    "734": (
+        "Write a python function to find sum of products of all possible sublists of a given list."
+    ),
+    "736": (
+        "Write a function to locate the left insertion point for a specified value in sorted order."
+    ),
+    "757": "Write a function to count the pairs of reverse strings in the given string list.",
+    "803": "Write a function to check whether the given number is a perfect square or not.",
+}
+
+
+@pytest.mark.parametrize(("task_id", "intent"), sorted(MBPP_URL_TASKS.items()))
+def test_mbpp_v2_strips_the_trailing_reference_url(task_id, intent):
+    row = _row("mbppplus", task_id)
+    assert "http" in str(row["prompt"])
+    task = parse_task("mbppplus", row, protocol="v2")
+    assert task.fields["intent"] == intent
+    # The raw prompt is provenance and stays untouched.
+    assert "http" in task.meta["prompt"]
+
+
+def test_mbpp_v2_drops_a_dash_annotation_after_the_url():
+    # 753: the URL is followed by "- in this case a verbatim copy of test cases".
+    task = parse_task("mbppplus", _row("mbppplus", "753"), protocol="v2")
+    assert task.fields["intent"] == "Write a function to find minimum k records from tuple list."
+
+
+def test_mbpp_v2_keeps_the_data_that_follows_the_url():
+    # 752: the sequence after the URL states the expected values, so it stays.
+    task = parse_task("mbppplus", _row("mbppplus", "752"), protocol="v2")
+    assert task.fields["intent"] == (
+        "Write a function to find the nth jacobsthal number. "
+        "0, 1, 1, 3, 5, 11, 21, 43, 85, 171, 341, 683, 1365, 2731, ..."
+    )
+
+
+@pytest.mark.parametrize(
+    "tail",
+    ["Reference: https://example.com/a-b/c", "See https://example.com/a", "https://example.com/a"],
+)
+def test_mbpp_v2_strips_labelled_and_bare_trailing_urls(tail):
+    row = dict(MBPP_SHORT_ROW, prompt=f"Write a function that doubles its argument. {tail}")
+    task = parse_task("mbppplus", row, protocol="v2")
+    assert task.fields["intent"] == "Write a function that doubles its argument."
+
+
+def test_mbpp_v2_a_prompt_that_is_only_a_url_is_rejected():
+    row = dict(MBPP_SHORT_ROW, prompt="https://example.com/a")
+    with pytest.raises(ParseError):
+        parse_task("mbppplus", row, protocol="v2")
+
+
+def test_mbpp_v2_no_wish_contains_a_url():
+    for row in _raw_rows()["mbppplus"]:
+        try:
+            task = parse_task("mbppplus", row, protocol="v2")
+        except ParseError:
+            continue
+        assert "http" not in task.fields["intent"], row["task_id"]

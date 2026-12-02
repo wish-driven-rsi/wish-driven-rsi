@@ -970,6 +970,27 @@ def _mbpp_prose_fields_v1(prompt: str) -> tuple[str, str, str]:
     )
 
 
+#: Protocol v2: a reference link in an MBPP+ prompt, with an optional "Reference:" style label.
+_REFERENCE_URL = re.compile(
+    r"(?:\b(?:references?|refs?|see|source|link)\b\s*:?\s*)?https?://\S+", re.IGNORECASE
+)
+
+
+def _strip_reference_urls_v2(prompt: str) -> str:
+    """Protocol v2: drop reference URLs (and their label) from an MBPP+ prompt.
+
+    MBPP+ prompts sometimes end with the page the task was copied from.  A link is not part
+    of the request, and the model cannot follow it.  Text after the link stays, because it
+    can state expected values (task 752's sequence), except a dash clause that annotates the
+    link itself ("- in this case a verbatim copy of test cases", task 753).
+    """
+    while (match := _REFERENCE_URL.search(prompt)) is not None:
+        head = prompt[: match.start()].rstrip()
+        tail = prompt[match.end() :].strip()
+        prompt = head if tail.startswith("- ") else f"{head} {tail}".strip()
+    return prompt
+
+
 def parse_mbppplus(
     row: dict,
     *,
@@ -978,7 +999,8 @@ def parse_mbppplus(
 ) -> ParsedTask:
     """Parse one MBPP+ row; raise ``ParseError`` when it cannot be made mechanical.
 
-    Under protocol ``v2`` the whole prompt is the intent and is validated like HumanEval+;
+    Under protocol ``v2`` the whole prompt is the intent, minus trailing reference URLs, and
+    is validated like HumanEval+;
     ``v1`` keeps the committed first-sentence split (see :func:`_mbpp_prose_fields_v1`).
     """
     _validate_visible_tests(visible_tests)
@@ -997,8 +1019,10 @@ def parse_mbppplus(
         raise ParseError("could not locate the MBPP+ canonical signature")
     signature_untyped = _strip_annotations(signature_types)
     if protocol == "v2":
-        # The whole prompt is the request, exactly as for HumanEval+ prose.
-        intent, constraints, errors = _classify_prose(prompt, protocol=protocol)
+        # The whole prompt is the request, exactly as for HumanEval+ prose, minus any link.
+        intent, constraints, errors = _classify_prose(
+            _strip_reference_urls_v2(prompt), protocol=protocol
+        )
         _validate_intent(intent, protocol=protocol)
     else:
         intent, constraints, errors = _mbpp_prose_fields_v1(prompt)
