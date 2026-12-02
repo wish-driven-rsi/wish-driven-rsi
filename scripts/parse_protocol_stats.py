@@ -35,6 +35,9 @@ PROTOCOLS: tuple[ParseProtocol, ...] = ("v1", "v2")
 #: Deleted-in-L3 fields whose items are searched for inside the intent.
 LEAK_FIELDS = ("constraints", "error_behaviour", "examples")
 
+#: Leaking task keys are listed when there are at most this many.
+LIST_AT_MOST = 15
+
 #: Parse outcome per task key: the parsed task, or the ``ParseError`` message.
 Outcome = ParsedTask | str
 
@@ -104,6 +107,8 @@ def _report(protocol: str, sources: list[str], outcomes: dict[str, Outcome]) -> 
         name for task in parsed.values() for name in LEAK_FIELDS if task.fields_present[name]
     )
     print(f"  L3 wishes carrying deleted-field text: {len(leak_tasks)}")
+    if len(leak_tasks) <= LIST_AT_MOST:
+        print(f"      {', '.join(sorted(leak_tasks))}")
     for name in LEAK_FIELDS:
         print(f"    {name}: {leaks[name]} leaked of {present[name]} present")
     print(f"    example calls in intent: {calls} ({len(calls_without_examples)} with no examples)")

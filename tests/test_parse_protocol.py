@@ -145,3 +145,119 @@ def test_mbpp_v2_changes_only_the_prose_fields():
 def test_protocol_is_accepted_by_every_source(source, task_id):
     row = _row(source, task_id)
     assert parse_task(source, row, protocol="v2").key == f"{source}/{task_id}"
+
+
+# --------------------------------------------------------------------------------------
+# HumanEval+ under v2: extracted fields leave the intent; example lines are examples
+# --------------------------------------------------------------------------------------
+LEAKED_EXAMPLE_TASKS = ["132", "137", "144", "151", "154", "158", "67", "90"]
+
+
+def _items(field_text: str) -> list[str]:
+    return [line.removeprefix("- ").strip() for line in field_text.splitlines() if line.strip()]
+
+
+def test_he_v1_keeps_the_note_in_the_intent():
+    task = parse_task("humanevalplus", _row("humanevalplus", "HumanEval/77"), protocol="v1")
+    assert task.fields["constraints"] == "- you may assume the input is always valid."
+    assert "you may assume the input is always valid." in task.fields["intent"]
+
+
+def test_he_v2_moves_a_note_out_of_the_intent():
+    task = parse_task("humanevalplus", _row("humanevalplus", "HumanEval/77"), protocol="v2")
+    assert task.fields["constraints"] == "- you may assume the input is always valid."
+    assert task.fields["intent"] == (
+        "Write a function that takes an integer a and returns True if this ingeger is a cube "
+        "of some integer number."
+    )
+
+
+def test_he_v2_moves_an_error_sentence_out_of_the_intent():
+    task = parse_task("humanevalplus", _row("humanevalplus", "HumanEval/162"), protocol="v2")
+    assert task.fields["intent"] == "Given a string 'text', return its md5 hash equivalent string."
+    assert task.fields["error_behaviour"] == "- If 'text' is an empty string, return None."
+
+
+def test_he_v2_takes_a_whole_note_block_as_one_constraint():
+    task = parse_task("humanevalplus", _row("humanevalplus", "HumanEval/107"), protocol="v2")
+    assert task.fields["constraints"] == (
+        "- 1. 1 <= n <= 10^3 2. returned tuple has the number of even and odd integer "
+        "palindromes respectively."
+    )
+    assert task.fields["intent"] == (
+        "Given a positive integer n, return a tuple that has the number of even and odd "
+        "integer palindromes that fall within the range(1, n), inclusive."
+    )
+
+
+def test_he_v2_output_lines_stay_in_their_example_block():
+    task = parse_task("humanevalplus", _row("humanevalplus", "HumanEval/120"), protocol="v2")
+    assert task.fields["intent"] == (
+        "Given an array arr of integers and a positive integer k, return a sorted list of "
+        "length k with the maximum k numbers in arr."
+    )
+    assert "Output: [-4, -3, 5]" in task.fields["examples"]
+    assert "Output:" not in task.fields["intent"]
+    assert task.fields["constraints"].startswith("- 1. The length of the array")
+
+
+@pytest.mark.parametrize("number", LEAKED_EXAMPLE_TASKS)
+def test_he_v2_moves_io_example_lines_into_examples(number):
+    row = _row("humanevalplus", f"HumanEval/{number}")
+    v1 = parse_task("humanevalplus", row, protocol="v1")
+    v2 = parse_task("humanevalplus", row, protocol="v2")
+    entry = row["entry_point"]
+    assert v1.fields["examples"] == ""
+    assert f"{entry}(" in v1.fields["intent"]
+    assert v2.fields["examples"]
+    for line in v2.fields["examples"].splitlines():
+        assert line.startswith(f"{entry}(")
+        assert line not in v2.fields["intent"]
+
+
+def test_he_v2_example_line_detection_needs_a_literal_call_and_a_result():
+    row = _row("humanevalplus", "HumanEval/90")
+    task = parse_task("humanevalplus", row, protocol="v2")
+    # The prose mention "next_smallest() that returns" is not an example.
+    assert "Write a function next_smallest() that returns" in task.fields["intent"]
+    assert task.fields["error_behaviour"] == "- Return None if there is no such element."
+    assert task.fields["examples"].splitlines() == [
+        "next_smallest([1, 2, 3, 4, 5]) == 2",
+        "next_smallest([5, 1, 4, 3, 2]) == 2",
+        "next_smallest([]) == None",
+        "next_smallest([1, 1]) == None",
+    ]
+
+
+def test_mbpp_v2_moves_an_error_sentence_out_of_the_intent():
+    task = parse_task("mbppplus", _row("mbppplus", "773"), protocol="v2")
+    assert task.fields["intent"] == (
+        "Write a function to find the occurrence and position of the substrings within a string."
+    )
+    assert task.fields["error_behaviour"] == "- Return None if there is no match."
+
+
+@pytest.mark.parametrize("source", ["humanevalplus", "mbppplus"])
+def test_v2_wishes_carry_no_deleted_field_text(source):
+    for row in _raw_rows()[source]:
+        try:
+            task = parse_task(source, row, protocol="v2")
+        except ParseError:
+            continue
+        intent = " ".join(task.fields["intent"].split())
+        for name in ("constraints", "error_behaviour"):
+            for item in _items(task.fields[name]):
+                assert " ".join(item.split()) not in intent, (task.key, name, item)
+        for line in task.fields["examples"].splitlines():
+            if line.startswith((">>>", f"{task.entry_point}(")):
+                assert " ".join(line.split()) not in intent, (task.key, line)
+
+
+@pytest.mark.parametrize(
+    ("number", "base_case"), [("46", "fib4(0) -> 0"), ("63", "fibfib(0) == 0")]
+)
+def test_he_v2_keeps_a_recursive_definition_in_the_intent(number, base_case):
+    # Base cases next to a recursive rule are the specification, not I/O examples.
+    task = parse_task("humanevalplus", _row("humanevalplus", f"HumanEval/{number}"), protocol="v2")
+    assert base_case in task.fields["intent"]
+    assert base_case not in task.fields["examples"]

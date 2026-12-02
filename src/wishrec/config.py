@@ -63,7 +63,9 @@ DEFAULT_VISIBLE_TESTS = "inputs_only"
 #: How prose is split into the five fields.  ``v1`` built the committed
 #: ``results/levels`` and must keep reproducing it byte for byte, so it is the default.
 #: ``v2`` fixes the field-extraction findings of the code review (#9, tracked in #34):
-#: MBPP+ keeps its whole prompt as the intent and validates it like HumanEval+.
+#: MBPP+ keeps its whole prompt as the intent and validates it like HumanEval+, and a
+#: sentence or labelled block that becomes a constraint, error behaviour or I/O example
+#: is moved out of the intent instead of copied, so L3 no longer repeats deleted fields.
 PARSE_PROTOCOLS = ("v1", "v2")
 DEFAULT_PARSE_PROTOCOL: Final = "v1"
 
