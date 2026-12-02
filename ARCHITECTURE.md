@@ -26,6 +26,10 @@ experimental design (fields, levels, conditions, results) see [`PROJECT.md`](PRO
    checksum-verified benchmarks, parses each specification into five fields, validates every
    canonical solution against derived visible and hidden tests, draws a deterministic
    source-stratified split, and writes the L0–L3 levels plus a manifest of hashes.
+   `make levels-v2` runs the same pipeline with parser protocol v2 and the stable split
+   (`--protocol v2 --split-version 2`) into `results/levels-v2/`; its manifest records the
+   protocol, split version and validated task keys, and `--validated-from` reuses them so
+   the build does not depend on the machine's installed libraries.
 2. **Detector** (`make detector-smoothed`, `wishrec.detector.train`) embeds the train wishes
    with a frozen Qwen3-Embedding-0.6B encoder on CPU, fits a five-label linear head, calibrates
    it with Platt scaling under cross-validation, and writes a model plus metrics.
@@ -47,7 +51,7 @@ experimental design (fields, levels, conditions, results) see [`PROJECT.md`](PRO
 | `split.py` | Deterministic task selection and the 500/200/300 + 100 split. |
 | `levels.py` | Level construction (L0–L3 and single-field drops). |
 | `artifacts.py` | Record serialisation, artifact writing and invariant checks. |
-| `materialize.py` | Regenerates and hash-checks `data/derived/levels` (committed) from the level records. |
+| `materialize.py` | Regenerates and hash-checks `data/derived/levels` (committed) from the level records (`--protocol v2` for the v2 levels). |
 | `smoothing.py` | Smoothed-L3 artifact produced by the R2 GPU run. |
 | `build.py` | CLI entry point that runs the R0 pipeline end to end. |
 

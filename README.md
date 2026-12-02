@@ -80,6 +80,21 @@ rebuild reproduces the task hash and counts but not the manifest or stats bytes.
 On macOS, use `shasum -a 256` instead of `sha256sum`. `make levels VISIBLE_TESTS=full`
 rebuilds the older full-mode visible tests; the committed levels are inputs-only.
 
+The v2 levels (parser protocol v2, stable per-task split v2; see issue #34) are built
+beside the v1 levels and never overwrite them:
+
+```bash
+make levels-v2        # writes results/levels-v2/ and data/derived/levels-v2/
+make levels-v2 VALIDATED_FROM=results/levels-v2/manifest.json   # reuse recorded validation
+```
+
+The v2 manifest records `parsing.parse_protocol`, `split.split_version` and the full
+`validated_task_keys` set. `--validated-from` (the `VALIDATED_FROM` variable) feeds that set
+back in, so a rebuild on another machine reproduces the same tasks without depending on
+which validation libraries it has installed. `python -m wishrec.materialize --protocol v2
+--tasks results/levels-v2/tasks.jsonl --derived data/derived/levels-v2 --check-only`
+verifies the v2 derived files.
+
 ### 3. Detector
 
 The final detector artifact is [`results/detector-smoothed/`](results/detector-smoothed/):
