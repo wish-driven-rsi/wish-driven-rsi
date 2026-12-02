@@ -970,6 +970,60 @@ def _mbpp_prose_fields_v1(prompt: str) -> tuple[str, str, str]:
     )
 
 
+#: Protocol v2: a URL in an MBPP+ prompt, with an optional "Reference:" style label.
+_URL_WITH_LABEL = re.compile(
+    r"(?P<label>\b(?:references?|refs?|see|source|link)\b\s*:?\s*)?(?P<url>https?://\S+)",
+    re.IGNORECASE,
+)
+#: Protocol v2: a dash clause that only comments on the link before it (task 753).
+_LINK_ANNOTATION = re.compile(r"-\s+in\s+this\s+case\b[^\n]*", re.IGNORECASE)
+
+
+def _is_reference_url(prompt: str, match: re.Match[str]) -> bool:
+    """Whether ``match`` is a reference link rather than a URL the task operates on.
+
+    A link is a reference when it carries a label ("Reference: ..."), starts a sentence or
+    line, or ends the prompt.  A URL in the middle of a sentence ("replace https://x with y")
+    is task data and stays.
+    """
+    if match.group("label"):
+        return True
+    head = prompt[: match.start()]
+    if not head.strip() or head.rstrip()[-1] in ".!?" or "\n" in head[len(head.rstrip()) :]:
+        return True
+    return not prompt[match.end() :].strip()
+
+
+def _strip_reference_urls_v2(prompt: str) -> str:
+    """Protocol v2: drop reference URLs (and their label) from an MBPP+ prompt.
+
+    MBPP+ prompts sometimes end with the page the task was copied from.  A link is not part
+    of the request, and the model cannot follow it.  Text after the link stays, because it
+    can state expected values (task 752's sequence); only a clause that comments on the link
+    itself ("- in this case a verbatim copy of test cases", task 753) goes with it.
+    URLs inside a sentence are task data and are kept (see :func:`_is_reference_url`).
+    """
+    # Decide on the original text, so removing one link never changes whether the next one
+    # starts a line or a sentence.
+    pieces: list[str] = []
+    cursor = 0
+    for match in _URL_WITH_LABEL.finditer(prompt):
+        if match.start() < cursor or not _is_reference_url(prompt, match):
+            continue
+        pieces.append(prompt[cursor : match.start()])
+        cursor = match.end()
+        annotation = _LINK_ANNOTATION.match(prompt, cursor + _leading_space(prompt, cursor))
+        if annotation is not None:
+            cursor = annotation.end()
+    pieces.append(prompt[cursor:])
+    return "".join(pieces).strip()
+
+
+def _leading_space(text: str, start: int) -> int:
+    """Return how many spaces and tabs (not newlines) start ``text[start:]``."""
+    return len(text[start:]) - len(text[start:].lstrip(" \t"))
+
+
 def parse_mbppplus(
     row: dict,
     *,
@@ -978,7 +1032,8 @@ def parse_mbppplus(
 ) -> ParsedTask:
     """Parse one MBPP+ row; raise ``ParseError`` when it cannot be made mechanical.
 
-    Under protocol ``v2`` the whole prompt is the intent and is validated like HumanEval+;
+    Under protocol ``v2`` the whole prompt is the intent, minus trailing reference URLs, and
+    is validated like HumanEval+;
     ``v1`` keeps the committed first-sentence split (see :func:`_mbpp_prose_fields_v1`).
     """
     _validate_visible_tests(visible_tests)
@@ -997,8 +1052,10 @@ def parse_mbppplus(
         raise ParseError("could not locate the MBPP+ canonical signature")
     signature_untyped = _strip_annotations(signature_types)
     if protocol == "v2":
-        # The whole prompt is the request, exactly as for HumanEval+ prose.
-        intent, constraints, errors = _classify_prose(prompt, protocol=protocol)
+        # The whole prompt is the request, exactly as for HumanEval+ prose, minus any link.
+        intent, constraints, errors = _classify_prose(
+            _strip_reference_urls_v2(prompt), protocol=protocol
+        )
         _validate_intent(intent, protocol=protocol)
     else:
         intent, constraints, errors = _mbpp_prose_fields_v1(prompt)
