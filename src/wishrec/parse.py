@@ -266,13 +266,127 @@ INTENT_VERBS = re.compile(
 MIN_INTENT_TOKENS = 5
 
 
-def _validate_intent(intent: str) -> None:
-    """Reject a wish that is too short or contains no requirement verb."""
+#: Protocol v2: verbs that state a coding requirement when they lead a clause
+#: ("Filter an input list ...", "Given a string, replace ...") or follow "function
+#: (that|which)" ("a function that sums ...").  Base forms; third-person forms are derived.
+REQUIREMENT_VERBS = frozenset(
+    [
+        "add",
+        "append",
+        "apply",
+        "build",
+        "calculate",
+        "check",
+        "combine",
+        "compare",
+        "compute",
+        "concatenate",
+        "construct",
+        "convert",
+        "count",
+        "create",
+        "decide",
+        "decode",
+        "decrypt",
+        "delete",
+        "detect",
+        "determine",
+        "divide",
+        "encode",
+        "encrypt",
+        "evaluate",
+        "extract",
+        "filter",
+        "find",
+        "flip",
+        "generate",
+        "identify",
+        "implement",
+        "insert",
+        "join",
+        "make",
+        "merge",
+        "multiply",
+        "output",
+        "parse",
+        "produce",
+        "remove",
+        "replace",
+        "return",
+        "reverse",
+        "rotate",
+        "round",
+        "select",
+        "separate",
+        "shift",
+        "simplify",
+        "sort",
+        "split",
+        "subtract",
+        "sum",
+        "swap",
+        "transform",
+        "translate",
+        "validate",
+        "verify",
+        "write",
+    ]
+)
+#: Protocol v2: explicit requirement phrasing followed by any verb.
+REQUIREMENT_PHRASE = re.compile(
+    r"\b(?:(?:task|goal|job)\s+is\s+to|(?:you|we)\s+(?:need|have|must|should)(?:\s+to)?)"
+    r"\s+[a-z]+",
+    re.IGNORECASE,
+)
+
+
+def _third_person(verb: str) -> str:
+    if verb.endswith(("s", "sh", "ch", "x", "z")):
+        return verb + "es"
+    if verb.endswith("y") and verb[-2:-1] not in "aeiou":
+        return verb[:-1] + "ies"
+    return verb + "s"
+
+
+_REQUIREMENT_FORMS = REQUIREMENT_VERBS | {_third_person(verb) for verb in REQUIREMENT_VERBS}
+
+
+def _states_requirement_v2(intent: str) -> bool:
+    """Protocol v2: whether the intent asks for something, beyond the v1 verb list.
+
+    True when the v1 check passes, when a clause (split at sentence and clause
+    punctuation) starts with a requirement verb, when "function (that|which)" is followed
+    by one, or for explicit phrasing such as "your task is to ..." / "you need to ...".
+    Descriptions that only define terms ("The Brazilian factorial is defined as ...")
+    still fail.
+    """
+    if INTENT_VERBS.search(intent) or REQUIREMENT_PHRASE.search(intent):
+        return True
+    for clause in re.split(r"[.!?;:,]\s+|\n", intent):
+        first = re.match(r"[\s\"'`(*-]*([A-Za-z]+)", clause)
+        if first and first.group(1).lower() in _REQUIREMENT_FORMS:
+            return True
+    return any(
+        match.group(1).lower() in _REQUIREMENT_FORMS
+        for match in re.finditer(r"\bfunction\s+(?:that\s+|which\s+)?([A-Za-z]+)", intent)
+    )
+
+
+def _validate_intent(intent: str, *, protocol: ParseProtocol = DEFAULT_PARSE_PROTOCOL) -> None:
+    """Reject a wish that is too short or contains no requirement verb.
+
+    Protocol v1 accepts only intents that contain one of seven verbs anywhere, which
+    rejects requests such as "Check if ..." or "Add two numbers x and y" (#9);
+    protocol v2 uses :func:`_states_requirement_v2`.  The length floor is the same.
+    """
     if not intent:
         raise ParseError("empty intent after docstring parsing")
     if len(intent.split()) < MIN_INTENT_TOKENS:
         raise ParseError(f"intent has fewer than {MIN_INTENT_TOKENS} tokens: {intent!r}")
-    if not INTENT_VERBS.search(intent):
+    has_requirement = (
+        _states_requirement_v2(intent) if protocol == "v2" else INTENT_VERBS.search(intent)
+    )
+    if not has_requirement:
         raise ParseError(f"intent has no requirement verb: {intent!r}")
 
 
@@ -754,7 +868,7 @@ def parse_humanevalplus(
     else:
         prose, examples = _extract_docstring_parts(docstring)
         intent, constraints, errors = _classify_prose(prose)
-    _validate_intent(intent)
+    _validate_intent(intent, protocol=protocol)
 
     test_source = str(row["test"])
     if "ref_func" in test_source:
@@ -876,7 +990,7 @@ def parse_mbppplus(
     if protocol == "v2":
         # The whole prompt is the request, exactly as for HumanEval+ prose.
         intent, constraints, errors = _classify_prose(prompt, protocol=protocol)
-        _validate_intent(intent)
+        _validate_intent(intent, protocol=protocol)
     else:
         intent, constraints, errors = _mbpp_prose_fields_v1(prompt)
     test_list = [str(item).strip() for item in row.get("test_list") or []]
