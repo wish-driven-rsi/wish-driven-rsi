@@ -6,9 +6,11 @@ operator's Qwen3-8B endpoint:
 
     python -m wishrec.harness.smoothing --run-id r2b-pilot --splits train pilot
 
-It writes ``results/runs/<run-id>/smoothing/wishes.jsonl`` (one record per task) plus a
-manifest, and is resumable: completed task keys are skipped on a second invocation, and each
-new record is appended immediately so an interrupted Colab session keeps its progress.  The
+``--levels results/levels-v2`` smooths the v2 records instead of the v1 default; the
+manifest then records that artifact's paths and SHA-256s.  It writes
+``results/runs/<run-id>/smoothing/wishes.jsonl`` (one record per task) plus a manifest, and
+is resumable: completed task keys are skipped on a second invocation, and each new record is
+appended immediately so an interrupted Colab session keeps its progress.  The
 500 ``train`` tasks feed the detector refit; the 100 ``pilot`` tasks are the ones the harness
 runs, so both use one smoothed-wish artifact.  The 300 ``heldout`` tasks are never sent to
 the endpoint and are refused here.
@@ -41,7 +43,7 @@ from .config import (
     utc_now_iso,
 )
 from .llm import LLMClient
-from .models import Task, load_tasks
+from .models import LevelsSource, Task, load_tasks, resolve_levels
 from .prompts import SMOOTH_SYSTEM
 from .wish import smooth_wish
 
@@ -95,6 +97,39 @@ def _smooth_one(task: Task, llm: LLMClient) -> dict:
     }
 
 
+def _check_resume(
+    output_dir: Path,
+    existing: dict[str, dict],
+    tasks: list[Task],
+    levels: LevelsSource | None,
+) -> None:
+    """Refuse to reuse records that were made from other levels or other wishes."""
+    manifest_path = output_dir / MANIFEST_NAME
+    if levels is not None and manifest_path.is_file():
+        previous = json.loads(manifest_path.read_text(encoding="utf-8")).get("levels") or {}
+        current = levels.identity()
+        if previous and previous.get("tasks_sha256") != current["tasks_sha256"]:
+            raise RuntimeError(
+                f"{output_dir} holds wishes smoothed from {previous.get('tasks_path')} "
+                f"({previous.get('tasks_sha256')}), not {current['tasks_path']} "
+                f"({current['tasks_sha256']}); use another --output or rerun with --force"
+            )
+    stale = [
+        task.key
+        for task in tasks
+        if task.key in existing
+        and (
+            existing[task.key].get("raw_wish") != str(task.wish).strip()
+            or existing[task.key].get("split") != task.split
+        )
+    ]
+    if stale:
+        raise RuntimeError(
+            f"{len(stale)} existing smoothed record(s) were made from a different wish or "
+            f"split ({', '.join(stale[:5])}); use another --output or rerun with --force"
+        )
+
+
 def smooth_tasks(
     tasks: list[Task],
     llm: LLMClient,
@@ -102,15 +137,28 @@ def smooth_tasks(
     *,
     workers: int = 1,
     force: bool = False,
+    levels: LevelsSource | None = None,
     progress: Callable[[str], object] = print,
 ) -> SmoothingArtifact:
-    """Smooth ``tasks`` into ``output_dir/wishes.jsonl``; resume from existing records."""
+    """Smooth ``tasks`` into ``output_dir/wishes.jsonl``; resume from existing records.
+
+    ``levels`` names the artifact the tasks came from; when given, its paths and SHA-256s
+    are recorded in the manifest under ``levels``.  Existing records are reused only when
+    they were made from the same levels and still match each task's wish and split;
+    anything else needs ``force``.
+    """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     artifact_path = output_dir / ARTIFACT_NAME
-    if force and artifact_path.exists():
-        artifact_path.unlink()
+    if force:
+        # Clear the old manifest with the old records: an interrupted forced run must not
+        # leave the previous levels identity next to records made from the new levels.
+        for stale in (artifact_path, output_dir / MANIFEST_NAME):
+            if stale.exists():
+                stale.unlink()
     existing = {} if force else _read_existing(artifact_path)
+    if existing:
+        _check_resume(output_dir, existing, tasks, levels)
 
     pending = [task for task in tasks if task.key not in existing]
     fallback_count = sum(1 for record in existing.values() if record.get("fallback"))
@@ -189,6 +237,8 @@ def smooth_tasks(
             "records": len(artifact.records),
         },
     }
+    if levels is not None:
+        manifest["levels"] = levels.identity()
     atomic_write_json(output_dir / MANIFEST_NAME, manifest)
     # Reload so the returned artifact carries the manifest just written (the JSONL hash
     # cannot change when only the sibling manifest is added).
@@ -252,9 +302,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=None, help="smoke-test only")
     parser.add_argument("--tasks", nargs="*", default=None, help="explicit task keys")
     parser.add_argument("--force", action="store_true", help="re-smooth completed tasks")
+    parser.add_argument(
+        "--levels",
+        type=Path,
+        default=None,
+        metavar="LEVELS_DIR",
+        help="levels artifact to smooth, e.g. results/levels-v2 (default: results/levels)",
+    )
     args = parser.parse_args(argv)
 
-    tasks = _select_tasks(args.splits, limit=args.limit)
+    try:
+        levels = resolve_levels(args.levels)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    tasks = _select_tasks(args.splits, tasks_path=levels.tasks_path, limit=args.limit)
     if args.tasks:
         wanted = set(args.tasks)
         tasks = [task for task in tasks if task.key in wanted]
@@ -273,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"endpoint: {llm.config.safe_identity}", flush=True)
     print(f"sampling: temperature={llm.temperature}, top_p={llm.top_p}", flush=True)
     print(f"output: {output}", flush=True)
+    print(f"levels: {levels.identity()['tasks_path']}", flush=True)
     if "train" in counts and counts["train"] != TRAIN_TARGET:
         print(
             f"warning: {counts['train']} train tasks selected, expected {TRAIN_TARGET}; "
@@ -291,6 +353,7 @@ def main(argv: list[str] | None = None) -> int:
         output,
         workers=max(1, args.workers),
         force=args.force,
+        levels=levels,
     )
     return 0
 

@@ -7,6 +7,10 @@ traces and cached results so an interrupted GPU session can resume.
 
 The runner never uses the held-out split for a pilot.  ``pilot`` selects only R0's disjoint
 100-task pilot split; ``--split heldout`` is refused.
+
+``--levels``/``--derived`` select the levels artifact (default: the committed v1
+``results/levels``); the run manifest records its paths and SHA-256s under ``levels``, and
+a run directory is never resumed on a different levels artifact without ``--force``.
 """
 
 from __future__ import annotations
@@ -44,7 +48,7 @@ from .detector import (
 )
 from .llm import LLMClient
 from .loop import run_unit
-from .models import Task, load_manifest, load_tasks
+from .models import LevelsSource, Task, load_tasks, resolve_levels
 
 DEFAULT_OUTPUT_DIR = Path("results/runs")
 CONDITION_SPLIT_NOTE = {"B1": "L0", "B2": "direct 5 samples", "B3": "direct frontier"}
@@ -166,8 +170,14 @@ def build_config(
     seed: int = GENERATOR_SEED,
     smoothing: SmoothingArtifact | None = None,
     detector_path: Path | None = None,
+    levels: LevelsSource | None = None,
 ) -> dict:
-    """Return the run config whose hash decides whether stored units can be resumed."""
+    """Return the run config whose hash decides whether stored units can be resumed.
+
+    The levels ``tasks.jsonl`` SHA-256 is part of the config: v2 pins the v1 pilot keys, so
+    the task keys alone cannot tell units made from different levels apart.
+    """
+    levels = levels if levels is not None else resolve_levels()
     return {
         "run_id": run_id,
         "task_keys": [task.key for task in tasks],
@@ -179,6 +189,7 @@ def build_config(
         "generator": generator_config().safe_identity,
         "frontier": frontier_config().safe_identity,
         "harness_source_hash": harness_source_hash(),
+        "levels_tasks_sha256": sha256_file(levels.tasks_path),
         "smoothing": smoothing.identity() if smoothing is not None else None,
         "detector": {
             key: value
@@ -208,8 +219,18 @@ def _compact(result: dict) -> dict:
     }
 
 
-def summarise(run_dir: Path, config: dict, *, planned_units: int | None = None) -> tuple[dict, str]:
-    """Summarise the stored units of one run directory; return the summary and Markdown."""
+def summarise(
+    run_dir: Path,
+    config: dict,
+    *,
+    planned_units: int | None = None,
+    config_hash: str | None = None,
+) -> tuple[dict, str]:
+    """Summarise the stored units of one run directory; return the summary and Markdown.
+
+    With ``config_hash``, units written under another config (for example from other
+    levels before a forced partial rerun) are left out, as ``results.jsonl`` leaves them.
+    """
     conditions = config["conditions"]
     summaries: dict[str, dict] = {}
     total_units = 0
@@ -228,6 +249,8 @@ def summarise(run_dir: Path, config: dict, *, planned_units: int | None = None) 
                     continue
                 if allowed_samples and unit.get("sample_index", 0) not in allowed_samples:
                     continue
+                if config_hash is not None and unit.get("config_hash") != config_hash:
+                    continue  # left over from another config (e.g. other levels)
                 if unit.get("api_error"):
                     continue  # scored on the stub; the unit is missing, not a failure
                 units.append(unit)
@@ -441,6 +464,7 @@ def run_units(
     detector_path: Path | None = None,
     shard: int = 0,
     shards: int = 1,
+    levels: LevelsSource | None = None,
     progress: Callable[[str], object] = print,
 ) -> dict:
     """Execute the planned units, skipping completed ones.
@@ -449,6 +473,9 @@ def run_units(
     chunks without changing the config hash, so a 12-hour Colab session can run one
     chunk and a later session can run the next while still resuming per unit.  Every
     invocation rewrites the aggregate summary/report from all units already on disk.
+
+    ``levels`` names the artifact ``tasks`` were loaded from (default: the committed v1
+    levels); its identity is written to the manifest.
     """
     if not tasks:
         raise ValueError("no tasks selected")
@@ -459,6 +486,7 @@ def run_units(
     if not 0 <= shard < shards:
         raise ValueError(f"shard must be in [0, {shards - 1}], got {shard}")
 
+    levels = levels if levels is not None else resolve_levels()
     artifact = None
     if smoothing_path is not None:
         artifact = load_smoothing(smoothing_path)
@@ -474,6 +502,7 @@ def run_units(
         seed=seed,
         smoothing=artifact,
         detector_path=detector_path,
+        levels=levels,
     )
     digest = _config_hash(config)
     output_dir = Path(output_dir)
@@ -488,9 +517,22 @@ def run_units(
                 f"run {run_id!r} exists with config {previous.get('config_hash')} != {digest}; "
                 "rerun with --force"
             )
+    levels_identity = levels.identity()
+    previous_levels = previous.get("levels") or {}
+    if (
+        previous_levels
+        and previous_levels.get("tasks_sha256") != levels_identity["tasks_sha256"]
+        and not force
+    ):
+        raise RuntimeError(
+            f"run {run_id!r} was made from levels {previous_levels.get('tasks_path')} "
+            f"({previous_levels.get('tasks_sha256')}); this invocation uses "
+            f"{levels_identity['tasks_path']} ({levels_identity['tasks_sha256']}). "
+            "Use a new run id, or rerun with --force"
+        )
     shards_done = [entry for entry in (previous.get("shards") or []) if isinstance(entry, dict)]
 
-    level_manifest = load_manifest()
+    level_manifest = levels.manifest()
     detector: TrainedDetector | None = None
     if any(condition.targeted for condition in conditions):
         if detector_path is not None:
@@ -514,6 +556,7 @@ def run_units(
         "git": git_info(),
         "environment": environment_info(),
         "level_manifest_sha256": sha256_text(json.dumps(level_manifest, sort_keys=True)),
+        "levels": levels_identity,
         "config": config,
         "config_hash": digest,
         "planned_units": len(planned_all),
@@ -596,7 +639,9 @@ def run_units(
 
     stored_records = _stored_unit_records(output_dir, config, digest)
     stored = len(stored_records)
-    summary, report = summarise(output_dir, config, planned_units=len(planned_all))
+    summary, report = summarise(
+        output_dir, config, planned_units=len(planned_all), config_hash=digest
+    )
     summary["status"] = "complete" if stored >= len(planned_all) else "partial"
     atomic_write_json(output_dir / "summary.json", summary)
     atomic_write_text(output_dir / "report.md", report)
@@ -643,14 +688,25 @@ def run_units(
     return {"manifest": manifest, "summary": summary, "output_dir": str(output_dir)}
 
 
+def _levels_selection(args: argparse.Namespace) -> LevelsSource:
+    """Return the levels artifact named by ``--levels``/``--derived`` (default: v1)."""
+    try:
+        return resolve_levels(getattr(args, "levels", None), getattr(args, "derived", None))
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+
+
 def _task_selection(args: argparse.Namespace) -> list[Task]:
     """Load the tasks selected on the command line; the held-out split is refused."""
     if args.split == "heldout":
         raise SystemExit("refusing to pilot on the held-out split; that split belongs to R3")
+    levels = _levels_selection(args)
     return load_tasks(
         split=args.split,
         keys=args.tasks,
         limit=args.limit,
+        tasks_path=levels.tasks_path,
+        derived_root=levels.derived_root,
     )
 
 
@@ -684,6 +740,20 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
         help="zero-based shard index of the plan (config-stable chunking)",
     )
     parser.add_argument("--shards", type=int, default=1, help="number of shards")
+    parser.add_argument(
+        "--levels",
+        type=Path,
+        default=None,
+        metavar="LEVELS_DIR",
+        help="levels artifact to read, e.g. results/levels-v2 (default: results/levels)",
+    )
+    parser.add_argument(
+        "--derived",
+        type=Path,
+        default=None,
+        metavar="DERIVED_DIR",
+        help="derived-test root (default: the levels manifest's artifacts.derived_dir)",
+    )
     parser.add_argument("--force", action="store_true")
     parser.add_argument(
         "--dry-run",
@@ -708,6 +778,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     tasks = _task_selection(args)
+    levels = _levels_selection(args)
     conditions = resolve_conditions(args.conditions)
     if args.command == "pilot" and len(tasks) != 100 and args.tasks is None and args.limit is None:
         raise SystemExit(f"pilot expects 100 tasks, found {len(tasks)}")
@@ -724,6 +795,7 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
         smoothing=artifact,
         detector_path=args.detector,
+        levels=levels,
     )
     if args.dry_run:
         planned = len(tasks) * len(conditions) * max(1, args.samples)
@@ -734,6 +806,7 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(
                 {
                     "config": config,
+                    "levels": levels.identity(),
                     "units": planned,
                     "shard": {"index": args.shard, "count": args.shards, "units": shard_units},
                 },
@@ -754,6 +827,7 @@ def main(argv: list[str] | None = None) -> int:
         detector_path=args.detector,
         shard=args.shard,
         shards=args.shards,
+        levels=levels,
     )
     return 0
 

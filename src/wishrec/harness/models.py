@@ -5,16 +5,29 @@ the visible-test assertions, but deliberately not the hidden suite or the canoni
 solution.  Those are materialized by ``make levels`` in the gitignored
 ``data/derived/levels/<source>/<task_id>/`` directory and their SHA-256 is checked against
 the committed record before a task is used.
+
+:class:`LevelsSource` names which levels artifact a step reads.  The default is the
+committed v1 ``results/levels`` with ``data/derived/levels``; ``resolve_levels`` points every
+step at another artifact such as ``results/levels-v2`` (derived tests in
+``data/derived/levels-v2``, read from that manifest's ``artifacts.derived_dir``).
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
-from ..config import FIELD_KEYS, LEVELS
-from .config import DERIVED_TASKS_DIR, LEVEL_MANIFEST_PATH, LEVEL_TASKS_PATH, read_jsonl
+from ..config import FIELD_KEYS, LEVELS, REPO_ROOT
+from .config import (
+    DERIVED_TASKS_DIR,
+    LEVEL_MANIFEST_PATH,
+    LEVEL_TASKS_PATH,
+    read_jsonl,
+    sha256_file,
+)
 
 
 def _digest(text: str) -> str:
@@ -133,10 +146,96 @@ class Task:
 
 def load_manifest(path: Path | None = None) -> dict:
     """Read the committed level manifest (or the JSON file at ``path``)."""
-    import json
-
     manifest_path = path or LEVEL_MANIFEST_PATH
     return json.loads(manifest_path.read_text(encoding="utf-8"))
+
+
+def _repo_relative(path: Path) -> str:
+    """Return ``path`` relative to the repository root when inside it, else absolute.
+
+    Recorded identities must not carry a machine-specific home directory, so in-repo paths
+    are stored repository-relative.
+    """
+    resolved = Path(path).resolve()
+    try:
+        return resolved.relative_to(REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        return str(resolved)
+
+
+def _from_repo(path: Path) -> Path:
+    """Resolve a relative path against the repository root (manifests store them so)."""
+    return path if path.is_absolute() else REPO_ROOT / path
+
+
+@dataclass(frozen=True)
+class LevelsSource:
+    """One levels artifact: its task records, its manifest and its derived tests.
+
+    ``tasks_path`` is the committed ``tasks.jsonl``, ``manifest_path`` the ``manifest.json``
+    beside it and ``derived_root`` the gitignored directory with the hash-checked visible
+    and hidden tests the harness executes.
+    """
+
+    tasks_path: Path
+    manifest_path: Path
+    derived_root: Path
+
+    def manifest(self) -> dict[str, Any]:
+        """Return the parsed levels manifest."""
+        return load_manifest(self.manifest_path)
+
+    @property
+    def protocol(self) -> str:
+        """Parser protocol the records were built with; v1 manifests do not record it."""
+        parsing = self.manifest().get("parsing") or {}
+        return str(parsing.get("parse_protocol") or "v1")
+
+    def identity(self) -> dict[str, Any]:
+        """Paths and SHA-256s that identify this artifact in a run manifest."""
+        parsing = self.manifest().get("parsing") or {}
+        return {
+            "tasks_path": _repo_relative(self.tasks_path),
+            "tasks_sha256": sha256_file(self.tasks_path),
+            "manifest_path": _repo_relative(self.manifest_path),
+            "manifest_sha256": sha256_file(self.manifest_path),
+            "derived_dir": _repo_relative(self.derived_root),
+            "parse_protocol": str(parsing.get("parse_protocol") or "v1"),
+            "visible_tests": parsing.get("visible_tests"),
+        }
+
+
+def resolve_levels(levels: Path | None = None, derived: Path | None = None) -> LevelsSource:
+    """Return the levels artifact a step should read.
+
+    ``levels`` is a levels directory (or its ``tasks.jsonl``); ``None`` keeps the committed
+    v1 default.  ``derived`` overrides the derived-test root; otherwise a non-default
+    artifact's root comes from its manifest's ``artifacts.derived_dir``, so v2 records are
+    never checked against v1 derived tests.
+    """
+    if levels is None:
+        return LevelsSource(
+            tasks_path=LEVEL_TASKS_PATH,
+            manifest_path=LEVEL_MANIFEST_PATH,
+            derived_root=Path(derived) if derived is not None else DERIVED_TASKS_DIR,
+        )
+    path = Path(levels)
+    # A command-line path is relative to the working directory, like every other CLI path.
+    directory = (path.parent if path.suffix == ".jsonl" else path).resolve()
+    source = LevelsSource(
+        tasks_path=directory / "tasks.jsonl",
+        manifest_path=directory / "manifest.json",
+        derived_root=DERIVED_TASKS_DIR,
+    )
+    if derived is not None:
+        return LevelsSource(source.tasks_path, source.manifest_path, Path(derived))
+    recorded = (source.manifest().get("artifacts") or {}).get("derived_dir")
+    if not recorded:
+        raise ValueError(
+            f"{source.manifest_path} records no artifacts.derived_dir; pass --derived "
+            "with the directory holding this artifact's derived tests"
+        )
+    return LevelsSource(source.tasks_path, source.manifest_path, _from_repo(Path(recorded)))
 
 
 def load_tasks(
@@ -200,4 +299,11 @@ def _task_without_derived(record: dict) -> Task:
     )
 
 
-__all__ = ["Task", "derived_task_dir", "load_manifest", "load_tasks"]
+__all__ = [
+    "LevelsSource",
+    "Task",
+    "derived_task_dir",
+    "load_manifest",
+    "load_tasks",
+    "resolve_levels",
+]
