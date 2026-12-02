@@ -19,9 +19,18 @@ import tokenize
 import warnings
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
-from .config import DEFAULT_VISIBLE_TESTS, FIELD_KEYS, VISIBLE_TEST_MODES
+from .config import (
+    DEFAULT_PARSE_PROTOCOL,
+    DEFAULT_VISIBLE_TESTS,
+    FIELD_KEYS,
+    PARSE_PROTOCOLS,
+    VISIBLE_TEST_MODES,
+)
+
+#: Parser protocol: ``v1`` reproduces the committed levels; ``v2`` applies the #9 fixes.
+ParseProtocol = Literal["v1", "v2"]
 
 ERROR_CUE = re.compile(
     r"\b(raise|raises|raised|exception|exceptions|error|errors|invalid|illegal|None)\b",
@@ -259,7 +268,9 @@ def _validate_intent(intent: str) -> None:
         raise ParseError(f"intent has no requirement verb: {intent!r}")
 
 
-def _classify_prose(prose: str) -> tuple[str, str, str]:
+def _classify_prose(
+    prose: str, *, protocol: ParseProtocol = DEFAULT_PARSE_PROTOCOL
+) -> tuple[str, str, str]:
     """Return (intent, constraints, error_behaviour) from the prose block.
 
     The intent is the whole prose block before the examples, with newlines collapsed to
@@ -267,6 +278,10 @@ def _classify_prose(prose: str) -> tuple[str, str, str]:
     constraints and error behaviour are extra classifications of sentences that carry an
     explicit label or an error cue.  In particular, the first sentence is never allowed
     to swallow a requirement that the following prose states.
+
+    Under protocol ``v2`` the first sentence is the request itself and is never also
+    classified as a constraint or error behaviour: a one-sentence MBPP+ prompt such as
+    "check if the tuple has any none value" must not become its own error field.
     """
     sentences = _split_sentences(prose)
     if not sentences:
@@ -275,7 +290,9 @@ def _classify_prose(prose: str) -> tuple[str, str, str]:
     intent = re.sub(r"^Task\s*:?\s*", "", intent, flags=re.IGNORECASE).strip()
     constraints: list[str] = []
     errors: list[str] = []
-    for raw in sentences:
+    for index, raw in enumerate(sentences):
+        if protocol == "v2" and index == 0:
+            continue
         sentence, from_label = _strip_section_label(raw)
         if not sentence:
             continue
@@ -362,6 +379,11 @@ def _validate_visible_tests(visible_tests: str) -> None:
         raise ValueError(
             f"visible_tests must be one of {VISIBLE_TEST_MODES}, got {visible_tests!r}"
         )
+
+
+def _validate_protocol(protocol: str) -> None:
+    if protocol not in PARSE_PROTOCOLS:
+        raise ValueError(f"protocol must be one of {PARSE_PROTOCOLS}, got {protocol!r}")
 
 
 def _humaneval_visible_test(
@@ -514,9 +536,15 @@ def _mbpp_entry_point(test_source: str, canonical_code: str) -> str:
 # --------------------------------------------------------------------------------------
 # HumanEval+
 # --------------------------------------------------------------------------------------
-def parse_humanevalplus(row: dict, *, visible_tests: str = DEFAULT_VISIBLE_TESTS) -> ParsedTask:
+def parse_humanevalplus(
+    row: dict,
+    *,
+    visible_tests: str = DEFAULT_VISIBLE_TESTS,
+    protocol: ParseProtocol = DEFAULT_PARSE_PROTOCOL,
+) -> ParsedTask:
     """Parse one HumanEval+ row; raise ``ParseError`` when it cannot be made mechanical."""
     _validate_visible_tests(visible_tests)
+    _validate_protocol(protocol)
     source_task_id = str(row["task_id"])
     entry_point = str(row["entry_point"])
     prompt = str(row["prompt"])
@@ -532,7 +560,7 @@ def parse_humanevalplus(row: dict, *, visible_tests: str = DEFAULT_VISIBLE_TESTS
     signature_untyped = _strip_annotations(typed_def)
     docstring = ast.get_docstring(fn, clean=True) or ""
     prose, examples = _extract_docstring_parts(docstring)
-    intent, constraints, errors = _classify_prose(prose)
+    intent, constraints, errors = _classify_prose(prose, protocol=protocol)
     _validate_intent(intent)
 
     test_source = str(row["test"])
@@ -603,9 +631,42 @@ def _mbpp_inputs_only_asserts(assertions: list[str], entry_point: str) -> str:
     return "\n".join(lines)
 
 
-def parse_mbppplus(row: dict, *, visible_tests: str = DEFAULT_VISIBLE_TESTS) -> ParsedTask:
-    """Parse one MBPP+ row; raise ``ParseError`` when it cannot be made mechanical."""
+def _mbpp_prose_fields_v1(prompt: str) -> tuple[str, str, str]:
+    """Protocol v1: (intent, constraints, error_behaviour) of an MBPP+ prompt.
+
+    The intent is only the first sentence; every later sentence becomes a constraint, or
+    error behaviour when it has an error cue.  This drops later requirements from L2/L3
+    (#9) and is kept only so the committed levels rebuild exactly.
+    """
+    sentences = _split_sentences(prompt)
+    intent = sentences[0] if sentences else prompt
+    constraints: list[str] = []
+    errors: list[str] = []
+    for sentence in sentences[1:]:
+        if ERROR_CUE.search(sentence):
+            errors.append(sentence)
+        else:
+            constraints.append(sentence)
+    return (
+        intent,
+        "\n".join(f"- {item}" for item in constraints),
+        "\n".join(f"- {item}" for item in errors),
+    )
+
+
+def parse_mbppplus(
+    row: dict,
+    *,
+    visible_tests: str = DEFAULT_VISIBLE_TESTS,
+    protocol: ParseProtocol = DEFAULT_PARSE_PROTOCOL,
+) -> ParsedTask:
+    """Parse one MBPP+ row; raise ``ParseError`` when it cannot be made mechanical.
+
+    Under protocol ``v2`` the whole prompt is the intent and is validated like HumanEval+;
+    ``v1`` keeps the committed first-sentence split (see :func:`_mbpp_prose_fields_v1`).
+    """
     _validate_visible_tests(visible_tests)
+    _validate_protocol(protocol)
     source_task_id = str(row["task_id"])
     canonical = str(row["code"]).strip("\n") + "\n"
     prompt = str(row["prompt"]).strip()
@@ -619,15 +680,12 @@ def parse_mbppplus(row: dict, *, visible_tests: str = DEFAULT_VISIBLE_TESTS) -> 
     if not signature_types:
         raise ParseError("could not locate the MBPP+ canonical signature")
     signature_untyped = _strip_annotations(signature_types)
-    sentences = _split_sentences(prompt)
-    intent = sentences[0] if sentences else prompt
-    constraints: list[str] = []
-    errors: list[str] = []
-    for sentence in sentences[1:]:
-        if ERROR_CUE.search(sentence):
-            errors.append(sentence)
-        else:
-            constraints.append(sentence)
+    if protocol == "v2":
+        # The whole prompt is the request, exactly as for HumanEval+ prose.
+        intent, constraints, errors = _classify_prose(prompt, protocol=protocol)
+        _validate_intent(intent)
+    else:
+        intent, constraints, errors = _mbpp_prose_fields_v1(prompt)
     test_list = [str(item).strip() for item in row.get("test_list") or []]
     if len(test_list) < 3:
         raise ParseError("MBPP+ task has fewer than three test_list assertions")
@@ -651,8 +709,8 @@ def parse_mbppplus(row: dict, *, visible_tests: str = DEFAULT_VISIBLE_TESTS) -> 
         "signature_types": signature_types,
         "signature_untyped": signature_untyped,
         "examples": examples,
-        "constraints": "\n".join(f"- {item}" for item in constraints),
-        "error_behaviour": "\n".join(f"- {item}" for item in errors),
+        "constraints": constraints,
+        "error_behaviour": errors,
     }
     return ParsedTask(
         key=f"mbppplus/{source_task_id}",
@@ -810,14 +868,21 @@ def _bcb_visible_test(test_source: str, entry_point: str) -> tuple[str, str, lis
     return visible, assertions, [node.name for node in selected], len(tests)
 
 
-def parse_bigcodebench(row: dict, *, visible_tests: str = DEFAULT_VISIBLE_TESTS) -> ParsedTask:
+def parse_bigcodebench(
+    row: dict,
+    *,
+    visible_tests: str = DEFAULT_VISIBLE_TESTS,
+    protocol: ParseProtocol = DEFAULT_PARSE_PROTOCOL,
+) -> ParsedTask:
     """Parse one BigCodeBench task.
 
     The ``visible_tests`` mode is recorded for provenance, but BigCodeBench's visible
     suite is a selection of ``unittest`` methods whose expectations are assertions rather
     than literal ``(inputs, results)`` pairs, so it is kept as-is in both modes.
+    ``doc_struct`` already separates the fields, so both parser protocols agree.
     """
     _validate_visible_tests(visible_tests)
+    _validate_protocol(protocol)
     source_task_id = str(row["task_id"])
     entry_point = str(row["entry_point"])
     complete_prompt = str(row["complete_prompt"])
@@ -888,15 +953,22 @@ def parse_bigcodebench(row: dict, *, visible_tests: str = DEFAULT_VISIBLE_TESTS)
 # --------------------------------------------------------------------------------------
 # Public entry point
 # --------------------------------------------------------------------------------------
-def parse_task(source: str, row: dict, *, visible_tests: str = DEFAULT_VISIBLE_TESTS) -> ParsedTask:
-    """Dispatch a raw row to its source-specific parser."""
+def parse_task(
+    source: str,
+    row: dict,
+    *,
+    visible_tests: str = DEFAULT_VISIBLE_TESTS,
+    protocol: ParseProtocol = DEFAULT_PARSE_PROTOCOL,
+) -> ParsedTask:
+    """Dispatch a raw row to its source-specific parser under the given protocol."""
     _validate_visible_tests(visible_tests)
+    _validate_protocol(protocol)
     if source == "humanevalplus":
-        return parse_humanevalplus(row, visible_tests=visible_tests)
+        return parse_humanevalplus(row, visible_tests=visible_tests, protocol=protocol)
     if source == "mbppplus":
-        return parse_mbppplus(row, visible_tests=visible_tests)
+        return parse_mbppplus(row, visible_tests=visible_tests, protocol=protocol)
     if source == "bigcodebench":
-        return parse_bigcodebench(row, visible_tests=visible_tests)
+        return parse_bigcodebench(row, visible_tests=visible_tests, protocol=protocol)
     raise ParseError(f"unknown source {source!r}")
 
 
