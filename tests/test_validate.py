@@ -175,9 +175,14 @@ def _alive(pid: int) -> bool:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    stat = Path(f"/proc/{pid}/stat")
-    # A reaped-by-nobody orphan stays a zombie; it is not running.
-    return not (stat.exists() and stat.read_text().rsplit(")", 1)[1].split()[0] == "Z")
+    # A reaped-by-nobody orphan stays a zombie; it is not running.  The entry can vanish
+    # between the probe above and this read, which also means the process is gone.
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        # Gone, unless this platform has no procfs at all (the kill probe said alive).
+        return not Path("/proc/self").exists()
+    return state != "Z"
 
 
 def _wait_dead(pid: int, seconds: float = 5.0) -> bool:
