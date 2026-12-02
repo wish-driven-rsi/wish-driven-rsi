@@ -18,7 +18,8 @@ levels:
 	PYTHONPATH=src $(PYTHON) -m wishrec.build --visible-tests "$(VISIBLE_TESTS)"
 
 # Build the v2 levels (parser protocol v2, stable split v2) beside the committed v1 levels:
-# results in results/levels-v2/, derived tests in data/derived/levels-v2/.  The manifest
+# results in results/levels-v2/, derived tests in data/derived/levels-v2/.  The pilot is
+# pinned to the v1 pilot tasks so v1 and v2 runs compare the same tasks.  The manifest
 # records the validated task keys; pass VALIDATED_FROM=results/levels-v2/manifest.json to
 # reuse them instead of re-running validation, which reproduces the build on any machine.
 levels-v2:
@@ -26,6 +27,7 @@ levels-v2:
 	$(UV) pip install --python .venv -r requirements-validation.txt
 	PYTHONPATH=src $(PYTHON) -m wishrec.build --visible-tests "$(VISIBLE_TESTS)" \
 		--protocol v2 --split-version 2 \
+		--pinned-pilot results/levels/tasks.jsonl \
 		--out results/levels-v2 --derived data/derived/levels-v2 \
 		$(if $(VALIDATED_FROM),--validated-from "$(VALIDATED_FROM)")
 
