@@ -21,9 +21,18 @@ MAX_ERROR_OUTPUT = 6_000
 
 
 def _truncate(text: str, limit: int = MAX_TOOL_OUTPUT) -> str:
+    """Cap ``text`` at ``limit`` characters, keeping its head and its tail.
+
+    The tail is where a traceback's final exception line lives, so it must survive.  The
+    result (marker included) never exceeds ``limit``, which makes the function idempotent.
+    """
     if len(text) <= limit:
         return text
-    return text[:limit] + f"\n[... truncated {len(text) - limit} chars]"
+    marker = f"\n[... truncated {len(text) - limit} chars]\n"
+    budget = max(limit - len(marker), 0)
+    head = budget // 4
+    tail = budget - head
+    return text[:head] + marker + (text[len(text) - tail :] if tail else "")
 
 
 def tool_schemas(*, allow_acceptance: bool = False, allow_ask: bool = False) -> list[dict]:

@@ -53,6 +53,19 @@ if TYPE_CHECKING:
     from .models import Task
 
 
+def _sampling(llm: ChatClient) -> tuple[float, float]:
+    """Return the generator's configured (temperature, top_p), else the module defaults.
+
+    ``LLMClient`` carries the values from ``VLLM_TEMPERATURE`` / ``VLLM_TOP_P``; clients
+    without them (test fakes) fall back to ``GENERATOR_TEMPERATURE`` / ``GENERATOR_TOP_P``,
+    which are also the ``EndpointConfig`` defaults, so unset env vars change nothing.
+    """
+    return (
+        float(getattr(llm, "temperature", GENERATOR_TEMPERATURE)),
+        float(getattr(llm, "top_p", GENERATOR_TOP_P)),
+    )
+
+
 def _no_call_reason(result: ChatResult) -> str | None:
     """Why a turn without tool calls does not end the loop, or None if it is a finish.
 
@@ -215,6 +228,7 @@ def run_repl_unit(
     detector_questions: list[dict] = []
     unanswered: list[str] = []
     api_error = ""
+    temperature, top_p = _sampling(llm)
 
     if condition.targeted:
         if detector is None:
@@ -282,8 +296,8 @@ def run_repl_unit(
                         "sample_index": sample_index,
                         "turn": turns + 1,
                     },
-                    temperature=GENERATOR_TEMPERATURE,
-                    top_p=GENERATOR_TOP_P,
+                    temperature=temperature,
+                    top_p=top_p,
                     max_tokens=GENERATOR_MAX_TOKENS,
                     seed=seed,
                 )
@@ -425,18 +439,14 @@ def _direct_one(
         if condition.b3
         else direct_messages(task, include_visible=include_visible)
     )
-    temperature = (
-        getattr(llm, "temperature", GENERATOR_TEMPERATURE)
-        if condition.b3
-        else GENERATOR_TEMPERATURE
-    )
+    temperature, top_p = _sampling(llm)
     try:
         result = llm.chat(
             messages,
             purpose="b3_frontier" if condition.b3 else "b2_sample",
             meta={"condition": condition.name, "task_key": task.key, "seed": seed},
             temperature=temperature,
-            top_p=GENERATOR_TOP_P,
+            top_p=top_p,
             max_tokens=4096,
             seed=seed,
         )

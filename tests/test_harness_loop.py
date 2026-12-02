@@ -357,3 +357,39 @@ def test_native_reply_without_tool_calls_still_ends_the_loop():
     assert result["turns"] == 2
     assert result["no_call_feedback"] == []
     assert len(llm.calls) == 2
+
+
+class _ConfiguredLLM(FakeLLM):
+    """A scripted client carrying configured sampling settings, like ``LLMClient``."""
+
+    temperature = 0.3
+    top_p = 0.5
+
+
+def test_repl_loop_honours_configured_sampling():
+    llm = _ConfiguredLLM([text_result("done")])
+    run_repl_unit(make_task(), get_condition("H0"), llm)
+    assert llm.calls[0]["temperature"] == 0.3
+    assert llm.calls[0]["top_p"] == 0.5
+
+
+def test_b2_and_b3_honour_configured_sampling():
+    for name in ("B2", "B3"):
+        llm = _ConfiguredLLM([text_result("```python\n" + SOLUTION + "```") for _ in range(5)])
+        run_direct_unit(make_task(), get_condition(name), llm)
+        assert {call["temperature"] for call in llm.calls} == {0.3}
+        assert {call["top_p"] for call in llm.calls} == {0.5}
+
+
+def test_default_sampling_matches_the_constants_without_env(monkeypatch):
+    from wishrec.harness.config import GENERATOR_TEMPERATURE, GENERATOR_TOP_P, generator_config
+    from wishrec.harness.llm import LLMClient
+
+    monkeypatch.delenv("VLLM_TEMPERATURE", raising=False)
+    monkeypatch.delenv("VLLM_TOP_P", raising=False)
+    client = LLMClient(generator_config())
+    assert (client.temperature, client.top_p) == (GENERATOR_TEMPERATURE, GENERATOR_TOP_P)
+    assert (GENERATOR_TEMPERATURE, GENERATOR_TOP_P) == (0.7, 0.95)
+    llm = FakeLLM([text_result("done")])
+    run_repl_unit(make_task(), get_condition("H0"), llm)
+    assert (llm.calls[0]["temperature"], llm.calls[0]["top_p"]) == (0.7, 0.95)
