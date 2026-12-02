@@ -205,7 +205,7 @@ def assign_splits(
 
     ``split_version`` selects that order.  Version 1 is a seeded per-source shuffle, so
     adding or removing one task reorders the whole source.  Version 2 sorts each source
-    by ``sha256(f"{seed}:{source}:{task.key}")``: a task's position depends only on the
+    by ``sha256(f"{seed}:{source}:split:{task.key}")``: a task's position depends only on the
     tasks that sort before it, so with unchanged quotas removing one task moves at most
     one task across each of the three split boundaries of its source.
     """
@@ -253,7 +253,7 @@ def assign_splits(
         "split_sizes": targets,
         "split_by_source": by_source,
         "algorithm": (
-            "per-source order by sha256(seed:source:task_key); sequential largest-remainder "
+            "per-source order by sha256(seed:source:split:task_key); sequential largest-remainder "
             "allocation of each split size over the remaining source pools, capped by each pool"
             if split_version == 2
             else "seeded per-source shuffle; sequential largest-remainder allocation of each "

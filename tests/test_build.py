@@ -189,3 +189,15 @@ def test_split_stats_record_the_version_for_the_manifest():
     assert stats["split_version"] == 2
     assert stats["seed"] == 5
     assert stats["counts"] == {"train": 1, "evolution": 0, "heldout": 0, "pilot": 0}
+
+
+def test_v1_split_stats_omit_the_version_so_stats_json_stays_unchanged():
+    info = {
+        "split_version": 1,
+        "split_by_source": {},
+        "split_sizes": {"train": 1},
+        "algorithm": "x",
+        "heldout_untouched": "y",
+        "pilot_disjoint": True,
+    }
+    assert "split_version" not in build.make_split_stats({}, info, seed=5)

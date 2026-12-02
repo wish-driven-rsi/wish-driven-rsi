@@ -1,3 +1,4 @@
+import hashlib
 import json
 from types import SimpleNamespace
 
@@ -170,6 +171,22 @@ def test_v2_is_deterministic_and_input_order_independent():
     assert "sha256" in info["algorithm"]
     other_seed, _ = assign_splits(tasks, seed=7, split_version=2)
     assert _split_of(other_seed) != _split_of(first)
+
+
+def test_v2_order_matches_the_recorded_hash_preimage():
+    """The recorded algorithm string must let a reader reproduce the per-source order."""
+    tasks = make_tasks({"humanevalplus": 10, "mbppplus": 10, "bigcodebench": 80})
+    assigned, info = assign_splits(tasks, seed=3, split_version=2)
+    assert "sha256(seed:source:split:task_key)" in info["algorithm"]
+    source = "bigcodebench"
+    expected = sorted(
+        (t for t in tasks if t.source == source),
+        key=lambda t: hashlib.sha256(f"3:{source}:split:{t.key}".encode()).hexdigest(),
+    )
+    train = [t.key for t in expected if t.key in {a.key for a in assigned["train"]}]
+    # The first train-quota tasks of the hash order are exactly the source's train tasks.
+    quota = info["split_by_source"]["train"][source]
+    assert train == [t.key for t in expected[:quota]]
 
 
 def test_v2_keeps_counts_stratification_and_disjointness():

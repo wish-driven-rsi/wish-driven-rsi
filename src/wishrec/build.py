@@ -333,10 +333,14 @@ def committed_split_version(tasks_path: Path) -> int:
 
 
 def make_split_stats(assigned: dict[str, list], split_info: dict, *, seed: int) -> dict[str, Any]:
-    """Build the split block shared by ``stats.json`` and the manifest, with the version."""
-    return {
+    """Build the split block of ``stats.json``; the manifest adds ``split_version`` itself.
+
+    ``split_version`` appears here only for versions other than 1, so a default (v1)
+    rebuild leaves ``stats.json`` byte-identical to the committed file; an absent field
+    means version 1.
+    """
+    block: dict[str, Any] = {
         "counts": {split: len(assigned.get(split, [])) for split in SPLIT_ORDER},
-        "split_version": split_info["split_version"],
         "split_by_source": split_info["split_by_source"],
         "split_sizes": split_info["split_sizes"],
         "target_sizes": dict(SPLIT_SIZES),
@@ -345,6 +349,9 @@ def make_split_stats(assigned: dict[str, list], split_info: dict, *, seed: int) 
         "heldout_untouched": split_info["heldout_untouched"],
         "pilot_disjoint": split_info["pilot_disjoint"],
     }
+    if split_info["split_version"] != 1:
+        block["split_version"] = split_info["split_version"]
+    return block
 
 
 def check_split_unchanged(
@@ -640,7 +647,7 @@ def main(argv: list[str] | None = None) -> int:
             key: value for key, value in selection_info.items() if key != "unused_task_keys"
         },
         "unused_task_keys": selection_info["unused_task_keys"],
-        "split": split_stats,
+        "split": {**split_stats, "split_version": split_info["split_version"]},
         "field_presence_pool": pool_presence,
         "field_presence_kept": kept_presence,
         "exclusions": exclusions,
