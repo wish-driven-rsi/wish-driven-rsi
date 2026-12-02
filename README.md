@@ -160,7 +160,8 @@ and data flow.
 | `results/detector-smoothed/` | committed | Final detector refit on the committed smoothed train wishes; reproducible with `make detector-smoothed`. |
 | `results/runs/r2b-pilot/` | committed | Measured GPU evidence; the 2,700 unit traces and the executed notebook are the record of the one GPU step. |
 | `results/runs/r2b-local-dry-run/` | committed | CPU-only fake-endpoint verification summary; its `.local-dry-run` output is gitignored. |
-| `data/` | regenerated | Gitignored downloads, validation cache and derived tests; `make levels` recreates it. |
+| `data/raw/`, `data/derived/levels/`, `data/manifest.json` | committed | Pinned benchmark files and the materialized visible/hidden tests; `make levels` verifies them and `python -m wishrec.materialize --check-only` checks their hashes. |
+| `data/cache/`, `data/raw/_hf-cache/` | regenerated | Gitignored validation and download caches. |
 | `.venv/` | regenerated | Created by `uv sync --frozen`. |
 
 The only step that requires a GPU is the R2b pilot itself (vLLM serving Qwen3-8B-AWQ). The
