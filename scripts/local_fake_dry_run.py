@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
 """Local fake-endpoint dry run of the Colab harness path.
 
-This script is the local counterpart of ``notebooks/colab_a100_vllm.ipynb``.  It runs the
-same pipeline against an in-process OpenAI-compatible fake endpoint instead of vLLM, using
-the real committed 100-task pilot split, the real derived hidden tests and the real
+This script is the local counterpart of ``notebooks/colab_a100_vllm.ipynb`` (v1, the
+default) and of the r3 (v2) Colab run (``--levels results/levels-v2``).  It runs the same
+pipeline against an in-process OpenAI-compatible fake endpoint instead of vLLM, using the
+real committed 100-task pilot split, the real derived hidden tests and the real
 Qwen3-Embedding encoder (CPU; download/cache only, no GPU):
 
+0. levels check: every committed task's derived files exist and match their hashes;
 1. endpoint probe (native tool calls and JSON text fallback);
 2. L3 smoothing of the 500 detector-train and 100 pilot wishes;
 3. detector refit on the smoothed train wishes;
 4. a 5-task x 9-condition dry run over two config-stable shards;
-5. the aggregate pilot report (pass@1, recovery, per-category recovery, failure buckets).
+5. the aggregate pilot report (pass@1, recovery, per-category recovery, failure buckets);
+6. the paired task-level bootstrap over the dry-run results.
+
+For the r3 (v2) path add ``--levels results/levels-v2 --run-id r3-local-dry-run
+--samples 3 --output-dir .local-dry-run-r3``.
 
 No GPU, paid API, vLLM server or Colab runtime is used, and nothing is written outside
 ``--output-dir`` (plus the gitignored encoder embedding cache).  The vLLM/Colab path itself
@@ -35,14 +41,16 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from wishrec.detector.train import train_detector  # noqa: E402
+from wishrec.harness.bootstrap import build_bootstrap, render_markdown  # noqa: E402
 from wishrec.harness.conditions import resolve_conditions  # noqa: E402
 from wishrec.harness.config import EndpointConfig  # noqa: E402
 from wishrec.harness.endpoint_check import check_endpoint  # noqa: E402
 from wishrec.harness.llm import LLMClient  # noqa: E402
-from wishrec.harness.models import Task, load_tasks  # noqa: E402
+from wishrec.harness.models import LevelsSource, Task, load_tasks, resolve_levels  # noqa: E402
 from wishrec.harness.report import build_report, render_report  # noqa: E402
 from wishrec.harness.runner import run_units  # noqa: E402
 from wishrec.harness.smoothing import smooth_tasks  # noqa: E402
+from wishrec.materialize import read_records, verify_derived  # noqa: E402
 
 SOLUTION = "def solution(*args, **kwargs):\n    return None\n"
 
@@ -207,8 +215,13 @@ class FakeEndpoint:
         return f"http://127.0.0.1:{self._server.server_port}/v1"
 
 
-def _pilot_tasks(limit: int) -> list[Task]:
-    tasks = load_tasks(split="pilot", require_derived=True)
+def _pilot_tasks(limit: int, levels: LevelsSource) -> list[Task]:
+    tasks = load_tasks(
+        split="pilot",
+        tasks_path=levels.tasks_path,
+        derived_root=levels.derived_root,
+        require_derived=True,
+    )
     # Prefer the two stdlib-only sources so the dry run does not need the pinned
     # BigCodeBench validation library set; fall back to any pilot task.
     simple = [task for task in tasks if task.source in ("humanevalplus", "mbppplus")]
@@ -222,7 +235,22 @@ def main(argv: list[str] | None = None) -> int:
     """Run the five dry-run stages against the fake endpoint and return an exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / ".local-dry-run")
+    parser.add_argument(
+        "--levels",
+        type=Path,
+        default=None,
+        help="levels artifact, e.g. results/levels-v2 (default: results/levels)",
+    )
+    parser.add_argument(
+        "--derived",
+        type=Path,
+        default=None,
+        help="derived-test root (default: the levels manifest's artifacts.derived_dir)",
+    )
+    parser.add_argument("--run-id", default="r2-local-dry-run")
     parser.add_argument("--tasks", type=int, default=5)
+    parser.add_argument("--samples", type=int, default=1)
+    parser.add_argument("--resamples", type=int, default=2000, help="bootstrap resamples")
     parser.add_argument("--shards", type=int, default=2)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--smoothing-workers", type=int, default=4)
@@ -241,6 +269,18 @@ def main(argv: list[str] | None = None) -> int:
     started = time.time()
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
+    levels = resolve_levels(args.levels, args.derived)
+    identity = levels.identity()
+
+    print(f"== 0. levels check: {identity['tasks_path']} (protocol {identity['parse_protocol']})")
+    print(f"tasks sha256 {identity['tasks_sha256']}; derived {identity['derived_dir']}")
+    derived = verify_derived(read_records(levels.tasks_path), levels.derived_root)
+    if derived["missing"] or derived["mismatched"]:
+        raise SystemExit(
+            f"derived tests missing for {len(derived['missing'])} tasks and mismatched for "
+            f"{len(derived['mismatched'])} files; run wishrec.materialize first"
+        )
+    print(f"derived files verified for {derived['records']} tasks")
 
     with FakeEndpoint() as endpoint:
         os.environ["VLLM_BASE_URL"] = endpoint.base_url
@@ -271,14 +311,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"dry-run harness transport: {args.tool_mode}")
 
         print("== 2. L3 smoothing (500 train + 100 pilot)")
-        smoothing_tasks = load_tasks(split="train", require_derived=False) + load_tasks(
-            split="pilot", require_derived=False
-        )
+        smoothing_tasks = [
+            task
+            for split in ("train", "pilot")
+            for task in load_tasks(split=split, tasks_path=levels.tasks_path, require_derived=False)
+        ]
         artifact = smooth_tasks(
             smoothing_tasks,
             LLMClient(config, temperature=0.0),
             out / "smoothing",
             workers=args.smoothing_workers,
+            levels=levels,
         )
         print(
             f"smoothing records: {len(artifact.records)} "
@@ -291,9 +334,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"using committed detector: {detector_path}")
         else:
             refit = train_detector(
+                tasks_path=levels.tasks_path,
                 smoothing_path=out / "smoothing" / "wishes.jsonl",
                 output_dir=out / "detector-smoothed",
-                run_id="r2-local-dry-run",
+                run_id=args.run_id,
             )
             detector_path = Path(refit["output_dir"]) / "model.json"
             metrics = refit["metrics"]["detection"]["encoder"]
@@ -303,9 +347,9 @@ def main(argv: list[str] | None = None) -> int:
                 f"{metrics['per_label']['constraints']['auroc']:.3f}"
             )
 
-        tasks = _pilot_tasks(args.tasks)
+        tasks = _pilot_tasks(args.tasks, levels)
         print(
-            f"== 4. {len(tasks)}-task x 9-condition dry run "
+            f"== 4. {len(tasks)}-task x 9-condition x {args.samples}-sample dry run "
             f"({args.shards} shards): {[task.key for task in tasks]}"
         )
         run_dir = out / "run"
@@ -314,14 +358,15 @@ def main(argv: list[str] | None = None) -> int:
             result = run_units(
                 tasks=tasks,
                 conditions=resolve_conditions(None),
-                run_id="r2-local-dry-run",
+                run_id=args.run_id,
                 output_dir=run_dir,
-                samples=1,
+                samples=args.samples,
                 workers=args.workers,
                 smoothing_path=out / "smoothing" / "wishes.jsonl",
                 detector_path=detector_path,
                 shard=shard,
                 shards=args.shards,
+                levels=levels,
                 progress=lambda _message: None,
             )
             print(
@@ -331,13 +376,25 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         print("== 5. aggregate report")
-        summary = build_report([run_dir])
+        summary = build_report([run_dir], tasks_path=levels.tasks_path)
         report_path = out / "run" / "report.md"
         (out / "run" / "summary.json").write_text(
             json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
         report_path.write_text(render_report(summary), encoding="utf-8")
         print(render_report(summary))
+
+    print("== 6. paired task-level bootstrap")
+    bootstrap = build_bootstrap(
+        run_dir / "results.jsonl",
+        resamples=args.resamples,
+        summary_path=run_dir / "summary.json",
+    )
+    (run_dir / "bootstrap.json").write_text(
+        json.dumps(bootstrap, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    (run_dir / "bootstrap.md").write_text(render_markdown(bootstrap), encoding="utf-8")
+    print(f"bootstrap: {bootstrap['tasks']} tasks, {len(bootstrap['contrasts'])} contrasts")
     elapsed = time.time() - started
     print(f"local fake-endpoint dry run finished in {elapsed:.1f}s")
     print(f"artifacts: {out}")
