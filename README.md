@@ -127,6 +127,11 @@ the operator runbook is [`COLAB.md`](COLAB.md), and the short Colab runbook is
 [`notebooks/colab_a100_vllm.ipynb`](notebooks/colab_a100_vllm.ipynb) and the Colab copy
 lives at <https://colab.research.google.com/drive/1cU_m5_HG8g9LzKzIhVtudr174CZdt3FJ?usp=sharing>.
 
+The v2 re-run, `r3-pilot`, has its own notebook,
+[`notebooks/colab_a100_r3.ipynb`](notebooks/colab_a100_r3.ipynb), with the same model, vLLM
+version, serving flags and sampling as R2b. Its operator steps are in the
+[r3 (v2) run](COLAB.md#r3-v2-run) section of `COLAB.md`.
+
 The committed run is [`results/runs/r2b-pilot/`](results/runs/r2b-pilot/): the 2,700 unit
 traces, `results.jsonl`, `summary.json`, `report.md`, the paired bootstrap, the smoothed
 wishes, the detector refit, the 45-unit plumbing dry run, the executed notebook and the
