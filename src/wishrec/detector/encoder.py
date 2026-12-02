@@ -22,7 +22,10 @@ from ..config import RESULTS_DIR
 from .constants import (
     ENCODER_BATCH_SIZE,
     ENCODER_DIM,
+    ENCODER_DTYPE,
+    ENCODER_MAX_SEQ_LENGTH,
     ENCODER_NAME,
+    ENCODER_NORMALIZE,
     ENCODER_REVISION,
 )
 
@@ -49,9 +52,9 @@ def _build_model() -> SentenceTransformer:
         ENCODER_NAME,
         revision=ENCODER_REVISION,
         device="cpu",
-        model_kwargs={"dtype": torch.float32},
+        model_kwargs={"dtype": getattr(torch, ENCODER_DTYPE)},
     )
-    model.max_seq_length = 512
+    model.max_seq_length = ENCODER_MAX_SEQ_LENGTH
     model.eval()
     return model
 
@@ -88,7 +91,7 @@ def encode_texts(texts: list[str], *, batch_size: int = ENCODER_BATCH_SIZE) -> n
         vectors = model.encode(
             list(texts),
             batch_size=batch_size,
-            normalize_embeddings=True,
+            normalize_embeddings=ENCODER_NORMALIZE,
             show_progress_bar=False,
             convert_to_numpy=True,
             device="cpu",
@@ -104,6 +107,9 @@ def _cache_key(texts: list[str]) -> str:
         {
             "model": ENCODER_NAME,
             "revision": ENCODER_REVISION,
+            "dtype": ENCODER_DTYPE,
+            "normalize": ENCODER_NORMALIZE,
+            "max_seq_length": ENCODER_MAX_SEQ_LENGTH,
             "texts": list(texts),
         },
         sort_keys=True,
@@ -115,7 +121,8 @@ def _cache_key(texts: list[str]) -> str:
 def embed_cached(texts: list[str], *, cache_dir: Path | None = None) -> np.ndarray:
     """Return embeddings for ``texts``, reading or writing an ``.npy`` cache file.
 
-    The cache key covers the encoder name, revision and exact text list; a cached file
+    The cache key covers the encoder name, revision, dtype, normalization, max sequence
+    length and exact text list; a cached file
     with the wrong shape is ignored and overwritten atomically.
     """
     directory = Path(cache_dir) if cache_dir else EMBEDDING_CACHE_DIR
@@ -141,10 +148,10 @@ def encoder_info() -> dict:
         "dimension": ENCODER_DIM,
         "frozen": True,
         "device": "cpu",
-        "normalize_embeddings": True,
+        "normalize_embeddings": ENCODER_NORMALIZE,
         "pooling": "model default (last token)",
         "precision": "float32 on CPU",
-        "max_seq_length": 512,
+        "max_seq_length": ENCODER_MAX_SEQ_LENGTH,
         "prompt": "raw L3 wish; no retrieval instruction",
         "batch_size": ENCODER_BATCH_SIZE,
     }

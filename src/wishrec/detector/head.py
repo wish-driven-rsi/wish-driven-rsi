@@ -102,27 +102,32 @@ def fit_linear_head(
     scale = X.std(axis=0)
     scale = np.where(scale < 1e-8, 1.0, scale)
 
-    # One CPU thread keeps reductions and the fitted weights reproducible.
+    # One CPU thread keeps reductions and the fitted weights reproducible; the process-wide
+    # setting is restored afterwards so fitting has no lasting side effect.
+    previous_threads = torch.get_num_threads()
     torch.set_num_threads(1)
-    torch.manual_seed(seed)
-    model = torch.nn.Linear(dimension, n_labels)
-    with torch.no_grad():
-        base = np.clip(Y.mean(axis=0), 1e-3, 1.0 - 1e-3)
-        model.bias.copy_(torch.tensor(np.log(base / (1.0 - base)), dtype=torch.float32))
-        model.weight.zero_()
+    try:
+        torch.manual_seed(seed)
+        model = torch.nn.Linear(dimension, n_labels)
+        with torch.no_grad():
+            base = np.clip(Y.mean(axis=0), 1e-3, 1.0 - 1e-3)
+            model.bias.copy_(torch.tensor(np.log(base / (1.0 - base)), dtype=torch.float32))
+            model.weight.zero_()
 
-    constant = [bool(Y[:, index].min() == Y[:, index].max()) for index in range(n_labels)]
-    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=0.0)
-    features = torch.tensor((X - mean) / scale, dtype=torch.float32)
-    targets = torch.tensor(Y, dtype=torch.float32)
-    for _ in range(max(1, int(epochs))):
-        optimizer.zero_grad(set_to_none=True)
-        logits = model(features)
-        loss = torch.nn.functional.binary_cross_entropy_with_logits(logits, targets)
-        if l2:
-            loss = loss + 0.5 * float(l2) * (model.weight * model.weight).sum()
-        loss.backward()
-        optimizer.step()
+        constant = [bool(Y[:, index].min() == Y[:, index].max()) for index in range(n_labels)]
+        optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=0.0)
+        features = torch.tensor((X - mean) / scale, dtype=torch.float32)
+        targets = torch.tensor(Y, dtype=torch.float32)
+        for _ in range(max(1, int(epochs))):
+            optimizer.zero_grad(set_to_none=True)
+            logits = model(features)
+            loss = torch.nn.functional.binary_cross_entropy_with_logits(logits, targets)
+            if l2:
+                loss = loss + 0.5 * float(l2) * (model.weight * model.weight).sum()
+            loss.backward()
+            optimizer.step()
+    finally:
+        torch.set_num_threads(previous_threads)
 
     with torch.no_grad():
         weights = model.weight.detach().cpu().numpy().astype(np.float64).copy()
