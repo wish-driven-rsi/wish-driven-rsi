@@ -2,6 +2,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from wishrec.artifacts import check_records, load_jsonl
 from wishrec.config import FIELD_KEYS, SOURCES
 
@@ -35,20 +37,42 @@ def test_task_records_are_internally_consistent():
     assert manifest["counts"]["shortfall"] == 0
 
 
-def test_split_is_disjoint_and_pilot_is_disjoint():
-    tasks, _, stats = _load()
-    splits = {}
+def _assert_each_key_in_exactly_one_split(
+    tasks: list[dict], expected_counts: dict[str, int]
+) -> dict[str, set[str]]:
+    """Check keys are unique, every key sits in one split, and split sizes match."""
+    keys = [task["key"] for task in tasks]
+    assert len(keys) == len(set(keys)), "a task key appears more than once"
+    by_split: dict[str, set[str]] = {}
     for task in tasks:
-        splits.setdefault(task["split"], set()).add(task["key"])
+        by_split.setdefault(task["split"], set()).add(task["key"])
+    assert {name: len(members) for name, members in by_split.items()} == expected_counts
+    assert sum(len(members) for members in by_split.values()) == len(keys)
+    return by_split
+
+
+def test_split_is_disjoint_and_pilot_is_disjoint():
+    tasks, manifest, stats = _load()
+    splits = _assert_each_key_in_exactly_one_split(tasks, manifest["split"]["split_sizes"])
+    assert manifest["split"]["split_sizes"] == stats["splits"]["counts"]
     assert set(splits) == {"train", "evolution", "heldout", "pilot"}
-    for name, keys in splits.items():
-        assert len(keys) == stats["splits"]["counts"][name]
-    ordered = list(splits)
-    for index, first in enumerate(ordered):
-        for second in ordered[index + 1 :]:
-            assert splits[first].isdisjoint(splits[second])
     assert splits["pilot"].isdisjoint(splits["heldout"])
     assert splits["heldout"].isdisjoint(splits["train"] | splits["evolution"])
+
+
+def test_split_check_detects_a_key_in_two_splits_and_a_wrong_count():
+    tasks = [
+        {"key": "a", "split": "train"},
+        {"key": "b", "split": "pilot"},
+        {"key": "c", "split": "pilot"},
+    ]
+    expected = {"train": 1, "pilot": 2}
+    _assert_each_key_in_exactly_one_split(tasks, expected)
+    duplicated = [*tasks, {"key": "a", "split": "heldout"}]
+    with pytest.raises(AssertionError, match="more than once"):
+        _assert_each_key_in_exactly_one_split(duplicated, {**expected, "heldout": 1})
+    with pytest.raises(AssertionError):
+        _assert_each_key_in_exactly_one_split(tasks, {"train": 2, "pilot": 1})
 
 
 def test_source_pins_match_configuration():
