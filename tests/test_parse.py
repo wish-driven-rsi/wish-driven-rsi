@@ -1,11 +1,14 @@
 import ast
 import json
+import os
 import subprocess
 import sys
+import warnings
+from pathlib import Path
 
 import pytest
 
-from wishrec.parse import ParseError, parse_task
+from wishrec.parse import ParseError, _function_signature_source, parse_task
 
 HUMANEVAL_ROW = {
     "task_id": "HumanEval/0",
@@ -416,3 +419,73 @@ def test_bigcodebench_visible_keeps_helpers_and_class_attributes():
     assert "helper" in names
     assert "EXPECTED" in names
     assert "helper_method" in task.visible_test
+
+
+def test_signature_source_ignores_brackets_inside_string_literals():
+    source = 'import os\n\ndef f(x, sep="("):\n    return x + sep\n\ndef g():\n    pass\n'
+    fn = ast.parse(source).body[1]
+    assert _function_signature_source(source, fn) == 'def f(x, sep="("):'
+
+
+def test_signature_source_handles_multiline_headers_and_trailing_comments():
+    source = (
+        "def f(\n"
+        "    x: int,\n"
+        '    sep: str = "):",  # a comment with (\n'
+        ") -> int:  # trailing comment\n"
+        '    """Doc."""\n'
+        "    return x\n"
+    )
+    fn = ast.parse(source).body[0]
+    assert _function_signature_source(source, fn) == (
+        'def f(\n    x: int,\n    sep: str = "):",  # a comment with (\n) -> int:'
+    )
+
+
+def test_signature_source_for_one_line_def_stops_at_the_header_colon():
+    source = "def f(x): return x\n\nprint(1)\n"
+    fn = ast.parse(source).body[0]
+    assert _function_signature_source(source, fn) == "def f(x):"
+
+
+def test_humaneval_nested_inputs_assignment_is_a_parse_error():
+    row = dict(HUMANEVAL_ROW)
+    row["test"] = (
+        "def check(candidate):\n"
+        "    if True:\n"
+        "        inputs = [[1], [2], [3], [4]]\n"
+        "    results = [[2], [3], [4], [5]]\n"
+        "    for inp in inputs:\n"
+        "        candidate(*inp)\n"
+    )
+    with pytest.raises(ParseError, match="inputs"):
+        parse_task("humanevalplus", row, visible_tests="inputs_only")
+
+
+def test_importing_parse_does_not_install_a_global_warning_filter():
+    code = (
+        "import warnings\n"
+        "before = list(warnings.filters)\n"
+        "import wishrec.parse\n"
+        "assert warnings.filters == before, warnings.filters\n"
+    )
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    completed = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "PYTHONPATH": src},
+    )
+    assert completed.returncode == 0, completed.stderr
+
+
+def test_parsing_invalid_escape_sequences_is_silent_and_leaves_filters_alone():
+    row = dict(HUMANEVAL_ROW)
+    row["test"] = HUMANEVAL_ROW["test"] + "\nimport re\nPATTERN = re.compile('\\d+')\n"
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        filters_before = list(warnings.filters)
+        parse_task("humanevalplus", row)
+        assert warnings.filters == filters_before
+    assert [w for w in caught if issubclass(w.category, SyntaxWarning)] == []

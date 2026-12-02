@@ -15,6 +15,7 @@ import json
 import re
 import sys
 import textwrap
+import tokenize
 import warnings
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -27,9 +28,6 @@ ERROR_CUE = re.compile(
     re.IGNORECASE,
 )
 
-# Benchmark test modules contain regex strings with invalid Python escapes; parsing them
-# is intentional, and the SyntaxWarnings are noise rather than data-quality signals.
-warnings.filterwarnings("ignore", category=SyntaxWarning)
 SECTION_LABEL = re.compile(
     r"^\s*(Note|Notes|Constraints?|Preconditions?|Important|Hints?|Variables|Output|"
     r"Args|Arguments|Returns?|Raises|Exceptions?)\s*:\s*",
@@ -74,6 +72,19 @@ class ParsedTask:
 # --------------------------------------------------------------------------------------
 # Small source helpers
 # --------------------------------------------------------------------------------------
+def _parse_source(source: str) -> ast.Module:
+    """``ast.parse`` with ``SyntaxWarning`` silenced for this call only.
+
+    Benchmark test modules contain regex strings with invalid Python escapes; parsing them
+    is intentional, and the warnings are noise rather than data-quality signals.  The
+    suppression is scoped here so importing this module leaves the process-wide warning
+    filters untouched.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=SyntaxWarning)
+        return ast.parse(source)
+
+
 def _find_function(tree: ast.AST, name: str | None = None) -> ast.FunctionDef | None:
     candidates = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
     if name is not None:
@@ -84,33 +95,45 @@ def _find_function(tree: ast.AST, name: str | None = None) -> ast.FunctionDef | 
 
 
 def _function_signature_source(source: str, fn: ast.FunctionDef) -> str:
-    """Return the source of a def header (possibly multi-line), through its colon."""
-    lines = source.splitlines()
-    start = None
-    for index, line in enumerate(lines):
-        if re.match(rf"^\s*(async\s+)?def\s+{re.escape(fn.name)}\s*\(", line):
-            start = index
-            break
-    if start is None:
+    """Return the source of a def header (possibly multi-line), through its colon.
+
+    The AST supplies the ``def`` line (``fn.lineno``).  The header's closing colon is then
+    found with the tokenizer, which tracks brackets over real tokens, so brackets and
+    colons inside string literals or comments cannot end or extend the header.
+    """
+    # Split only on the newlines the parser counts, so fn.lineno indexes ``lines``.
+    lines = re.split(r"\r\n|\r|\n", source)
+    start = fn.lineno - 1
+    if not 0 <= start < len(lines):
         return ""
+    remaining = iter(lines[start:])
     depth = 0
-    chunks: list[str] = []
-    for line in lines[start:]:
-        chunks.append(line)
-        for char in line:
-            if char in "([{":
+    end: tuple[int, int] | None = None
+    try:
+        for token in tokenize.generate_tokens(lambda: next(remaining, "") + "\n"):
+            if token.type != tokenize.OP:
+                continue
+            if token.string in "([{":
                 depth += 1
-            elif char in ")]}":
+            elif token.string in ")]}":
                 depth -= 1
-        if depth == 0 and line.rstrip().endswith(":"):
-            break
+            elif token.string == ":" and depth == 0:
+                end = token.end
+                break
+    except (tokenize.TokenError, IndentationError):
+        return ""
+    if end is None:
+        return ""
+    row, column = end
+    chunks = lines[start : start + row]
+    chunks[-1] = chunks[-1][:column]
     return textwrap.dedent("\n".join(chunks)).strip()
 
 
 def _strip_annotations(def_source: str) -> str:
     """Strip annotations and one-line the def header, keeping defaults and names."""
     synthetic = def_source.rstrip().rstrip(":") + ":\n    pass\n"
-    tree = ast.parse(synthetic)
+    tree = _parse_source(synthetic)
     fn = _find_function(tree)
     if not isinstance(fn, ast.FunctionDef):
         raise ParseError(f"could not parse def header: {def_source!r}")
@@ -127,7 +150,7 @@ def _strip_annotations(def_source: str) -> str:
 
 
 def _top_level_imports(source: str) -> list[str]:
-    tree = ast.parse(source)
+    tree = _parse_source(source)
     return [
         ast.unparse(node) for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
     ]
@@ -135,7 +158,7 @@ def _top_level_imports(source: str) -> list[str]:
 
 def _imported_modules(source: str) -> set[str]:
     """All top-level module names imported anywhere in ``source``."""
-    tree = ast.parse(source)
+    tree = _parse_source(source)
     modules: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -167,7 +190,7 @@ def _top_level_preamble(source: str, entry_point: str) -> list[str]:
     module-level constants and imports are part of the solution's scaffolding.  The stub
     keeps them, with the entry function's body replaced by ``pass``.
     """
-    tree = ast.parse(source)
+    tree = _parse_source(source)
     return [
         ast.unparse(node)
         for node in tree.body
@@ -345,7 +368,7 @@ def _humaneval_visible_test(
     result, so the agent never sees the expected values.
     """
     _validate_visible_tests(visible_tests)
-    tree = ast.parse(test_source)
+    tree = _parse_source(test_source)
     check = next(
         (node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "check"),
         None,
@@ -381,18 +404,26 @@ def _humaneval_visible_test(
             if isinstance(node, ast.FunctionDef) and node.name == "check"
         )
         inputs_assign = next(
-            node
-            for node in copied_check.body
-            if isinstance(node, ast.Assign)
-            and len(node.targets) == 1
-            and isinstance(node.targets[0], ast.Name)
-            and node.targets[0].id == "inputs"
+            (
+                node
+                for node in copied_check.body
+                if isinstance(node, ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == "inputs"
+            ),
+            None,
         )
+        if inputs_assign is None:
+            raise ParseError(
+                "HumanEval+ test assigns `inputs` somewhere other than the top level of "
+                "check(); cannot derive inputs-only visible tests"
+            )
         # Keep the literal inputs and imports, but drop the expected results and all
         # comparisons that would reveal them.  The test only exercises the entry point.
         copied_check.body = [
             inputs_assign,
-            ast.parse("for inp in inputs:\n    print(candidate(*inp))").body[0],
+            _parse_source("for inp in inputs:\n    print(candidate(*inp))").body[0],
         ]
     truncated.body.append(
         ast.Expr(
@@ -448,7 +479,7 @@ def _mbpp_imports(test_imports: list[str], asserts: str) -> list[str]:
 
 
 def _mbpp_entry_point(test_source: str, canonical_code: str) -> str:
-    tree = ast.parse(test_source)
+    tree = _parse_source(test_source)
     names: list[str] = []
     for node in ast.walk(tree):
         if (
@@ -460,7 +491,7 @@ def _mbpp_entry_point(test_source: str, canonical_code: str) -> str:
             first = node.args[0]
             if isinstance(first, ast.Call) and isinstance(first.func, ast.Name):
                 names.append(first.func.id)
-    code_tree = ast.parse(canonical_code)
+    code_tree = _parse_source(canonical_code)
     defined = {node.name for node in ast.walk(code_tree) if isinstance(node, ast.FunctionDef)}
     for name in names:
         if name in defined:
@@ -479,7 +510,7 @@ def parse_humanevalplus(row: dict, *, visible_tests: str = DEFAULT_VISIBLE_TESTS
     source_task_id = str(row["task_id"])
     entry_point = str(row["entry_point"])
     prompt = str(row["prompt"])
-    prompt_tree = ast.parse(prompt)
+    prompt_tree = _parse_source(prompt)
     fn = _find_function(prompt_tree, entry_point)
     if not isinstance(fn, ast.FunctionDef):
         raise ParseError(f"entry point {entry_point!r} not found in prompt")
@@ -553,7 +584,7 @@ def _mbpp_inputs_only_asserts(assertions: list[str], entry_point: str) -> str:
     """Turn the first three MBPP+ assertions into ``print(entry(...))`` calls."""
     lines = []
     for assertion in assertions:
-        call = _first_entry_call(ast.parse(assertion), entry_point)
+        call = _first_entry_call(_parse_source(assertion), entry_point)
         if call is None:
             raise ParseError(
                 f"MBPP+ visible assertion does not call {entry_point!r}: {assertion!r}"
@@ -570,7 +601,7 @@ def parse_mbppplus(row: dict, *, visible_tests: str = DEFAULT_VISIBLE_TESTS) -> 
     prompt = str(row["prompt"]).strip()
     test_source = str(row["test"])
     entry_point = _mbpp_entry_point(test_source, canonical)
-    code_tree = ast.parse(canonical)
+    code_tree = _parse_source(canonical)
     fn = _find_function(code_tree, entry_point)
     if not isinstance(fn, ast.FunctionDef):
         raise ParseError(f"entry point {entry_point!r} not found in canonical code")
@@ -723,7 +754,7 @@ def _bcb_main_test_class(tree: ast.Module) -> ast.ClassDef:
 
 
 def _bcb_visible_test(test_source: str, entry_point: str) -> tuple[str, str, list[str], int]:
-    tree = ast.parse(test_source)
+    tree = _parse_source(test_source)
     main_class = _bcb_main_test_class(tree)
     tests = [
         child
@@ -780,7 +811,7 @@ def parse_bigcodebench(row: dict, *, visible_tests: str = DEFAULT_VISIBLE_TESTS)
     source_task_id = str(row["task_id"])
     entry_point = str(row["entry_point"])
     complete_prompt = str(row["complete_prompt"])
-    prompt_tree = ast.parse(complete_prompt)
+    prompt_tree = _parse_source(complete_prompt)
     fn = _find_function(prompt_tree, entry_point)
     if not isinstance(fn, ast.FunctionDef):
         raise ParseError(f"entry point {entry_point!r} not found in complete_prompt")
