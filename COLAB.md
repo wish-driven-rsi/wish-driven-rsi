@@ -14,6 +14,10 @@ task, 2.902 GPU-hours on one A100-SXM4-40GB and $0 paid API. The artifacts are c
 under `results/runs/r2b-pilot/`, the detector refit under `results/detector-smoothed/`, and
 the papers report those numbers.
 
+**Next run: r3 on the v2 data.** The re-run on `results/levels-v2/` uses its own notebook,
+[`notebooks/colab_a100_r3.ipynb`](notebooks/colab_a100_r3.ipynb). Its operator steps are in
+[r3 (v2) run](#r3-v2-run) at the end of this file. Sections 1–9 below describe the v1 R2b run.
+
 ## What is verified locally vs by the operator
 
 Local CPU-only checks cover the levels and materialization, the notebook JSON and code cells,
@@ -476,3 +480,144 @@ The measured run satisfies these; record each answer when rerunning.
   fills to 1,100 with BigCodeBench, so per-source composition differs from the earlier pilot.
 - No paid API and no held-out leakage are enforced by the code and checked by the report; the
   operator still verifies the token/secret handling and the final artifact bundle.
+
+## r3 (v2) run
+
+r3 repeats the R2b pilot with the same setup on the corrected v2 data. The notebook is
+[`notebooks/colab_a100_r3.ipynb`](notebooks/colab_a100_r3.ipynb), and the run id is
+`r3-pilot` (issue #34). Nothing in the v1 notebook or the v1 artifacts changes.
+
+**Status: ready, not yet run.** The CPU path was checked locally against a fake endpoint; see
+[`results/runs/r3-local-dry-run/README.md`](results/runs/r3-local-dry-run/README.md).
+
+| | R2b (v1) | r3 (v2) |
+| --- | --- | --- |
+| Levels | `results/levels/` | `results/levels-v2/` (parser protocol v2, split v2), derived tests in `data/derived/levels-v2/` |
+| Pilot tasks | 100 | the same 100 keys (pinned), with v2 records |
+| Model / vLLM | `Qwen/Qwen3-8B-AWQ`, vLLM 0.34.0 | the same; the notebook pins `vllm==0.34.0` |
+| Serving flags | `--max-model-len 16384 --gpu-memory-utilization 0.90`, no tool flags | the same |
+| Transport | `text` | must be `text` (checked) |
+| Sampling | temperature 0.7, top_p 0.95, thinking off; smoothing at temperature 0 | the same (checked against the R2b manifest) |
+| Units | 100 × 3 samples × 9 conditions = 2,700 | the same |
+| Harness | as of 2026-11-23 | adds loop feedback, the stub-finish guard, B2 seeds and configured sampling |
+| Detector refit | `results/detector-smoothed/` (run id r2) | `results/detector-smoothed-v2/` (run id `r3`) |
+| Pre-pilot gate | 5-task dry run | `--limit 3` smoke run (3 tasks × 9 conditions) |
+
+### Operator setup
+
+1. **Runtime.** Use Runtime → Change runtime type → **A100 GPU**. Start from a fresh runtime
+   (Runtime → Disconnect and delete runtime) so `/content` is empty. The notebook warns loudly
+   when the GPU is not an A100, and it records the GPU name in every manifest.
+2. **GitHub token.** Create a fine-grained personal access token with these settings:
+   - resource owner `wish-driven-rsi`;
+   - repository access "Only select repositories" → `wish-driven-rsi/wish-driven-rsi`;
+   - repository permissions → **Contents: Read and write** (Metadata: read is added
+     automatically).
+
+   If the organisation requires approval for fine-grained tokens, an owner must approve it
+   first. The token clones the repository and pushes the `results/r3-pilot` branch. It never
+   needs access to `main`, and branch protection blocks pushes there anyway.
+3. **Colab secrets.** Open Runtime → Secrets (the key icon) and add `GITHUB_TOKEN` with
+   **Notebook access** switched on. `HF_TOKEN` is optional; the models are public, so it only
+   helps with rate limits. The notebook reads both through `google.colab.userdata` and never
+   prints them.
+4. **Drive.** Leave `PERSIST_TO_DRIVE = True` and allow the Drive mount when Colab asks. After
+   each long step, the notebook writes `MyDrive/wish-driven-r3/r3-results.zip`. With the traces
+   it stays under about 150 MB. A reconnect restores it.
+5. **Disk.** About 60 GB free, as for R2b.
+
+### Expected time and compute-unit budget
+
+| Step | Expected |
+| --- | --- |
+| 0–2: GPU check, clone, `uv sync`, validation libraries | 5–10 min |
+| 3: v2 data check (materializes the derived tests on a fresh runtime) | 2–5 min |
+| 4: vLLM install, server start, model download | 15–30 min |
+| 5: endpoint check and sampling parity | < 2 min |
+| 6: `--limit 3` smoke run (27 units) | 5–10 min |
+| 7: smoothing, 600 wishes | 5–20 min |
+| 8: detector refit (CPU on the GPU runtime) | 5–20 min |
+| 9: pilot, 2 shards | about 3 h (R2b: 1.385 h + 1.517 h) |
+| 10–11: report, bootstrap, analysis, push | 5–15 min |
+
+The total is **about 4–5 A100-hours** of connected runtime, and the cost is $0 in paid
+APIs. Colab bills an A100 runtime in compute units for every connected hour, idle time
+included. The rate is roughly 12–15 compute units per hour, which makes this run about
+**50–75 compute units**. Check the current rate under Resources in Colab before you start.
+Colab Pro includes 100 units a month. Disconnect and delete the runtime as soon as the push
+cell finishes. `gpu_time.json` records each timed step and estimates the compute units from
+`COMPUTE_UNITS_PER_GPU_HOUR`; update that parameter to the rate Colab shows.
+
+### Cell order
+
+Run the cells top to bottom (Runtime → Run all works). Each section stops with an error
+rather than continuing on bad state.
+
+0. Parameters and GPU check.
+1. Secrets, clone `main`, record the commit.
+2. `uv sync --frozen` and `requirements-validation.txt`.
+3. Drive restore. Then the v2 data check: tasks SHA-256, protocol v2 / `inputs_only`, splits
+   500/200/300/100, pilot keys equal the v1 pilot keys, `wishrec.materialize --check-only
+   --protocol v2` (it materializes on failure), and `run_visible_tests` on HumanEval+ and MBPP+.
+4. Install vLLM (`vllm==0.34.0`) and start `vllm serve Qwen/Qwen3-8B-AWQ` with R2b's flags.
+5. Endpoint check. The transport must be `text`, and the generator and B3 identities must
+   equal R2b's.
+6. **`--limit 3` smoke run.** This step smooths 3 pilot wishes and runs 3 tasks × 9
+   conditions with the committed v1 refit standing in for H3/H3⁻. It must pass: 27/27 units,
+   no API errors, no `ModuleNotFoundError`, at least one pass, and real tokens. If it fails,
+   stop and fix it; the pilot cell refuses to start without `results/runs/r3-smoke/smoke.json`
+   saying `ok`.
+7. Smoothing of the v2 train and pilot wishes (600 records). The step fails on more than 60
+   fallbacks; R2b had 12.
+8. Detector refit, run id `r3`, into `results/detector-smoothed-v2/`. The step fails if
+   macro-F1 drops below 0.5; the R2b refit scored 0.792.
+9. Pilot: 2 shards × (100 tasks × 3 samples × 9 conditions), then `gpu_time.json`,
+   `environment.json` and `data_provenance.json`.
+10. Report (`--require-complete`), paired bootstrap, and the `make analysis` equivalent into
+    `results/analysis-r3/`.
+11. Zip download, then a push to the `results/r3-pilot` branch and a printed compare link.
+
+### On a disconnect
+
+1. Reconnect to an **A100** runtime and run all the cells again. Drive restores the latest
+   snapshot, including the smoothing, the refit, the completed shards and their units. vLLM
+   restarts, and the endpoint check runs again.
+2. The smoke run repeats (5–10 min). That re-checks the new session before more GPU time is
+   spent.
+3. Completed steps resume cheaply: smoothing skips completed keys, the refit is
+   deterministic, completed shards are skipped through `shards.jsonl`, and completed units
+   are skipped inside a shard. Units with API errors are retried.
+4. Do not change `RUN_ID`, `SAMPLES`, `SHARDS`, the conditions or the serving parameters
+   between sessions. The run config hash covers them, and the runner refuses to mix configs.
+5. If Drive persistence is off, download `results/` and `data/` before the session ends,
+   and restore them into the new clone.
+
+### If the pinned vLLM version does not install
+
+Colab's CUDA image changes over time. If `vllm==0.34.0` fails to install or load, set
+`ALLOW_VLLM_FALLBACK = True` and rerun from section 4. The notebook then installs
+`vllm>=0.8.5` and records the actual version in `environment.json`
+(`vllm_version_matches_r2b: false`). Report this drift in the PR; it is a deviation from
+R2b's setup. The other troubleshooting in section 6 (OOM, context length, model download)
+applies unchanged.
+
+### Handing the results back
+
+1. The last cell pushes the branch `results/r3-pilot` (or `results/r3-pilot-<timestamp>` if
+   that branch already exists) and prints
+   `https://github.com/wish-driven-rsi/wish-driven-rsi/compare/main...results/r3-pilot?expand=1`.
+   Open the PR from that link with "Part of #34." in the body.
+2. Download the executed notebook (File → Download → .ipynb) and attach it to the PR, or
+   commit it as `results/runs/r3-pilot/colab_a100_r3.ipynb`, as R2b did.
+3. In the PR, report:
+   - the GPU and the vLLM version;
+   - the transport and the smoke result;
+   - the smoothing fallbacks and the r3 refit macro-F1;
+   - units (2,700/2,700) and held-out used (0);
+   - GPU-hours and compute units from `gpu_time.json`;
+   - anything you changed.
+4. If the push fails (for example, a token without Contents write), the downloaded
+   `r3-artifacts.zip` holds the same files. Upload it to the issue or a Drive link instead.
+   Never paste the token anywhere.
+5. v1 and v2 held-out numbers are not comparable: only 58 of the 300 v2 held-out tasks were
+   v1 held-out. r3 runs only the 100-task development pilot.
