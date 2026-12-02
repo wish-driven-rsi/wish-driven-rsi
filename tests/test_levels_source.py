@@ -369,3 +369,41 @@ def test_smoothing_refuses_other_levels_even_with_identical_wishes(tmp_path):
         _smooth(first, output, endpoint.base_url)
         with pytest.raises(RuntimeError, match="--force"):
             _smooth(second, output, endpoint.base_url)
+
+
+def test_an_interrupted_forced_switch_resumes_on_the_new_levels(tmp_path, monkeypatch):
+    def two_tasks(content: str) -> list[dict]:
+        records = [_record("tmp/a"), _record("tmp/b")]
+        for record in records:
+            record["visible_asserts"] = content
+        return records
+
+    first = resolve_levels(_levels_dir(tmp_path, records=two_tasks("assert add(1, 2) == 3")))
+    root = tmp_path / "other"
+    root.mkdir()
+    second = resolve_levels(_levels_dir(root, records=two_tasks("assert add(2, 2) == 4")))
+    output = tmp_path / "smoothing"
+    real_smooth_one = smoothing._smooth_one
+    calls = []
+
+    def dies_on_the_second_call(task, llm):
+        calls.append(task.key)
+        if len(calls) == 2:
+            raise SystemExit("session killed")  # bypasses the per-task error handling
+        return real_smooth_one(task, llm)
+
+    with FakeEndpoint(handler=generic_response) as endpoint:
+        _smooth(first, output, endpoint.base_url)
+        monkeypatch.setattr(smoothing, "_smooth_one", dies_on_the_second_call)
+        tasks = load_tasks(split="pilot", tasks_path=second.tasks_path, require_derived=False)
+        llm = LLMClient(EndpointConfig(base_url=endpoint.base_url, model="fake"))
+        with pytest.raises(SystemExit):
+            smoothing.smooth_tasks(
+                tasks, llm, output, levels=second, force=True, workers=1, progress=print
+            )
+        monkeypatch.setattr(smoothing, "_smooth_one", real_smooth_one)
+        # The one durable record belongs to the second levels, so a plain resume continues.
+        _smooth(second, output, endpoint.base_url)
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["levels"]["tasks_sha256"] == second.identity()["tasks_sha256"]
+    assert manifest["tasks_completed"] == 2

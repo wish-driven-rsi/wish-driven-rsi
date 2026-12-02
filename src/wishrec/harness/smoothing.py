@@ -150,8 +150,12 @@ def smooth_tasks(
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     artifact_path = output_dir / ARTIFACT_NAME
-    if force and artifact_path.exists():
-        artifact_path.unlink()
+    if force:
+        # Clear the old manifest with the old records: an interrupted forced run must not
+        # leave the previous levels identity next to records made from the new levels.
+        for stale in (artifact_path, output_dir / MANIFEST_NAME):
+            if stale.exists():
+                stale.unlink()
     existing = {} if force else _read_existing(artifact_path)
     if existing:
         _check_resume(output_dir, existing, tasks, levels)
