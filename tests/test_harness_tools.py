@@ -148,3 +148,23 @@ def test_hidden_test_file_is_not_exposed_to_the_writer(tmp_path):
 
 def task_stub_unchanged(tmp_path) -> bool:
     return "return None" in (tmp_path / "solution.py").read_text(encoding="utf-8")
+
+
+def test_read_error_keeps_the_final_exception_line_when_truncated(tmp_path):
+    tool = session(tmp_path)
+    tool.last_error = "Traceback (most recent call last):\n" + "x" * 20_000 + "\nValueError: boom"
+    for output in (tool.execute("read_error", {}), tool._read_error()):
+        assert output.endswith("ValueError: boom")
+        assert output.startswith("Traceback")
+        assert "truncated" in output
+        assert len(output) <= 6_000
+
+
+def test_truncate_is_a_noop_for_short_text_and_idempotent():
+    from wishrec.harness.tools import _truncate
+
+    assert _truncate("short", 100) == "short"
+    once = _truncate("a" * 500 + "END", 100)
+    assert len(once) <= 100
+    assert once.endswith("END")
+    assert _truncate(once, 100) == once
