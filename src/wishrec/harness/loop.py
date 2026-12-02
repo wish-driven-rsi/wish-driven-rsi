@@ -6,6 +6,8 @@ lets the agent ask through ``ask_stakeholder`` within its five-question budget. 
 answers are also used by one self-check-and-repair call.  The hidden evaluation runs only
 after the loop, in a fresh workspace containing solution.py and the hidden suite.
 
+A finish while solution.py is still the unchanged stub is refused with feedback
+(``FINISH_REFUSED_FEEDBACK``), consuming a turn, and is counted as ``finish_refused``.
 Only an explicit finish ends the loop; any other turn without a tool call (prose, broken
 JSON, truncated output) gets corrective feedback and counts against the cap.  This rule
 post-dates the R2b pilot, so it changes ``harness_source_hash``: resuming a run directory
@@ -36,6 +38,7 @@ from .execution import (
 )
 from .llm import ChatResult, extract_code_block
 from .prompts import (
+    FINISH_REFUSED_FEEDBACK,
     NOT_SPECIFIED,
     direct_messages,
     frontier_messages,
@@ -284,6 +287,7 @@ def run_repl_unit(
         turn_cap_hit = False
         finished = False
         no_call: list[dict] = []
+        finish_refused = 0
         while turns < TURN_CAP:
             try:
                 result = llm.chat(
@@ -312,8 +316,16 @@ def run_repl_unit(
             if not result.tool_calls:
                 reason = _no_call_reason(result)
                 if reason is None:
-                    finished = True
-                    break
+                    current = (workspace / "solution.py").read_text(encoding="utf-8")
+                    if current != task.stub:
+                        finished = True
+                        break
+                    # Finishing on the unchanged stub: refuse, with feedback, for a turn.
+                    finish_refused += 1
+                    trace_events.append({"event": "finish_refused", "turn": turns})
+                    if turns < TURN_CAP:
+                        messages.append({"role": "user", "content": FINISH_REFUSED_FEEDBACK})
+                    continue
                 detail = result.parse_error[:300] if reason == "json_error" else ""
                 no_call.append({"turn": turns, "reason": reason, "detail": detail})
                 trace_events.append({"event": "no_call_feedback", "turn": turns, "reason": reason})
@@ -404,6 +416,7 @@ def run_repl_unit(
         "turns": turns,
         "turn_cap_hit": turn_cap_hit,
         "no_call_feedback": no_call,
+        "finish_refused": finish_refused,
         "questions": questions_asked,
         "detector_questions": detector_questions,
         "follow_up_questions": session_snapshot["questions"],

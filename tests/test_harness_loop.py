@@ -359,6 +359,97 @@ def test_native_reply_without_tool_calls_still_ends_the_loop():
     assert len(llm.calls) == 2
 
 
+# --- Finish guard: finishing on the unchanged stub is refused (issue #6) -----------------
+
+
+def _refusals(result):
+    from wishrec.harness.prompts import FINISH_REFUSED_FEEDBACK
+
+    return [
+        message
+        for message in result["messages"]
+        if message.get("role") == "user" and message.get("content") == FINISH_REFUSED_FEEDBACK
+    ]
+
+
+def test_text_finish_on_the_unchanged_stub_is_refused_and_the_loop_continues():
+    from fakes import FakeEndpoint, text_response
+
+    finish = text_response('{"tool": "finish"}')
+    with FakeEndpoint([finish, _write(), finish]) as endpoint:
+        result = run_repl_unit(make_task(), get_condition("H0"), _text_client(endpoint))
+    assert result["turns"] == 3
+    assert result["pass"] is True
+    assert result["finish_refused"] == 1
+    assert len(_refusals(result)) == 1
+    assert any(event["event"] == "finish_refused" for event in result["trace_events"])
+    assert result["no_call_feedback"] == []
+
+
+def test_finish_after_write_file_ends_the_loop_without_refusal():
+    llm = FakeLLM(
+        [
+            tool_result("write_file", {"path": "solution.py", "content": SOLUTION}),
+            text_result("done"),
+        ]
+    )
+    result = run_repl_unit(make_task(), get_condition("H0"), llm)
+    assert result["turns"] == 2
+    assert result["finish_refused"] == 0
+    assert _refusals(result) == []
+
+
+def test_refused_finishes_count_toward_the_turn_cap():
+    llm = FakeLLM([text_result("done") for _ in range(20)])
+    result = run_repl_unit(make_task(), get_condition("H0"), llm)
+    assert result["turns"] == 12
+    assert result["turn_cap_hit"] is True
+    assert result["finish_refused"] == 12
+    assert result["bucket"] == "NoSolution"
+    # No feedback after the final turn: the cap ends the episode.
+    assert len(_refusals(result)) == 11
+
+
+def test_native_no_call_stop_on_the_stub_is_refused():
+    llm = FakeLLM(
+        [
+            text_result("I am finished."),
+            tool_result("write_file", {"path": "solution.py", "content": SOLUTION}),
+            text_result("done"),
+        ]
+    )
+    result = run_repl_unit(make_task(), get_condition("H0"), llm)
+    assert result["turns"] == 3
+    assert result["finish_refused"] == 1
+    assert result["pass"] is True
+
+
+def test_rewriting_the_stub_unchanged_is_still_refused():
+    task = make_task()
+    llm = FakeLLM(
+        [
+            tool_result("write_file", {"path": "solution.py", "content": task.stub}),
+            text_result("done"),
+            tool_result("write_file", {"path": "solution.py", "content": SOLUTION}),
+            text_result("done"),
+        ]
+    )
+    result = run_repl_unit(task, get_condition("H0"), llm)
+    assert result["finish_refused"] == 1
+    assert result["turns"] == 4
+
+
+def test_finish_refused_feedback_is_the_prompt_constant():
+    from wishrec.harness.prompts import FINISH_REFUSED_FEEDBACK
+
+    assert "solution.py" in FINISH_REFUSED_FEEDBACK
+    assert "unchanged" in FINISH_REFUSED_FEEDBACK
+    assert "visible tests" in FINISH_REFUSED_FEEDBACK
+    llm = FakeLLM([])
+    result = run_repl_unit(make_task(), get_condition("H0"), llm)
+    assert _refusals(result)
+
+
 class _ConfiguredLLM(FakeLLM):
     """A scripted client carrying configured sampling settings, like ``LLMClient``."""
 
