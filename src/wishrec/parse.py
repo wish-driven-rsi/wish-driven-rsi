@@ -970,10 +970,28 @@ def _mbpp_prose_fields_v1(prompt: str) -> tuple[str, str, str]:
     )
 
 
-#: Protocol v2: a reference link in an MBPP+ prompt, with an optional "Reference:" style label.
-_REFERENCE_URL = re.compile(
-    r"(?:\b(?:references?|refs?|see|source|link)\b\s*:?\s*)?https?://\S+", re.IGNORECASE
+#: Protocol v2: a URL in an MBPP+ prompt, with an optional "Reference:" style label.
+_URL_WITH_LABEL = re.compile(
+    r"(?P<label>\b(?:references?|refs?|see|source|link)\b\s*:?\s*)?(?P<url>https?://\S+)",
+    re.IGNORECASE,
 )
+#: Protocol v2: a dash clause that only comments on the link before it (task 753).
+_LINK_ANNOTATION = re.compile(r"^-\s+in\s+this\s+case\b[^\n]*", re.IGNORECASE)
+
+
+def _is_reference_url(prompt: str, match: re.Match[str]) -> bool:
+    """Whether ``match`` is a reference link rather than a URL the task operates on.
+
+    A link is a reference when it carries a label ("Reference: ..."), starts a sentence or
+    line, or ends the prompt.  A URL in the middle of a sentence ("replace https://x with y")
+    is task data and stays.
+    """
+    if match.group("label"):
+        return True
+    head = prompt[: match.start()]
+    if not head.strip() or head.rstrip()[-1] in ".!?" or "\n" in head[len(head.rstrip()) :]:
+        return True
+    return not prompt[match.end() :].strip()
 
 
 def _strip_reference_urls_v2(prompt: str) -> str:
@@ -981,13 +999,19 @@ def _strip_reference_urls_v2(prompt: str) -> str:
 
     MBPP+ prompts sometimes end with the page the task was copied from.  A link is not part
     of the request, and the model cannot follow it.  Text after the link stays, because it
-    can state expected values (task 752's sequence), except a dash clause that annotates the
-    link itself ("- in this case a verbatim copy of test cases", task 753).
+    can state expected values (task 752's sequence); only a clause that comments on the link
+    itself ("- in this case a verbatim copy of test cases", task 753) goes with it.
+    URLs inside a sentence are task data and are kept (see :func:`_is_reference_url`).
     """
-    while (match := _REFERENCE_URL.search(prompt)) is not None:
+    position = 0
+    while (match := _URL_WITH_LABEL.search(prompt, position)) is not None:
+        if not _is_reference_url(prompt, match):
+            position = match.end()
+            continue
         head = prompt[: match.start()].rstrip()
-        tail = prompt[match.end() :].strip()
-        prompt = head if tail.startswith("- ") else f"{head} {tail}".strip()
+        tail = _LINK_ANNOTATION.sub("", prompt[match.end() :].lstrip(), count=1).strip()
+        prompt = f"{head} {tail}".strip()
+        position = len(head)
     return prompt
 
 

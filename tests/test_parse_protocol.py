@@ -396,3 +396,26 @@ def test_mbpp_v2_no_wish_contains_a_url():
         except ParseError:
             continue
         assert "http" not in task.fields["intent"], row["task_id"]
+
+
+def _v2_intent(prompt: str) -> str:
+    row = dict(MBPP_SHORT_ROW, prompt=prompt)
+    return str(parse_task("mbppplus", row, protocol="v2").fields["intent"])
+
+
+def test_mbpp_v2_keeps_a_url_the_request_operates_on():
+    prompt = "Write a function that replaces https://example.com/a with the word LINK in a string."
+    assert _v2_intent(prompt) == prompt
+
+
+def test_mbpp_v2_keeps_a_dash_bullet_of_data_after_the_url():
+    intent = _v2_intent("Write a function that doubles x. https://example.com/a\n- Expected: 2, 4.")
+    assert intent == "Write a function that doubles x. - Expected: 2, 4."
+
+
+def test_mbpp_v2_drops_only_the_annotation_line_and_keeps_later_text():
+    intent = _v2_intent(
+        "Write a function that doubles x. https://example.com/a - in this case a copy of tests\n"
+        "Return an int."
+    )
+    assert intent == "Write a function that doubles x. Return an int."
