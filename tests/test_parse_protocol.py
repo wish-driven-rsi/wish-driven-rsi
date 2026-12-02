@@ -311,9 +311,26 @@ def test_he_v2_keeps_the_minimum_intent_length():
         "You are given a string s.",
         "The Brazilian factorial is defined as the product of all factorials.",
         "Given a list of numbers, the sum of them is interesting.",
+        "You have a string of lowercase letters.",
+        "We need a list of the even numbers.",
+        "Sum is defined as the total of all numbers.",
     ],
 )
 def test_v2_intent_without_a_requirement_is_rejected(intent):
     row = dict(MBPP_SHORT_ROW, prompt=intent)
     with pytest.raises(ParseError, match="requirement verb"):
         parse_task("mbppplus", row, protocol="v2")
+
+
+@pytest.mark.parametrize(
+    "intent",
+    [
+        "You have to sort the input list.",
+        "You should sort the input list.",
+        "Sum all numbers in the input list.",
+        "Given two lists, merge them into one sorted list.",
+    ],
+)
+def test_v2_intent_with_a_requirement_is_accepted(intent):
+    row = dict(MBPP_SHORT_ROW, prompt=intent)
+    assert parse_task("mbppplus", row, protocol="v2").fields["intent"] == intent

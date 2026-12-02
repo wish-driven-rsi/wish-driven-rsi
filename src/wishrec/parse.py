@@ -334,10 +334,14 @@ REQUIREMENT_VERBS = frozenset(
 )
 #: Protocol v2: explicit requirement phrasing followed by any verb.
 REQUIREMENT_PHRASE = re.compile(
-    r"\b(?:(?:task|goal|job)\s+is\s+to|(?:you|we)\s+(?:need|have|must|should)(?:\s+to)?)"
+    r"\b(?:(?:task|goal|job)\s+is\s+to|(?:you|we)\s+(?:(?:need|have)\s+to|must|should))"
     r"\s+[a-z]+",
     re.IGNORECASE,
 )
+
+
+#: Words that, right after a clause-leading verb, show the verb is a noun subject.
+DEFINITION_VERBS = frozenset({"is", "are", "was", "were", "means", "denotes", "refers"})
 
 
 def _third_person(verb: str) -> str:
@@ -363,8 +367,13 @@ def _states_requirement_v2(intent: str) -> bool:
     if INTENT_VERBS.search(intent) or REQUIREMENT_PHRASE.search(intent):
         return True
     for clause in re.split(r"[.!?;:,]\s+|\n", intent):
-        first = re.match(r"[\s\"'`(*-]*([A-Za-z]+)", clause)
-        if first and first.group(1).lower() in _REQUIREMENT_FORMS:
+        first = re.match(r"[\s\"'`(*-]*([A-Za-z]+)(?:\s+([A-Za-z]+))?", clause)
+        # "Sum all numbers" is a request; "Sum is defined as" makes the word a subject.
+        if (
+            first
+            and first.group(1).lower() in _REQUIREMENT_FORMS
+            and (first.group(2) or "").lower() not in DEFINITION_VERBS
+        ):
             return True
     return any(
         match.group(1).lower() in _REQUIREMENT_FORMS
