@@ -10,6 +10,8 @@ on a degenerate score.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import numpy as np
 
 from .calibration import calibrate_threshold
@@ -23,16 +25,27 @@ from .constants import (
 from .metrics import rank_categories, selection_summary
 
 
-def utility_scores(probabilities: np.ndarray, label_names: tuple[str, ...] = LABELS) -> np.ndarray:
-    """Weight each probability column by its label's question utility."""
+def utility_scores(
+    probabilities: np.ndarray,
+    label_names: tuple[str, ...] = LABELS,
+    utility: Mapping[str, float] | None = None,
+) -> np.ndarray:
+    """Weight each probability column by its label's question utility.
+
+    ``utility`` defaults to the global :data:`UTILITY`; a trained model passes the vector
+    stored in its artifact so selection follows what the model was calibrated with.
+    """
     probabilities = np.asarray(probabilities, dtype=np.float64)
-    weights = np.asarray([float(UTILITY[label]) for label in label_names], dtype=np.float64)
+    table = UTILITY if utility is None else utility
+    weights = np.asarray([float(table[label]) for label in label_names], dtype=np.float64)
     return probabilities * weights
 
 
-def utility_selection(probabilities: np.ndarray, threshold: float) -> np.ndarray:
+def utility_selection(
+    probabilities: np.ndarray, threshold: float, utility: Mapping[str, float] | None = None
+) -> np.ndarray:
     """Return the boolean mask of utility scores at or above ``threshold``, never intent."""
-    scores = utility_scores(probabilities)
+    scores = utility_scores(probabilities, utility=utility)
     selected = scores >= float(threshold)
     # Intent has zero utility by construction; never spend a question on it.
     intent_index = LABELS.index("intent")
@@ -46,10 +59,11 @@ def clamp_selection(
     *,
     low: int = QUESTION_COUNT_RANGE[0],
     high: int = QUESTION_COUNT_RANGE[1],
+    utility: Mapping[str, float] | None = None,
 ) -> np.ndarray:
     """Apply the threshold, then force each task to ask ``low``-``high`` questions."""
-    scores = utility_scores(probabilities)
-    selected = utility_selection(probabilities, threshold)
+    scores = utility_scores(probabilities, utility=utility)
+    selected = utility_selection(probabilities, threshold, utility)
     orders = rank_categories(scores)
     intent_index = LABELS.index("intent")
     for row, order in enumerate(orders):
