@@ -560,7 +560,7 @@ def parse_humanevalplus(
     signature_untyped = _strip_annotations(typed_def)
     docstring = ast.get_docstring(fn, clean=True) or ""
     prose, examples = _extract_docstring_parts(docstring)
-    intent, constraints, errors = _classify_prose(prose)
+    intent, constraints, errors = _classify_prose(prose, protocol=protocol)
     _validate_intent(intent)
 
     test_source = str(row["test"])

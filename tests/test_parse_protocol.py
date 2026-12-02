@@ -65,11 +65,14 @@ def test_mbpp_v1_keeps_the_first_sentence_intent():
 
 
 def test_mbpp_v2_intent_keeps_the_return_requirement_of_607():
-    task = parse_task("mbppplus", _row("mbppplus", "607"), protocol="v2")
-    assert task.fields["intent"] == (
-        "Write a function to search a string for a regex pattern. The function should "
-        "return the matching subtring, a start index and an end index."
+    row = _row("mbppplus", "607")
+    task = parse_task("mbppplus", row, protocol="v2")
+    # The source prompt misspells one word, so compare with the prompt itself.
+    assert task.fields["intent"] == " ".join(str(row["prompt"]).split())
+    assert task.fields["intent"].startswith(
+        "Write a function to search a string for a regex pattern. The function should return"
     )
+    assert task.fields["intent"].endswith("a start index and an end index.")
     assert task.fields["constraints"] == ""
     assert task.fields["error_behaviour"] == ""
 
@@ -89,6 +92,34 @@ def test_mbpp_v2_one_sentence_request_is_not_its_own_error_field(task_id):
     task = parse_task("mbppplus", _row("mbppplus", task_id), protocol="v2")
     assert task.fields["error_behaviour"] == ""
     assert task.fields["intent"] == " ".join(str(_row("mbppplus", task_id)["prompt"]).split())
+
+
+def test_he_v2_first_sentence_with_an_error_cue_is_not_an_error_field():
+    row = {
+        "task_id": "HumanEval/0",
+        "entry_point": "first",
+        "prompt": (
+            "def first(xs: list) -> object:\n"
+            '    """Return None for an empty list, else its first element.\n'
+            "    >>> first([])\n"
+            '    """\n'
+        ),
+        "canonical_solution": "    return xs[0] if xs else None\n",
+        "test": (
+            "def check(candidate):\n"
+            "    inputs = [[[]], [[1]], [[2, 3]]]\n"
+            "    results = [None, 1, 2]\n"
+            "    for inp, exp in zip(inputs, results):\n"
+            "        assert candidate(*inp) == exp\n"
+        ),
+    }
+    v1 = parse_task("humanevalplus", row, protocol="v1")
+    v2 = parse_task("humanevalplus", row, protocol="v2")
+    assert v1.fields["error_behaviour"] == (
+        "- Return None for an empty list, else its first element."
+    )
+    assert v2.fields["error_behaviour"] == ""
+    assert v2.fields["intent"] == "Return None for an empty list, else its first element."
 
 
 def test_mbpp_v2_validates_the_intent():
