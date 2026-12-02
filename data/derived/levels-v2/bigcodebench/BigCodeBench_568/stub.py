@@ -1,0 +1,9 @@
+import inspect
+
+import matplotlib.pyplot as plt
+
+import pandas as pd
+
+def task_func(f_list):
+    # TODO: implement this function.
+    pass

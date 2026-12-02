@@ -1,0 +1,32 @@
+from solution import task_func
+from solution import *  # BigCodeBench official harness runs test and solution
+                          # in one namespace; this keeps module constants resolved.
+import pandas as pd
+import unittest
+
+class TestCases(unittest.TestCase):
+    """Tests for task_func."""
+
+    def test_basic_string(self):
+        """
+        Test with a basic multi-line string.
+        """
+        input_str = 'line1\nline2 with a\ttab\nline3'
+        expected_output = pd.DataFrame({'Text': ['line1', 'line2 with a tab', 'line3']})
+        pd.testing.assert_frame_equal(task_func(input_str), expected_output)
+
+    def test_empty_string(self):
+        """
+        Test with an empty string.
+        """
+        input_str = ''
+        expected_output = pd.DataFrame(columns=['Text'])
+        pd.testing.assert_frame_equal(task_func(input_str), expected_output)
+
+    def test_string_with_empty_lines(self):
+        """
+        Test with a string that contains empty lines.
+        """
+        input_str = 'line1\n\nline3'
+        expected_output = pd.DataFrame({'Text': ['line1', 'line3']})
+        pd.testing.assert_frame_equal(task_func(input_str), expected_output)
