@@ -79,3 +79,13 @@ installed libraries, so rebuild with `--validated-from results/levels-v2/manifes
 refuses a manifest with a different protocol, split version or visible-test mode. Check the
 derived files with `python -m wishrec.materialize --check-only --tasks
 results/levels-v2/tasks.jsonl --derived data/derived/levels-v2`.
+
+`make levels-v2` also passes `--pinned-pilot results/levels/tasks.jsonl` so the v2 pilot
+re-runs the v1 pilot tasks. `--pinned-pilot` (split version 2 only) takes a levels
+`tasks.jsonl` (its pilot records) or a file with one task key per line. Valid pinned tasks
+are kept and go to the pilot only; pinned tasks that fail to parse or validate (or are not
+in the pool) are dropped, and the pilot is topped up from the stable hash order. Pinned
+tasks leave their source pools before train, evolution and held-out are apportioned, so a
+source that is over-represented among the pins gets proportionally fewer tasks in those
+splits. The manifest's `split.pinned_pilot` records the file, its sha256, the requested,
+kept and backfilled counts and each dropped key with its reason.
