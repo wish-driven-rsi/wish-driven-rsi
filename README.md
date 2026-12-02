@@ -93,7 +93,8 @@ The v2 manifest records `parsing.parse_protocol`, `split.split_version` and the 
 back in, so a rebuild on another machine reproduces the same tasks without depending on
 which validation libraries it has installed. `python -m wishrec.materialize --protocol v2
 --tasks results/levels-v2/tasks.jsonl --derived data/derived/levels-v2 --check-only`
-verifies the v2 derived files.
+verifies the v2 derived files. The smoothing step and the runner take `--levels
+results/levels-v2` to run on them; v1 stays the default.
 
 ### 3. Detector
 

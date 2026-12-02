@@ -37,7 +37,10 @@ experimental design (fields, levels, conditions, results) see [`PROJECT.md`](PRO
 3. **Harness and pilot** (`wishrec.harness.runner`) runs each development task under nine
    conditions against an OpenAI-compatible vLLM endpoint, evaluates the final solution on the
    hidden tests in a fresh workspace, and aggregates pass@1, recovery and paired bootstrap
-   intervals.
+   intervals. `--levels results/levels-v2` (runner and smoothing) reads the v2 records and
+   the derived tests named by that manifest's `artifacts.derived_dir`; the run manifest
+   records the levels paths and SHA-256s, a run directory is not resumed on other levels,
+   and the report reads the levels its run recorded.
 
 ## Packages and module boundaries
 
