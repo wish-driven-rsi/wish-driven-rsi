@@ -8,7 +8,9 @@ tests and canonical solutions are written to the committed ``data/derived/levels
 The build refuses to overwrite an existing ``tasks.jsonl`` whose split assignment would
 change: validation outcomes depend on the environment, and a different valid-task set
 reshuffles each source, which would silently move held-out tasks into train or the pilot.
-Pass ``--allow-resplit`` to accept a new split deliberately.
+Pass ``--allow-resplit`` to accept a new split deliberately.  ``--split-version 2`` selects
+the stable per-task split (see ``wishrec.split``); the version is recorded in the manifest,
+and rebuilding an existing output with a different version also needs ``--allow-resplit``.
 """
 
 from __future__ import annotations
@@ -59,7 +61,7 @@ from .config import (
 from .datasets import download_sources, load_raw_rows
 from .materialize import write_task_files
 from .parse import parse_task
-from .split import assign_splits, select_kept
+from .split import DEFAULT_SPLIT_VERSION, SPLIT_VERSIONS, assign_splits, select_kept
 from .validate import environment_info, validate_all
 
 
@@ -317,15 +319,65 @@ def resolve_derived_dir(out: Path, derived: Path | None) -> Path:
     return Path(out) / "derived"
 
 
+def committed_split_version(tasks_path: Path) -> int:
+    """Split version recorded in the manifest next to ``tasks_path`` (1 if not recorded).
+
+    Manifests written before split versions existed carry no ``split_version``; they were
+    all built with the original seeded-shuffle split, which is version 1.
+    """
+    manifest_path = tasks_path.parent / "manifest.json"
+    if not manifest_path.exists():
+        return 1
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    return int(manifest.get("split", {}).get("split_version", 1))
+
+
+def make_split_stats(assigned: dict[str, list], split_info: dict, *, seed: int) -> dict[str, Any]:
+    """Build the split block of ``stats.json``; the manifest adds ``split_version`` itself.
+
+    ``split_version`` appears here only for versions other than 1, so a default (v1)
+    rebuild leaves ``stats.json`` byte-identical to the committed file; an absent field
+    means version 1.
+    """
+    block: dict[str, Any] = {
+        "counts": {split: len(assigned.get(split, [])) for split in SPLIT_ORDER},
+        "split_by_source": split_info["split_by_source"],
+        "split_sizes": split_info["split_sizes"],
+        "target_sizes": dict(SPLIT_SIZES),
+        "seed": seed,
+        "algorithm": split_info["algorithm"],
+        "heldout_untouched": split_info["heldout_untouched"],
+        "pilot_disjoint": split_info["pilot_disjoint"],
+    }
+    if split_info["split_version"] != 1:
+        block["split_version"] = split_info["split_version"]
+    return block
+
+
 def check_split_unchanged(
-    tasks_path: Path, records: list[dict[str, Any]], *, allow_resplit: bool
+    tasks_path: Path,
+    records: list[dict[str, Any]],
+    *,
+    allow_resplit: bool,
+    split_version: int = DEFAULT_SPLIT_VERSION,
 ) -> None:
     """Refuse to replace ``tasks_path`` with records whose key-to-split map differs.
 
     Raises ``RuntimeError`` unless ``allow_resplit`` is set.  A missing file is accepted.
+    A different split version than the one committed next to ``tasks_path`` is refused
+    outright: assignments from different algorithms are not comparable, and switching
+    versions re-splits the held-out set.
     """
     if allow_resplit or not tasks_path.exists():
         return
+    existing_version = committed_split_version(tasks_path)
+    if existing_version != split_version:
+        raise RuntimeError(
+            f"refusing to overwrite {tasks_path}: it was built with split version "
+            f"{existing_version} but this build uses split version {split_version}; "
+            "switching versions re-splits the held-out set. Pass --allow-resplit to accept "
+            "a new split deliberately."
+        )
     existing: dict[str, str] = {}
     for line in tasks_path.read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -382,6 +434,18 @@ def main(argv: list[str] | None = None) -> int:
         "--allow-resplit",
         action="store_true",
         help="allow replacing an existing tasks.jsonl whose split assignment would change",
+    )
+    parser.add_argument(
+        "--split-version",
+        type=int,
+        choices=SPLIT_VERSIONS,
+        default=DEFAULT_SPLIT_VERSION,
+        help=(
+            "task selection and split algorithm: 1 = seeded shuffle (the committed split); "
+            "2 = stable per-task sha256 order, so adding or removing one task moves only a "
+            "bounded handful of others. Recorded in the manifest; changing the version of an "
+            "existing build needs --allow-resplit"
+        ),
     )
     parser.add_argument("--parse-only", action="store_true", help="parse and report only")
     parser.add_argument("--force-validation", action="store_true")
@@ -474,14 +538,18 @@ def main(argv: list[str] | None = None) -> int:
         )
     print(f"valid tasks: {len(valid)} (failed validation: {len(failed)})", flush=True)
 
-    kept, selection_info = select_kept(valid, target=TARGET_TASKS, seed=SPLIT_SEED)
+    kept, selection_info = select_kept(
+        valid, target=TARGET_TASKS, seed=SPLIT_SEED, split_version=args.split_version
+    )
     if selection_info["shortfall"]:
         print(
             f"WARNING: only {len(kept)} valid tasks available; "
             f"{selection_info['shortfall']} short of {TARGET_TASKS}",
             file=sys.stderr,
         )
-    assigned, split_info = assign_splits(kept, sizes=SPLIT_SIZES, seed=SPLIT_SEED)
+    assigned, split_info = assign_splits(
+        kept, sizes=SPLIT_SIZES, seed=SPLIT_SEED, split_version=args.split_version
+    )
     split_of = {task.key: split for split, tasks in assigned.items() for task in tasks}
     records = [task_record(task, split_of[task.key]) for task in kept]
     records.sort(key=lambda record: record["key"])
@@ -490,7 +558,12 @@ def main(argv: list[str] | None = None) -> int:
         raise AssertionError(f"split counts {split_counts} != {split_info['split_sizes']}")
 
     tasks_path = args.out / "tasks.jsonl"
-    check_split_unchanged(tasks_path, records, allow_resplit=args.allow_resplit)
+    check_split_unchanged(
+        tasks_path,
+        records,
+        allow_resplit=args.allow_resplit,
+        split_version=args.split_version,
+    )
 
     derived_dir = resolve_derived_dir(args.out, args.derived)
     derived_dir.mkdir(parents=True, exist_ok=True)
@@ -506,16 +579,7 @@ def main(argv: list[str] | None = None) -> int:
     library_stats = _library_stats(records, exclusions)
     raises_stats = _bigcodebench_raises(rows, valid)
 
-    split_stats = {
-        "counts": {split: len(assigned[split]) for split in SPLIT_ORDER},
-        "split_by_source": split_info["split_by_source"],
-        "split_sizes": split_info["split_sizes"],
-        "target_sizes": dict(SPLIT_SIZES),
-        "seed": SPLIT_SEED,
-        "algorithm": split_info["algorithm"],
-        "heldout_untouched": split_info["heldout_untouched"],
-        "pilot_disjoint": split_info["pilot_disjoint"],
-    }
+    split_stats = make_split_stats(assigned, split_info, seed=SPLIT_SEED)
     counts = {
         "rows": {source: len(rows[source]) for source in SOURCE_ORDER},
         "rows_total": sum(len(rows[source]) for source in SOURCE_ORDER),
@@ -583,7 +647,7 @@ def main(argv: list[str] | None = None) -> int:
             key: value for key, value in selection_info.items() if key != "unused_task_keys"
         },
         "unused_task_keys": selection_info["unused_task_keys"],
-        "split": split_stats,
+        "split": {**split_stats, "split_version": split_info["split_version"]},
         "field_presence_pool": pool_presence,
         "field_presence_kept": kept_presence,
         "exclusions": exclusions,
