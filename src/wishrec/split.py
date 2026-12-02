@@ -6,7 +6,8 @@ import hashlib
 import random
 import re
 from collections import defaultdict
-from typing import Protocol
+from collections.abc import Collection
+from typing import Any, Protocol
 
 from .config import (
     SOURCE_ORDER,
@@ -106,6 +107,7 @@ def select_kept(
     target: int = TARGET_TASKS,
     seed: int = SPLIT_SEED,
     split_version: int = DEFAULT_SPLIT_VERSION,
+    pinned: Collection[str] = (),
 ) -> tuple[list, dict]:
     """Keep every valid HumanEval+/MBPP+ task and sample BigCodeBench up to ``target``.
 
@@ -118,8 +120,21 @@ def select_kept(
     BigCodeBench sample is a seeded uniform sample.  If the valid pool cannot reach the
     target, all valid tasks are kept and the exact shortfall is reported rather than
     inventing tasks.
+
+    ``pinned`` (split version 2 only) lists task keys that are always kept when they are
+    valid; keys that are not among ``valid_tasks`` are skipped (the caller reports them).
+    Pinned tasks count towards ``target`` and the rest of the selection is drawn from the
+    non-pinned tasks in the usual order, so it depends on the pins only through the slots
+    they occupy.
     """
     _check_version(split_version)
+    if pinned and split_version != 2:
+        raise ValueError("pinned tasks require split_version 2")
+    pinned_keys = set(pinned)
+    forced = [task for task in valid_tasks if task.key in pinned_keys]
+    if len(forced) > target:
+        raise ValueError(f"{len(forced)} pinned tasks exceed the target of {target}")
+    valid_tasks = [task for task in valid_tasks if task.key not in pinned_keys]
     by_source: dict[str, list] = defaultdict(list)
     for task in valid_tasks:
         by_source[task.source].append(task)
@@ -140,11 +155,12 @@ def select_kept(
         random.Random(f"{seed}:kept:{scope}").shuffle(shuffled)
         return shuffled
 
-    if len(small) >= target:
-        kept = ordered(small, "small")[:target]
+    budget = target - len(forced)
+    if len(small) >= budget:
+        kept = forced + ordered(small, "small")[:budget]
         shortfall = 0
     else:
-        kept = list(small)
+        kept = forced + list(small)
         need = target - len(kept)
         if len(bigcodebench) >= need:
             kept.extend(ordered(bigcodebench, "bigcodebench")[:need])
@@ -154,6 +170,8 @@ def select_kept(
             shortfall = target - len(kept)
 
     kept = sorted(kept, key=lambda task: task.key)
+    for task in forced:
+        by_source[task.source].append(task)
     pool_counts = {source: len(by_source.get(source, [])) for source in SOURCE_ORDER}
     kept_counts = {
         source: sum(1 for task in kept if task.source == source) for source in SOURCE_ORDER
@@ -179,6 +197,8 @@ def select_kept(
         },
         "shortfall": shortfall,
     }
+    if pinned_keys:
+        info["pinned_kept"] = len(forced)
     return kept, info
 
 
@@ -194,6 +214,7 @@ def assign_splits(
     sizes: dict[str, int] = SPLIT_SIZES,
     seed: int = SPLIT_SEED,
     split_version: int = DEFAULT_SPLIT_VERSION,
+    pinned_pilot: Collection[str] | None = None,
 ) -> tuple[dict[str, list], dict]:
     """Assign each task to exactly one of the milestone splits.
 
@@ -208,11 +229,38 @@ def assign_splits(
     by ``sha256(f"{seed}:{source}:split:{task.key}")``: a task's position depends only on the
     tasks that sort before it, so with unchanged quotas removing one task moves at most
     one task across each of the three split boundaries of its source.
+
+    ``pinned_pilot`` (split version 2 only) lists task keys that go to the pilot split and
+    nowhere else.  They are removed from the pool first; the sequential allocation then
+    fills train, evolution and held-out from the remaining tasks, and the pilot is topped
+    up to its size with whatever the other splits leave, i.e. the tail of each source's
+    stable hash order, so the backfill is deterministic.  Every pinned key must be one of
+    ``tasks`` and there can be no more of them than the pilot size.  Because the pinned
+    tasks leave their sources' pools before the other splits are apportioned, a source that
+    is over-represented among the pinned keys gets proportionally fewer train, evolution
+    and held-out tasks than it would unpinned.  An empty set still uses this algorithm (the
+    whole pilot is then backfilled); ``None`` is the unpinned algorithm.
     """
     _check_version(split_version)
     if not tasks:
         raise ValueError("no tasks to split")
+    pinned_keys = set(pinned_pilot) if pinned_pilot is not None else None
+    if pinned_keys is not None and split_version != 2:
+        raise ValueError("pinned pilot tasks require split_version 2")
     targets = split_targets(len(tasks), sizes)
+    pool_targets = dict(targets)
+    pinned_tasks: list = []
+    if pinned_keys is not None:
+        pinned_tasks = [task for task in tasks if task.key in pinned_keys]
+        missing = sorted(pinned_keys - {task.key for task in pinned_tasks})
+        if missing:
+            raise ValueError(f"pinned pilot keys not among the tasks: {missing[:5]}")
+        if len(pinned_tasks) > targets["pilot"]:
+            raise ValueError(
+                f"{len(pinned_tasks)} pinned pilot tasks exceed the pilot size {targets['pilot']}"
+            )
+        pool_targets["pilot"] = targets["pilot"] - len(pinned_tasks)
+        tasks = [task for task in tasks if task.key not in pinned_keys]
     order_by_source: dict[str, list] = {}
     for source in SOURCE_ORDER:
         pool = [task for task in tasks if task.source == source]
@@ -228,8 +276,11 @@ def assign_splits(
     assigned: dict[str, list] = {name: [] for name in SPLIT_ORDER}
     by_source: dict[str, dict[str, int]] = {name: {} for name in SPLIT_ORDER}
     for split in SPLIT_ORDER:
-        size = targets[split]
-        quotas = apportion(size, remaining, caps=remaining)
+        size = pool_targets[split]
+        # A fully pinned pilot leaves nothing to backfill (and no pool weight to apportion).
+        quotas = (
+            apportion(size, remaining, caps=remaining) if size else dict.fromkeys(SOURCE_ORDER, 0)
+        )
         for source in SOURCE_ORDER:
             count = quotas[source]
             if count:
@@ -238,7 +289,11 @@ def assign_splits(
                 consumed[source] += count
                 remaining[source] -= count
             by_source[split][source] = count
-    if sum(len(assigned[split]) for split in SPLIT_ORDER) != len(tasks):
+    backfilled = len(assigned["pilot"])
+    for task in pinned_tasks:
+        assigned["pilot"].append(task)
+        by_source["pilot"][task.source] += 1
+    if sum(len(assigned[split]) for split in SPLIT_ORDER) != len(tasks) + len(pinned_tasks):
         raise AssertionError("split lost tasks")
     if any(remaining.values()):
         raise AssertionError(f"split left tasks unassigned: {remaining}")
@@ -247,19 +302,51 @@ def assign_splits(
             raise AssertionError(
                 f"{split}: {len(assigned[split])} tasks, expected {targets[split]}"
             )
-    info = {
+    algorithm = (
+        "per-source order by sha256(seed:source:split:task_key); sequential largest-remainder "
+        "allocation of each split size over the remaining source pools, capped by each pool"
+        if split_version == 2
+        else "seeded per-source shuffle; sequential largest-remainder allocation of each "
+        "split size over the remaining source pools, capped by each pool"
+    )
+    info: dict[str, Any] = {
         "split_seed": seed,
         "split_version": split_version,
         "split_sizes": targets,
         "split_by_source": by_source,
-        "algorithm": (
-            "per-source order by sha256(seed:source:split:task_key); sequential largest-remainder "
-            "allocation of each split size over the remaining source pools, capped by each pool"
-            if split_version == 2
-            else "seeded per-source shuffle; sequential largest-remainder allocation of each "
-            "split size over the remaining source pools, capped by each pool"
-        ),
+        "algorithm": algorithm,
         "heldout_untouched": "held-out tasks are never assigned to train, evolution or pilot",
         "pilot_disjoint": True,
     }
+    if pinned_keys is not None:
+        info["algorithm"] = (
+            f"{algorithm}; pinned pilot tasks are assigned to the pilot and removed from the "
+            "pool first, so the other splits are apportioned over the non-pinned pools"
+        )
+        info["pinned_pilot"] = {"pinned": len(pinned_tasks), "backfilled": backfilled}
     return assigned, info
+
+
+def classify_pinned(
+    pinned_keys: Collection[str], valid_keys: Collection[str], exclusions: list[dict[str, Any]]
+) -> tuple[list[str], list[dict[str, str]]]:
+    """Split ``pinned_keys`` into those valid under this build and the dropped ones.
+
+    Returns ``(valid pinned keys sorted, dropped)`` where each dropped entry is
+    ``{"key", "reason", "detail"}``.  ``reason`` is ``parse failure`` or ``validation
+    failure`` when the build recorded an exclusion for the key at that stage, and
+    ``not in pool`` when the key is not a task of the current source datasets at all.
+    ``detail`` carries the recorded exclusion reason, if any.
+    """
+    valid = set(valid_keys)
+    excluded = {item["key"]: item for item in exclusions}
+    kept = sorted(key for key in pinned_keys if key in valid)
+    dropped: list[dict[str, str]] = []
+    for key in sorted(set(pinned_keys) - valid):
+        item = excluded.get(key)
+        if item is None:
+            dropped.append({"key": key, "reason": "not in pool", "detail": ""})
+        else:
+            reason = "parse failure" if item["stage"] == "parse" else "validation failure"
+            dropped.append({"key": key, "reason": reason, "detail": str(item.get("reason", ""))})
+    return kept, dropped

@@ -17,11 +17,18 @@ plain v1 records its parser protocol and the full set of validated task keys in 
 ``--validated-from <manifest>`` feeds that set back in so a rebuild on another machine
 reproduces the same tasks without re-running validation (``make levels-v2`` writes
 ``results/levels-v2/``).  A default v1 build writes exactly the committed layout.
+
+``--pinned-pilot <path>`` (split version 2 only) pins the pilot: the listed tasks are kept
+when valid, assigned to the pilot split and kept out of the other splits, so a v2 build can
+re-run the very tasks of an earlier build.  Pinned tasks that fail to parse or validate are
+dropped, the pilot is backfilled by the stable hash order, and the manifest records the
+pinned file, its SHA-256 and every dropped key with the reason.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import statistics
@@ -69,7 +76,13 @@ from .config import (
 from .datasets import download_sources, load_raw_rows
 from .materialize import write_task_files
 from .parse import ParsedTask, ParseProtocol, parse_task
-from .split import DEFAULT_SPLIT_VERSION, SPLIT_VERSIONS, assign_splits, select_kept
+from .split import (
+    DEFAULT_SPLIT_VERSION,
+    SPLIT_VERSIONS,
+    assign_splits,
+    classify_pinned,
+    select_kept,
+)
 from .validate import ValidationResult, environment_info, validate_all
 
 
@@ -528,6 +541,41 @@ def reuse_validation(
     return valid, failed, dict(manifest["validation"])
 
 
+def load_pinned_pilot(path: Path) -> tuple[list[str], str]:
+    """Read the pinned pilot task keys from ``path``; return ``(sorted keys, sha256)``.
+
+    The hash is taken from the same bytes the keys are parsed from, so it is the provenance
+    of exactly this selection even if the file is replaced later (``--pinned-pilot`` may
+    name the very ``tasks.jsonl`` the build then overwrites).
+
+    Two formats are accepted, told apart by the first non-blank line: a levels
+    ``tasks.jsonl`` (JSON objects with ``key`` and ``split``; the keys of the records whose
+    split is ``pilot`` are taken) or a plain list with one task key per line (blank lines
+    and ``#`` comments are ignored).  Raises ``ValueError`` for an empty selection, a
+    duplicate key or a record without ``key``/``split``.
+    """
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    lines = [line.strip() for line in raw.decode("utf-8").splitlines()]
+    lines = [line for line in lines if line and not line.startswith("#")]
+    if lines and lines[0].startswith("{"):
+        keys = []
+        for line in lines:
+            record = json.loads(line)
+            if "key" not in record or "split" not in record:
+                raise ValueError(f"{path}: a record lacks a key or split field")
+            if record["split"] == "pilot":
+                keys.append(str(record["key"]))
+    else:
+        keys = lines
+    if not keys:
+        raise ValueError(f"{path}: no pinned pilot keys found")
+    duplicates = sorted(key for key, count in Counter(keys).items() if count > 1)
+    if duplicates:
+        raise ValueError(f"{path}: duplicate pinned keys, e.g. {duplicates[:5]}")
+    return sorted(keys), digest
+
+
 def _display_path(path: Path) -> str:
     """Return ``path`` relative to the repository when inside it, else just its file name."""
     resolved = Path(path).resolve()
@@ -578,6 +626,19 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--pinned-pilot",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help=(
+            "pin the pilot split to these tasks (needs --split-version 2): a levels "
+            "tasks.jsonl (its pilot records) or a file with one task key per line. Valid "
+            "pinned tasks are kept and assigned to the pilot only; invalid ones are dropped, "
+            "the pilot is backfilled by the stable hash order, and the manifest records the "
+            "file, its sha256 and the dropped keys"
+        ),
+    )
+    parser.add_argument(
         "--protocol",
         choices=PARSE_PROTOCOLS,
         default=DEFAULT_PARSE_PROTOCOL,
@@ -611,6 +672,13 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     args = parser.parse_args(argv)
+    if args.pinned_pilot is not None and args.split_version != 2:
+        parser.error("--pinned-pilot is only valid with --split-version 2")
+    pinned_keys: list[str] | None = None
+    pinned_sha256 = ""
+    if args.pinned_pilot is not None:
+        # Fail before any download or parsing when the pinned file is unusable.
+        pinned_keys, pinned_sha256 = load_pinned_pilot(args.pinned_pilot)
 
     reuse_manifest: dict[str, Any] | None = None
     if args.validated_from is not None:
@@ -696,8 +764,23 @@ def main(argv: list[str] | None = None) -> int:
         exclusions.extend(failed)
     print(f"valid tasks: {len(valid)} (failed validation: {len(failed)})", flush=True)
 
+    pinned_valid: list[str] | None = None
+    pinned_dropped: list[dict[str, str]] = []
+    if pinned_keys is not None:
+        pinned_valid, pinned_dropped = classify_pinned(
+            pinned_keys, {task.key for task in valid}, exclusions
+        )
+        print(
+            f"pinned pilot: {len(pinned_valid)} of {len(pinned_keys)} valid, "
+            f"{len(pinned_dropped)} dropped",
+            flush=True,
+        )
     kept, selection_info = select_kept(
-        valid, target=TARGET_TASKS, seed=SPLIT_SEED, split_version=args.split_version
+        valid,
+        target=TARGET_TASKS,
+        seed=SPLIT_SEED,
+        split_version=args.split_version,
+        pinned=pinned_valid or (),
     )
     if selection_info["shortfall"]:
         print(
@@ -706,7 +789,11 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
     assigned, split_info = assign_splits(
-        kept, sizes=SPLIT_SIZES, seed=SPLIT_SEED, split_version=args.split_version
+        kept,
+        sizes=SPLIT_SIZES,
+        seed=SPLIT_SEED,
+        split_version=args.split_version,
+        pinned_pilot=pinned_valid,
     )
     split_of = {task.key: split for split, tasks in assigned.items() for task in tasks}
     records = [task_record(task, split_of[task.key]) for task in kept]
@@ -738,6 +825,15 @@ def main(argv: list[str] | None = None) -> int:
     raises_stats = _bigcodebench_raises(rows, valid)
 
     split_stats = make_split_stats(assigned, split_info, seed=SPLIT_SEED)
+    if pinned_keys is not None and args.pinned_pilot is not None:
+        split_stats["pinned_pilot"] = {
+            "source": _display_path(args.pinned_pilot),
+            "sha256": pinned_sha256,
+            "requested": len(pinned_keys),
+            "kept": split_info["pinned_pilot"]["pinned"],
+            "backfilled": split_info["pinned_pilot"]["backfilled"],
+            "dropped": pinned_dropped,
+        }
     counts = {
         "rows": {source: len(rows[source]) for source in SOURCE_ORDER},
         "rows_total": sum(len(rows[source]) for source in SOURCE_ORDER),
