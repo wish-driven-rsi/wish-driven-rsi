@@ -50,7 +50,10 @@ def test_materialize_threads_the_visible_tests_mode(monkeypatch, tmp_path: Path)
     mat.materialize([], derived_dir=tmp_path, visible_tests="full")
     mat.materialize([], derived_dir=tmp_path, visible_tests="inputs_only")
 
-    assert seen == [{"visible_tests": "full"}, {"visible_tests": "inputs_only"}]
+    assert seen == [
+        {"visible_tests": "full", "protocol": "v1"},
+        {"visible_tests": "inputs_only", "protocol": "v1"},
+    ]
 
 
 def test_materialize_defaults_to_the_mode_recorded_in_each_record(monkeypatch, tmp_path: Path):
@@ -155,3 +158,30 @@ def test_committed_derived_files_match_the_committed_records():
     report = mat.verify_derived(mat.read_records())
     assert report["missing"] == []
     assert report["mismatched"] == []
+
+
+def test_materialize_threads_the_parse_protocol(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(mat, "load_raw_rows", lambda: {"humanevalplus": [{}]})
+    seen: list[str] = []
+
+    def fake_parse(source, row, **kwargs):
+        seen.append(kwargs["protocol"])
+        return _task()
+
+    monkeypatch.setattr(mat, "parse_task", fake_parse)
+    mat.materialize([], derived_dir=tmp_path, protocol="v2")
+    assert seen == ["v2"]
+
+
+def test_materialize_cli_accepts_a_protocol(monkeypatch, tmp_path: Path):
+    seen: dict = {}
+
+    def fake_materialize(records, **kwargs):
+        seen.update(kwargs)
+        return {"missing": [], "mismatched": [], "coverage_missing": []}
+
+    tasks = tmp_path / "tasks.jsonl"
+    tasks.write_text(json.dumps(_record()) + "\n", encoding="utf-8")
+    monkeypatch.setattr(mat, "materialize", fake_materialize)
+    assert mat.main(["--tasks", str(tasks), "--protocol", "v2"]) == 0
+    assert seen["protocol"] == "v2"
