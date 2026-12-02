@@ -18,6 +18,9 @@ from .constants import LABELS
 
 TASKS_PATH = LEVELS_DIR / "tasks.jsonl"
 
+#: Splits that must never reach detector training, calibration or model selection.
+NON_TRAIN_SPLITS = frozenset({"heldout", "pilot", "evolution"})
+
 
 def load_records(*, split: str = "train", tasks_path: Path | None = None) -> list[dict]:
     """Return the level records of one ``split``, sorted by task key."""
@@ -60,10 +63,15 @@ def train_dataset(
     if len(records) != 500:
         raise ValueError(f"expected the 500 detector-train tasks, found {len(records)}")
     all_records = read_jsonl(tasks_path or TASKS_PATH)
-    heldout = {record["key"] for record in all_records if record["split"] == "heldout"}
-    leakage = heldout & {record["key"] for record in records}
+    # The training keys must be disjoint from every non-train split of the committed
+    # tasks artifact (held-out, pilot and evolution), not just the held-out one.
+    non_train = {record["key"] for record in all_records if record["split"] in NON_TRAIN_SPLITS}
+    leakage = non_train & {record["key"] for record in records}
     if leakage:
-        raise RuntimeError(f"held-out tasks in the detector train split: {sorted(leakage)}")
+        raise RuntimeError(
+            f"non-train (held-out/pilot/evolution) tasks in the detector train split: "
+            f"{sorted(leakage)}"
+        )
     Y = label_matrix(records)
     texts = wishes(records)
     smoothing: dict | None = None

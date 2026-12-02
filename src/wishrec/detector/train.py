@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +93,11 @@ def build_model_dict(
         },
         "training": training,
     }
+
+
+def write_model(path: Path, model: dict) -> None:
+    """Write ``model.json`` via a temporary file and rename, like the other outputs."""
+    atomic_write_json(path, model)
 
 
 def _comparison(encoder: dict, baseline: dict) -> dict:
@@ -265,10 +269,7 @@ def train_detector(
         data=data,
         training=l3_training,
     )
-    (output / "model.json").write_text(
-        json.dumps(model, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    write_model(output / "model.json", model)
     metrics["artifacts"] = {
         "model_sha256": _sha256_file(output / "model.json"),
     }

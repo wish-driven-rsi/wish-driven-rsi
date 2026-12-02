@@ -39,6 +39,10 @@ ENCODER_NAME = "Qwen/Qwen3-Embedding-0.6B"
 ENCODER_REVISION = "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
 ENCODER_DIM = 1024
 ENCODER_BATCH_SIZE = 16
+#: Encoder settings that change the embedding values; all are part of the cache key.
+ENCODER_DTYPE = "float32"
+ENCODER_NORMALIZE = True
+ENCODER_MAX_SEQ_LENGTH = 512
 
 #: Head and evaluation constants.
 DETECTOR_SEED = 20261121
@@ -99,8 +103,11 @@ __all__ = [
     "DETECTOR_SEED",
     "ENCODER_BATCH_SIZE",
     "ENCODER_DIM",
+    "ENCODER_DTYPE",
     "ENCODER_L2_CANDIDATES",
+    "ENCODER_MAX_SEQ_LENGTH",
     "ENCODER_NAME",
+    "ENCODER_NORMALIZE",
     "ENCODER_REVISION",
     "HEAD_EPOCHS",
     "HEAD_LEARNING_RATE",
