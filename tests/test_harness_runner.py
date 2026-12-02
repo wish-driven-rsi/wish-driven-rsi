@@ -236,3 +236,20 @@ def test_summarise_and_results_exclude_api_error_units(tmp_path):
     assert [
         unit["task_key"] for unit in runner._stored_unit_records(run_dir, config, "digest")
     ] == ["a"]
+
+
+def test_detector_identity_reads_smoothing_from_training(tmp_path):
+    """Smoothing provenance lives under model["training"], not model["data"]."""
+    model = json.loads(
+        (Path(__file__).resolve().parents[1] / "results/detector-smoothed/model.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    first = tmp_path / "first.json"
+    first.write_text(json.dumps(model), encoding="utf-8")
+    base = runner.detector_identity(first)
+
+    model["training"]["smoothing"]["sha256"] = "0" * 64
+    second = tmp_path / "second.json"
+    second.write_text(json.dumps(model), encoding="utf-8")
+    assert runner.detector_identity(second)["sha256"] != base["sha256"]
