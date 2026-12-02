@@ -23,9 +23,15 @@ import argparse
 import json
 from pathlib import Path
 
-from ..config import FIELD_LABELS, LEVELS_DIR
+from ..config import FIELD_LABELS, LEVELS_DIR, REPO_ROOT
 from .conditions import CONDITION_ORDER
-from .config import atomic_write_json, atomic_write_text, read_jsonl, utc_now_iso
+from .config import (
+    atomic_write_json,
+    atomic_write_text,
+    read_jsonl,
+    sha256_file,
+    utc_now_iso,
+)
 
 CATEGORY_ATTRIBUTION = (
     "signature_types",
@@ -39,6 +45,37 @@ def load_tasks(tasks_path: Path | None = None) -> dict[str, dict]:
     """Return the committed level records keyed by task key."""
     records = read_jsonl(tasks_path or (LEVELS_DIR / "tasks.jsonl"))
     return {str(record["key"]): record for record in records}
+
+
+def levels_tasks_path(run_dirs: list[Path]) -> Path | None:
+    """Return the ``tasks.jsonl`` the runs' manifests record, or ``None`` for the default.
+
+    A run written with ``--levels`` records the levels artifact it used; reporting it
+    against another artifact would attribute categories from the wrong records.  Runs on
+    different levels, or a levels file that changed since the run, are refused.
+    """
+    recorded: dict[str, dict] = {}
+    for run_dir in run_dirs:
+        manifest_path = Path(run_dir) / "manifest.json"
+        if not manifest_path.is_file():
+            continue
+        levels = json.loads(manifest_path.read_text(encoding="utf-8")).get("levels") or {}
+        if levels.get("tasks_sha256"):
+            recorded[str(levels["tasks_sha256"])] = levels
+    if not recorded:
+        return None
+    if len(recorded) > 1:
+        paths = sorted(str(item.get("tasks_path")) for item in recorded.values())
+        raise ValueError(f"the runs were made from different levels artifacts: {paths}")
+    digest, levels = next(iter(recorded.items()))
+    path = Path(str(levels["tasks_path"]))
+    path = path if path.is_absolute() else REPO_ROOT / path
+    if not path.is_file() or sha256_file(path) != digest:
+        raise ValueError(
+            f"{path} is missing or differs from the levels the run recorded ({digest}); "
+            "pass --tasks explicitly"
+        )
+    return path
 
 
 def _unit_key(unit: dict) -> tuple[str, str, int]:
@@ -408,7 +445,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs="+", type=Path, help="run directory or directories")
     parser.add_argument("--output", type=Path, default=None)
-    parser.add_argument("--tasks", type=Path, default=None)
+    parser.add_argument(
+        "--tasks",
+        type=Path,
+        default=None,
+        help="levels tasks.jsonl (default: the one the run manifest records, else v1)",
+    )
     parser.add_argument(
         "--require-complete",
         action="store_true",
@@ -416,7 +458,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    summary = build_report(args.runs, tasks_path=args.tasks)
+    try:
+        tasks_path = args.tasks or levels_tasks_path(args.runs)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    if tasks_path is not None:
+        print(f"levels: {tasks_path}")
+    summary = build_report(args.runs, tasks_path=tasks_path)
     output = Path(args.output) if args.output else Path(args.runs[0])
     atomic_write_json(output / "summary.json", summary)
     atomic_write_text(output / "report.md", summary["report"])
@@ -435,6 +483,7 @@ if __name__ == "__main__":
 __all__ = [
     "CATEGORY_ATTRIBUTION",
     "build_report",
+    "levels_tasks_path",
     "load_runs",
     "load_tasks",
     "main",
