@@ -5,10 +5,12 @@ import json
 import pytest
 
 from fakes import FakeEndpoint, make_task, text_response
+from wishrec.config import LEVELS_DIR
 from wishrec.detector.data import train_dataset
 from wishrec.harness.config import EndpointConfig
 from wishrec.harness.llm import LLMClient
 from wishrec.harness.smoothing import smooth_tasks
+from wishrec.smoothing import load_smoothing
 
 
 def _client(endpoint, model="Qwen/Qwen3-8B-AWQ") -> LLMClient:
@@ -80,7 +82,7 @@ def test_loaded_smoothing_overlays_tasks_and_reports_missing_keys(tmp_path):
             tmp_path / "smoothing",
             progress=lambda message: None,
         )
-    target = make_task(key="test/add", split="pilot")
+    target = make_task(key="test/add", split="train")
     assert artifact.apply_to_tasks([target]) == 1
     assert target.levels["L3"].startswith("Smoothed:")
     assert target.levels["L0"].startswith("Intent:")
@@ -117,16 +119,19 @@ def _synthetic_record(index: int) -> dict:
     }
 
 
+def _task_for(record: dict, index: int):
+    """A task whose L3 equals the synthetic record's, as when both come from one build."""
+    levels = {**make_task().levels, "L3": record["levels"]["L3"]}
+    return make_task(key=record["key"], source_task_id=str(index), split="train", levels=levels)
+
+
 def test_detector_dataset_uses_smoothed_wishes_without_touching_the_artifact(tmp_path):
     records = [_synthetic_record(index) for index in range(500)]
     tasks_path = tmp_path / "tasks.jsonl"
     tasks_path.write_text(
         "\n".join(json.dumps(record) for record in records) + "\n", encoding="utf-8"
     )
-    tasks = [
-        make_task(key=record["key"], source_task_id=str(index), split="train")
-        for index, record in enumerate(records)
-    ]
+    tasks = [_task_for(record, index) for index, record in enumerate(records)]
     smoothing_dir = tmp_path / "smoothing"
     with FakeEndpoint(handler=_handler, model="fake") as endpoint:
         artifact = smooth_tasks(
@@ -153,10 +158,7 @@ def test_detector_dataset_refuses_an_incomplete_smoothing_artifact(tmp_path):
     tasks_path.write_text(
         "\n".join(json.dumps(record) for record in records) + "\n", encoding="utf-8"
     )
-    tasks = [
-        make_task(key=record["key"], source_task_id=str(index), split="train")
-        for index, record in enumerate(records)
-    ]
+    tasks = [_task_for(record, index) for index, record in enumerate(records)]
     with FakeEndpoint(handler=_handler, model="fake") as endpoint:
         smooth_tasks(
             tasks[:2],
@@ -166,3 +168,57 @@ def test_detector_dataset_refuses_an_incomplete_smoothing_artifact(tmp_path):
         )
     with pytest.raises(KeyError, match="missing 498"):
         train_dataset(tasks_path, smoothing_path=tmp_path / "smoothing" / "wishes.jsonl")
+
+
+def _artifact_for(tmp_path, task):
+    with FakeEndpoint(handler=_handler, model="fake") as endpoint:
+        return smooth_tasks(
+            [task],
+            _client(endpoint, model="fake"),
+            tmp_path / "smoothing",
+            progress=lambda message: None,
+        )
+
+
+def test_overlay_is_refused_when_the_task_wish_differs_from_raw_wish(tmp_path):
+    artifact = _artifact_for(tmp_path, make_task(key="test/add", split="train"))
+    levels = {**make_task().levels, "L3": "A different wish."}
+    task = make_task(key="test/add", split="train", levels=levels)
+    with pytest.raises(ValueError, match="different L3"):
+        artifact.apply_to_tasks([task])
+    assert task.levels["L3"] == "A different wish."
+    record = {"key": "test/add", "split": "train", "levels": {"L3": "A different wish."}}
+    with pytest.raises(ValueError, match="different L3"):
+        artifact.apply_to_records([record])
+    assert record["levels"]["L3"] == "A different wish."
+
+
+def test_overlay_is_refused_when_the_split_differs(tmp_path):
+    artifact = _artifact_for(tmp_path, make_task(key="test/add", split="train"))
+    task = make_task(key="test/add", split="pilot")
+    with pytest.raises(ValueError, match="split"):
+        artifact.apply_to_tasks([task])
+    assert task.levels["L3"] == "Add two integers."
+    record = {"key": "test/add", "split": "pilot", "levels": {"L3": "Add two integers."}}
+    with pytest.raises(ValueError, match="split"):
+        artifact.apply_to_records([record])
+
+
+def test_reapplying_the_same_overlay_is_idempotent(tmp_path):
+    artifact = _artifact_for(tmp_path, make_task(key="test/add", split="train"))
+    task = make_task(key="test/add", split="train")
+    assert artifact.apply_to_tasks([task]) == 1
+    assert artifact.apply_to_tasks([task]) == 1
+    assert task.levels["L3"] == artifact.wish("test/add")
+
+
+def test_committed_r2b_overlay_applies_to_the_committed_records():
+    artifact = load_smoothing(run_id="r2b-pilot", path=None)
+    records = [
+        json.loads(line)
+        for line in (LEVELS_DIR / "tasks.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    covered = [record for record in records if record["key"] in artifact.records]
+    assert len(covered) == len(artifact.records) == 600
+    assert artifact.apply_to_records(covered) == 600
+    assert all(record["levels"]["L3"] == artifact.wish(record["key"]) for record in covered)
