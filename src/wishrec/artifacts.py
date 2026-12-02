@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Any
 
 from .config import (
     ARTIFACT_SCHEMA_VERSION,
-    DERIVED_DIR,
     FIELD_KEYS,
     LEVELS,
     SPLIT_ORDER,
@@ -30,26 +29,6 @@ def _safe_task_id(source_task_id: str) -> str:
         character if character.isalnum() or character in "-_." else "_"
         for character in source_task_id
     )
-
-
-def derived_task_dir(task: ParsedTask) -> Path:
-    """Return the gitignored ``data/derived/levels`` directory for one task."""
-    return DERIVED_DIR / task.source / _safe_task_id(task.source_task_id)
-
-
-def write_derived_task(task: ParsedTask) -> Path:
-    """Write the stub, visible/hidden tests and canonical solution; return the directory."""
-    directory = derived_task_dir(task)
-    directory.mkdir(parents=True, exist_ok=True)
-    files = {
-        "stub.py": task.stub,
-        "visible_test.py": task.visible_test,
-        "hidden_test.py": task.hidden_test,
-        "canonical_solution.py": task.canonical_solution,
-    }
-    for name, text in files.items():
-        (directory / name).write_text(text, encoding="utf-8")
-    return directory
 
 
 def task_record(task: ParsedTask, split: str) -> dict[str, Any]:

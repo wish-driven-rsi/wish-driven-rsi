@@ -133,6 +133,33 @@ class SmoothingArtifact:
         """Return the sorted keys that the artifact does not cover."""
         return sorted(str(key) for key in keys if str(key) not in self.records)
 
+    def _check_overlay(self, key: str, current_wish: object, split: object) -> None:
+        """Refuse to overlay a smoothed wish onto a task it was not produced from.
+
+        The overlay stores the ``raw_wish`` it smoothed and the task's ``split``.  A
+        record whose current ``L3`` differs (a rebuilt or different levels artifact) or
+        whose split differs would silently receive a wish for other content, so raise
+        instead.  A task that already carries this overlay's smoothed wish is accepted,
+        which keeps re-application idempotent.
+        """
+        overlay = self.records[key]
+        raw_wish = overlay.get("raw_wish")
+        smoothed = str(overlay["smoothed_wish"])
+        if raw_wish is None:
+            raise ValueError(f"smoothed-wish artifact record for {key!r} has no raw_wish to check")
+        if current_wish != raw_wish and current_wish != smoothed:
+            raise ValueError(
+                f"smoothed wish for {key!r} was made from a different L3: the artifact's "
+                f"raw_wish does not match the task's {SMOOTHED_LEVEL}; the artifact does "
+                "not belong to this levels build"
+            )
+        overlay_split = overlay.get("split")
+        if overlay_split is None or str(overlay_split) != str(split):
+            raise ValueError(
+                f"smoothed wish for {key!r} is for split {overlay_split!r} but the task is in "
+                f"split {split!r}"
+            )
+
     def apply_to_records(self, records: Sequence[dict], *, require_all: bool = True) -> int:
         """Replace ``levels[L3]`` on task records in place; return the changed count."""
         missing = self.missing(record["key"] for record in records)
@@ -142,14 +169,16 @@ class SmoothingArtifact:
                 f"smoothed-wish artifact is missing {len(missing)} task(s): {preview}; "
                 "re-run the smoothing step or select tasks it covers"
             )
-        changed = 0
-        for record in records:
-            key = str(record["key"])
-            if key not in self.records:
-                continue
-            record.setdefault("levels", {})[SMOOTHED_LEVEL] = self.wish(key)
-            changed += 1
-        return changed
+        covered = [record for record in records if str(record["key"]) in self.records]
+        for record in covered:
+            self._check_overlay(
+                str(record["key"]),
+                record.get("levels", {}).get(SMOOTHED_LEVEL),
+                record.get("split"),
+            )
+        for record in covered:
+            record.setdefault("levels", {})[SMOOTHED_LEVEL] = self.wish(str(record["key"]))
+        return len(covered)
 
     def apply_to_tasks(self, tasks: Iterable, *, require_all: bool = True) -> int:
         """Replace ``task.levels[L3]``; the committed record is left untouched."""
@@ -161,12 +190,12 @@ class SmoothingArtifact:
                 f"smoothed-wish artifact is missing {len(missing)} task(s): {preview}; "
                 "re-run the smoothing step or select tasks it covers"
             )
-        changed = 0
-        for task in tasks:
-            if task.key in self.records:
-                task.levels[SMOOTHED_LEVEL] = self.wish(task.key)
-                changed += 1
-        return changed
+        covered = [task for task in tasks if task.key in self.records]
+        for task in covered:
+            self._check_overlay(task.key, task.levels.get(SMOOTHED_LEVEL), task.split)
+        for task in covered:
+            task.levels[SMOOTHED_LEVEL] = self.wish(task.key)
+        return len(covered)
 
     def texts_for(self, records: Sequence[dict]) -> list[str]:
         """Return the smoothed wish for each record, in order."""
