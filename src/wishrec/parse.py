@@ -47,6 +47,14 @@ EXAMPLE_LABEL = re.compile(
     re.IGNORECASE,
 )
 
+# Protocol v2: labels whose block or sentence is moved out of the intent, and the labels
+# that belong to a worked example ("Input: ... Output: ...") rather than ending it.
+CONSTRAINT_LABEL = re.compile(r"^\s*(?:Note|Notes|Constraints?|Preconditions?)\s*:", re.IGNORECASE)
+ERROR_LABEL = re.compile(r"^\s*(?:Raises|Exceptions?)\s*:", re.IGNORECASE)
+EXAMPLE_BODY_LABEL = re.compile(r"^\s*(?:Input|Output|Explanation)\s*:", re.IGNORECASE)
+# What follows the call in an I/O example line: ``f(1) == 2``, ``->``, ``=>``, ``➞``, ``=``.
+EXAMPLE_RESULT = re.compile(r"^\s*(?:==>?|=>|->|➞|→|=|should\s+return\b|returns?\b)\s*\S")
+
 _STDLIB = set(sys.stdlib_module_names)
 
 
@@ -279,10 +287,13 @@ def _classify_prose(
     explicit label or an error cue.  In particular, the first sentence is never allowed
     to swallow a requirement that the following prose states.
 
-    Under protocol ``v2`` the first sentence is the request itself and is never also
-    classified as a constraint or error behaviour: a one-sentence MBPP+ prompt such as
-    "check if the tuple has any none value" must not become its own error field.
+    This copies the classified sentences but leaves them in the intent, so L3 still shows
+    fields its labels mark deleted (#9).  Protocol ``v2`` moves them instead; see
+    :func:`_classify_prose_v2`.
     """
+    if protocol == "v2":
+        intent, constraint_items, error_items = _classify_prose_v2(prose)
+        return intent, _bullets(constraint_items), _bullets(error_items)
     sentences = _split_sentences(prose)
     if not sentences:
         return "", "", ""
@@ -290,9 +301,7 @@ def _classify_prose(
     intent = re.sub(r"^Task\s*:?\s*", "", intent, flags=re.IGNORECASE).strip()
     constraints: list[str] = []
     errors: list[str] = []
-    for index, raw in enumerate(sentences):
-        if protocol == "v2" and index == 0:
-            continue
+    for raw in sentences:
         sentence, from_label = _strip_section_label(raw)
         if not sentence:
             continue
@@ -310,6 +319,183 @@ def _classify_prose(
         "\n".join(f"- {item}" for item in constraints),
         "\n".join(f"- {item}" for item in errors),
     )
+
+
+def _bullets(items: list[str]) -> str:
+    return "\n".join(f"- {item}" for item in items)
+
+
+def _classify_prose_v2(
+    prose: str,
+    block_constraints: Iterable[str] = (),
+    block_errors: Iterable[str] = (),
+) -> tuple[str, list[str], list[str]]:
+    """Protocol v2: split prose into (intent, constraint items, error items).
+
+    Each sentence goes to exactly one field, so L3 never repeats a field the levels
+    delete.  The first sentence is the request and always stays in the intent.  A later
+    sentence leaves the intent when it starts with a Note/Constraints or Raises/Exceptions
+    label, or carries an error cue (the cue v1 uses to copy it); a bare label is dropped.
+    ``block_constraints``/``block_errors`` are items already taken from labelled
+    docstring blocks; they come first in the returned lists.
+    """
+    constraints = list(block_constraints)
+    errors = list(block_errors)
+    sentences = _split_sentences(prose)
+    if not sentences:
+        return "", constraints, errors
+    kept = [sentences[0]]
+    for raw in sentences[1:]:
+        sentence, from_label = _strip_section_label(raw)
+        is_error_label = from_label and ERROR_LABEL.match(raw)
+        is_constraint_label = from_label and CONSTRAINT_LABEL.match(raw)
+        if (is_error_label or is_constraint_label) and not sentence:
+            continue
+        if is_error_label:
+            errors.append(sentence)
+        elif is_constraint_label:
+            constraints.append(sentence)
+        elif ERROR_CUE.search(sentence):
+            errors.append(sentence)
+        else:
+            kept.append(raw)
+    intent = re.sub(r"^Task\s*:?\s*", "", " ".join(kept), flags=re.IGNORECASE).strip()
+    return intent, constraints, errors
+
+
+def _is_example_call(line: str, entry_point: str) -> bool:
+    """Whether ``line`` is an I/O example: ``entry(<literals>)`` then a result marker.
+
+    Only literal arguments count, so a definition such as ``tri(n) = 1 + n / 2`` stays
+    prose, and the call must be followed by ``==``, ``->``, ``=>``, ``➞``, ``=`` or
+    "returns" and a result.
+    """
+    stripped = line.strip()
+    if not re.match(rf"{re.escape(entry_point)}\s*\(", stripped):
+        return False
+    for index, char in enumerate(stripped):
+        if char != ")":
+            continue
+        try:
+            tree = _parse_source(stripped[: index + 1])
+        except SyntaxError:
+            continue
+        if len(tree.body) != 1 or not isinstance(tree.body[0], ast.Expr):
+            return False
+        call = tree.body[0].value
+        if not isinstance(call, ast.Call):
+            return False
+        try:
+            for argument in [*call.args, *(keyword.value for keyword in call.keywords)]:
+                ast.literal_eval(argument)
+        except (ValueError, TypeError, SyntaxError):
+            return False
+        return EXAMPLE_RESULT.match(stripped[index + 1 :]) is not None
+    return False
+
+
+def _ends_example_v2(line: str) -> bool:
+    """Return whether a section label ends an example block (Input/Output/Explanation do not)."""
+    return bool(SECTION_LABEL.match(line)) and not EXAMPLE_BODY_LABEL.match(line)
+
+
+def _split_docstring_v2(docstring: str, entry_point: str) -> tuple[str, str, list[str], list[str]]:
+    """Protocol v2: split a docstring into (prose, examples, constraints, errors).
+
+    Differences from :func:`_extract_docstring_parts`:
+
+    * ``Input:``/``Output:``/``Explanation:`` lines stay in the example block they
+      belong to instead of falling back into the prose;
+    * a run of prose lines that are all I/O examples of the entry point
+      (:func:`_is_example_call`) is examples; a run that also holds a non-literal call
+      such as ``fib4(n) -> ...`` is a definition and stays prose;
+    * a block that starts with a Note/Constraints or Raises/Exceptions label at the start
+      of a line, and runs to the next blank line, label or example, is one constraint or
+      error item, collapsed to one line.  It is not part of the prose.
+    """
+    doc = textwrap.dedent(docstring).strip("\n")
+    lines = doc.splitlines()
+    prose: list[str] = []
+    examples: list[str] = []
+    constraints: list[str] = []
+    errors: list[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        stripped = line.strip()
+        if stripped.startswith(">>>"):
+            examples.append(stripped)
+            index += 1
+            while index < len(lines):
+                current = lines[index]
+                if not current.strip() or _ends_example_v2(current) or EXAMPLE_LABEL.match(current):
+                    break
+                examples.append(current.strip())
+                index += 1
+            continue
+        label_match = EXAMPLE_LABEL.match(line)
+        if label_match:
+            remainder = line[label_match.end() :].strip()
+            if remainder:
+                examples.append(remainder)
+            index += 1
+            while index < len(lines):
+                current = lines[index]
+                current_stripped = current.strip()
+                next_nonblank = next((later for later in lines[index + 1 :] if later.strip()), "")
+                if current_stripped and (_ends_example_v2(current) or EXAMPLE_LABEL.match(current)):
+                    # The next "Example 2:" starts its own block, with its label dropped.
+                    break
+                if current_stripped == "" and next_nonblank and _ends_example_v2(next_nonblank):
+                    break
+                examples.append(current_stripped)
+                index += 1
+            continue
+        target = (
+            errors
+            if ERROR_LABEL.match(line)
+            else constraints
+            if CONSTRAINT_LABEL.match(line)
+            else None
+        )
+        if target is not None:
+            block = [_strip_section_label(line)[0]]
+            index += 1
+            while index < len(lines):
+                current = lines[index]
+                if (
+                    not current.strip()
+                    or SECTION_LABEL.match(current)
+                    or EXAMPLE_LABEL.match(current)
+                    or current.strip().startswith(">>>")
+                    or _is_example_call(current, entry_point)
+                ):
+                    break
+                block.append(current.strip())
+                index += 1
+            item = re.sub(r"\s+", " ", " ".join(block)).strip()
+            if item:
+                target.append(item)
+            continue
+        if re.match(rf"{re.escape(entry_point)}\s*\(", stripped):
+            # A run of lines that each start with a call of the entry point is examples
+            # only if every line is one; a run with ``f(n) = ...`` is a definition whose
+            # base cases (``f(0) = 0``) are part of the specification.
+            end = index
+            while end < len(lines) and re.match(
+                rf"{re.escape(entry_point)}\s*\(", lines[end].strip()
+            ):
+                end += 1
+            run = lines[index:end]
+            if all(_is_example_call(current, entry_point) for current in run):
+                examples.extend(current.strip() for current in run)
+            else:
+                prose.extend(run)
+            index = end
+            continue
+        prose.append(line)
+        index += 1
+    return "\n".join(prose).strip(), "\n".join(examples).strip("\n"), constraints, errors
 
 
 def _extract_docstring_parts(docstring: str) -> tuple[str, str]:
@@ -559,8 +745,15 @@ def parse_humanevalplus(
     signature_types = "\n\n".join([*imports, typed_def]) if imports else typed_def
     signature_untyped = _strip_annotations(typed_def)
     docstring = ast.get_docstring(fn, clean=True) or ""
-    prose, examples = _extract_docstring_parts(docstring)
-    intent, constraints, errors = _classify_prose(prose, protocol=protocol)
+    if protocol == "v2":
+        prose, examples, constraint_items, error_items = _split_docstring_v2(docstring, entry_point)
+        intent, constraint_items, error_items = _classify_prose_v2(
+            prose, constraint_items, error_items
+        )
+        constraints, errors = _bullets(constraint_items), _bullets(error_items)
+    else:
+        prose, examples = _extract_docstring_parts(docstring)
+        intent, constraints, errors = _classify_prose(prose)
     _validate_intent(intent)
 
     test_source = str(row["test"])
