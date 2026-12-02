@@ -102,6 +102,13 @@ def load_task_means(
         for condition, per_task in groups.items()
     }
 
+    observed_counts = {count for per_task in sample_counts.values() for count in per_task.values()}
+    if len(observed_counts) > 1:
+        raise ValueError(
+            f"{results_path}: every task must have the same sample count in every condition "
+            f"(found sample counts {sorted(observed_counts)})"
+        )
+
     task_sets = {condition: set(per_task) for condition, per_task in task_means.items()}
     first = next(iter(task_sets.values()))
     for condition, task_set in task_sets.items():

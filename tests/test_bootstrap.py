@@ -211,3 +211,21 @@ def test_bootstrap_indices_are_shared_across_contrasts(tmp_path):
     indices = bootstrap_indices(10, 100, 20261121)
     differences = np.linspace(-1.0, 1.0, 10)
     assert paired_interval(differences, indices) == paired_interval(differences, indices)
+
+
+def test_bootstrap_requires_the_same_sample_count_for_every_task(tmp_path):
+    rows = _rows()
+    victim = next(row for row in rows if row["condition"] == "B2")
+    # Drop one sample of one (condition, task) so its mean rests on fewer samples.
+    rows = [
+        row
+        for row in rows
+        if not (
+            row["condition"] == victim["condition"]
+            and row["task_key"] == victim["task_key"]
+            and row["sample_index"] == victim["sample_index"]
+        )
+    ]
+    results = _write_results(tmp_path, rows)
+    with pytest.raises(ValueError, match="sample count"):
+        load_task_means(results)
