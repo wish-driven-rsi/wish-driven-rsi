@@ -261,3 +261,76 @@ def test_he_v2_keeps_a_recursive_definition_in_the_intent(number, base_case):
     task = parse_task("humanevalplus", _row("humanevalplus", f"HumanEval/{number}"), protocol="v2")
     assert base_case in task.fields["intent"]
     assert base_case not in task.fields["examples"]
+
+
+# --------------------------------------------------------------------------------------
+# v2 intent check: a requirement verb leading a clause, not only a seven-verb list
+# --------------------------------------------------------------------------------------
+RECOVERED_HE_TASKS = {
+    "0": "Check if in given list of numbers",
+    "4": "calculate Mean Absolute Deviation",
+    "7": "Filter an input list of strings",
+    "28": "Concatenate list of strings",
+    "41": "This function outputs the number of such collisions.",
+    "48": "Checks if given string is a palindrome",
+    "53": "Add two numbers x and y",
+    "60": "sum_to_n is a function that sums numbers from 1 to n.",
+    "80": "Your task is to check if the string is happy or not.",
+    "85": "add the even elements that are at odd indices",
+    "105": "sort the integers that are between 1 and 9 inclusive",
+    "115": "Your task is to use the buckets to empty the wells.",
+    "138": "Evaluate whether the given number n",
+    "140": "replace all spaces in it with underscores",
+}
+
+
+@pytest.mark.parametrize("number", sorted(RECOVERED_HE_TASKS, key=int))
+def test_he_v2_accepts_an_intent_led_by_a_requirement_verb(number):
+    row = _row("humanevalplus", f"HumanEval/{number}")
+    with pytest.raises(ParseError, match="requirement verb"):
+        parse_task("humanevalplus", row, protocol="v1")
+    task = parse_task("humanevalplus", row, protocol="v2")
+    assert RECOVERED_HE_TASKS[number] in task.fields["intent"]
+
+
+@pytest.mark.parametrize("number", ["130", "139"])
+def test_he_v2_still_rejects_an_intent_that_only_defines(number):
+    # The request of these tasks sits after their examples; the prose only defines terms.
+    with pytest.raises(ParseError, match="requirement verb"):
+        parse_task("humanevalplus", _row("humanevalplus", f"HumanEval/{number}"), protocol="v2")
+
+
+def test_he_v2_keeps_the_minimum_intent_length():
+    with pytest.raises(ParseError, match="fewer than 5 tokens"):
+        parse_task("humanevalplus", _row("humanevalplus", "HumanEval/55"), protocol="v2")
+
+
+@pytest.mark.parametrize(
+    "intent",
+    [
+        "You are given a string s.",
+        "The Brazilian factorial is defined as the product of all factorials.",
+        "Given a list of numbers, the sum of them is interesting.",
+        "You have a string of lowercase letters.",
+        "We need a list of the even numbers.",
+        "Sum is defined as the total of all numbers.",
+    ],
+)
+def test_v2_intent_without_a_requirement_is_rejected(intent):
+    row = dict(MBPP_SHORT_ROW, prompt=intent)
+    with pytest.raises(ParseError, match="requirement verb"):
+        parse_task("mbppplus", row, protocol="v2")
+
+
+@pytest.mark.parametrize(
+    "intent",
+    [
+        "You have to sort the input list.",
+        "You should sort the input list.",
+        "Sum all numbers in the input list.",
+        "Given two lists, merge them into one sorted list.",
+    ],
+)
+def test_v2_intent_with_a_requirement_is_accepted(intent):
+    row = dict(MBPP_SHORT_ROW, prompt=intent)
+    assert parse_task("mbppplus", row, protocol="v2").fields["intent"] == intent
