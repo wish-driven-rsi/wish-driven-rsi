@@ -70,13 +70,13 @@ def test_load_pinned_pilot_takes_the_pilot_records_of_a_tasks_jsonl(tmp_path: Pa
         {"key": "a/3", "split": "pilot"},
     ]
     path.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
-    assert build.load_pinned_pilot(path) == ["a/2", "a/3"]
+    assert build.load_pinned_pilot(path)[0] == ["a/2", "a/3"]
 
 
 def test_load_pinned_pilot_reads_a_plain_key_list(tmp_path: Path) -> None:
     path = tmp_path / "keys.txt"
     path.write_text("# pilot\nb/2\n\n  b/1  \n", encoding="utf-8")
-    assert build.load_pinned_pilot(path) == ["b/1", "b/2"]
+    assert build.load_pinned_pilot(path)[0] == ["b/1", "b/2"]
 
 
 @pytest.mark.parametrize(
@@ -187,3 +187,18 @@ def test_build_without_pins_has_no_pinned_block(tmp_path: Path) -> None:
     assert _run(out, []) in (0, 2)
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert "pinned_pilot" not in manifest["split"]
+
+
+def test_pinned_hash_is_of_the_input_even_when_the_build_overwrites_it(
+    pinned_build: Path, tmp_path: Path
+) -> None:
+    """Pinning ``<out>/tasks.jsonl`` itself records the hash of the file as it was read."""
+    out = tmp_path / "out"
+    out.mkdir()
+    pinned = out / "tasks.jsonl"
+    pinned.write_bytes((LEVELS_DIR / "tasks.jsonl").read_bytes())
+    original = hashlib.sha256(pinned.read_bytes()).hexdigest()
+    assert _run(out, ["--pinned-pilot", str(pinned), "--allow-resplit"]) in (0, 2)
+    block = json.loads((out / "manifest.json").read_text(encoding="utf-8"))["split"]["pinned_pilot"]
+    assert hashlib.sha256(pinned.read_bytes()).hexdigest() != original
+    assert block["sha256"] == original

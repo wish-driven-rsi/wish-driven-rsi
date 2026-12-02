@@ -28,6 +28,7 @@ pinned file, its SHA-256 and every dropped key with the reason.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import statistics
@@ -72,7 +73,7 @@ from .config import (
     VALIDATOR_VERSION,
     VISIBLE_TEST_MODES,
 )
-from .datasets import download_sources, load_raw_rows, sha256_file
+from .datasets import download_sources, load_raw_rows
 from .materialize import write_task_files
 from .parse import ParsedTask, ParseProtocol, parse_task
 from .split import (
@@ -540,8 +541,12 @@ def reuse_validation(
     return valid, failed, dict(manifest["validation"])
 
 
-def load_pinned_pilot(path: Path) -> list[str]:
-    """Read the pinned pilot task keys from ``path``, sorted.
+def load_pinned_pilot(path: Path) -> tuple[list[str], str]:
+    """Read the pinned pilot task keys from ``path``; return ``(sorted keys, sha256)``.
+
+    The hash is taken from the same bytes the keys are parsed from, so it is the provenance
+    of exactly this selection even if the file is replaced later (``--pinned-pilot`` may
+    name the very ``tasks.jsonl`` the build then overwrites).
 
     Two formats are accepted, told apart by the first non-blank line: a levels
     ``tasks.jsonl`` (JSON objects with ``key`` and ``split``; the keys of the records whose
@@ -549,7 +554,9 @@ def load_pinned_pilot(path: Path) -> list[str]:
     and ``#`` comments are ignored).  Raises ``ValueError`` for an empty selection, a
     duplicate key or a record without ``key``/``split``.
     """
-    lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines()]
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    lines = [line.strip() for line in raw.decode("utf-8").splitlines()]
     lines = [line for line in lines if line and not line.startswith("#")]
     if lines and lines[0].startswith("{"):
         keys = []
@@ -566,7 +573,7 @@ def load_pinned_pilot(path: Path) -> list[str]:
     duplicates = sorted(key for key, count in Counter(keys).items() if count > 1)
     if duplicates:
         raise ValueError(f"{path}: duplicate pinned keys, e.g. {duplicates[:5]}")
-    return sorted(keys)
+    return sorted(keys), digest
 
 
 def _display_path(path: Path) -> str:
@@ -668,9 +675,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.pinned_pilot is not None and args.split_version != 2:
         parser.error("--pinned-pilot is only valid with --split-version 2")
     pinned_keys: list[str] | None = None
+    pinned_sha256 = ""
     if args.pinned_pilot is not None:
         # Fail before any download or parsing when the pinned file is unusable.
-        pinned_keys = load_pinned_pilot(args.pinned_pilot)
+        pinned_keys, pinned_sha256 = load_pinned_pilot(args.pinned_pilot)
 
     reuse_manifest: dict[str, Any] | None = None
     if args.validated_from is not None:
@@ -689,7 +697,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.no_download:
         download_records = []
         for source in SOURCE_ORDER:
-            from .datasets import _raw_path
+            from .datasets import _raw_path, sha256_file
 
             path = _raw_path(SOURCES[source])
             if not path.exists():
@@ -820,7 +828,7 @@ def main(argv: list[str] | None = None) -> int:
     if pinned_keys is not None and args.pinned_pilot is not None:
         split_stats["pinned_pilot"] = {
             "source": _display_path(args.pinned_pilot),
-            "sha256": sha256_file(args.pinned_pilot),
+            "sha256": pinned_sha256,
             "requested": len(pinned_keys),
             "kept": split_info["pinned_pilot"]["pinned"],
             "backfilled": split_info["pinned_pilot"]["backfilled"],
