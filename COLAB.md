@@ -586,17 +586,29 @@ rather than continuing on bad state.
    spent.
 3. Completed steps resume cheaply: smoothing skips completed keys, the refit is
    deterministic, completed shards are skipped through `shards.jsonl`, and completed units
-   are skipped inside a shard. Units with API errors are retried.
+   are skipped inside a shard. A shard is marked done only when none of its units has an
+   API error. A shard with errors is retried once at once, and again every time the pilot
+   cell runs, until it is clean. Only its failed units are re-executed. If a shard keeps
+   failing, read the `errors` list in `results/runs/r3-pilot/manifest.json`; a recurring
+   context-length error is covered in section 6.
 4. Do not change `RUN_ID`, `SAMPLES`, `SHARDS`, the conditions or the serving parameters
    between sessions. The run config hash covers them, and the runner refuses to mix configs.
 5. If Drive persistence is off, download `results/` and `data/` before the session ends,
    and restore them into the new clone.
 
-### If the pinned vLLM version does not install
+### If the pinned vLLM version does not install or does not serve
 
-Colab's CUDA image changes over time. If `vllm==0.34.0` fails to install or load, set
-`ALLOW_VLLM_FALLBACK = True` and rerun from section 4. The notebook then installs
-`vllm>=0.8.5` and records the actual version in `environment.json`
+Colab's CUDA image changes over time, so `vllm==0.34.0` may stop working. There are two
+cases:
+
+- **The install fails.** Set `ALLOW_VLLM_FALLBACK = True` in section 0 and run the cells
+  again from the top. Section 4 then installs `vllm>=0.8.5`.
+- **The install succeeds, but the server exits or never comes up** (the cell says so, and
+  `logs/vllm.log` shows a CUDA or driver error). Set `USE_VLLM_FALLBACK_NOW = True` and run
+  the cells again from the top. Section 4 stops any server, deletes `/content/vllm-env` once
+  and installs `vllm>=0.8.5` there.
+
+Either way, the version that actually ran is recorded in `environment.json`
 (`vllm_version_matches_r2b: false`). Report this drift in the PR; it is a deviation from
 R2b's setup. The other troubleshooting in section 6 (OOM, context length, model download)
 applies unchanged.

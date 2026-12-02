@@ -109,6 +109,18 @@ def test_notebook_targets_the_v2_data_and_run_ids():
     assert '"heldout"' in code  # only in the split-count check
 
 
+def test_notebook_retries_failed_shards_and_vllm_loads():
+    code = _code()
+    # A shard is marked done only when its units are error-free.
+    assert "MAX_SHARD_ATTEMPTS = 2" in code
+    assert "if shard_errors == 0:" in code
+    assert "not marked done" in code
+    assert code.index("if shard_errors:") < code.index("SHARDS_LOG.open(")
+    # A pinned vLLM that installs but cannot serve can be replaced by the fallback.
+    assert "USE_VLLM_FALLBACK_NOW = False" in code
+    assert "shutil.rmtree(VLLM_ENV)" in code
+
+
 def test_notebook_never_writes_v1_artifacts():
     code = _code()
     assert 'DETECTOR_DIR_REL = "results/detector-smoothed-v2"' in code
@@ -178,5 +190,7 @@ def test_runbook_has_the_r3_section():
         "results/levels-v2",
         "vllm==0.34.0",
         "ALLOW_VLLM_FALLBACK",
+        "USE_VLLM_FALLBACK_NOW",
+        "marked done only when",
     ):
         assert marker in section, marker
