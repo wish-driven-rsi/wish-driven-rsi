@@ -6,6 +6,7 @@ import pytest
 
 from wishrec.artifacts import check_records, load_jsonl
 from wishrec.config import FIELD_KEYS, SOURCES
+from wishrec.split import SPLIT_VERSIONS
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results" / "levels"
@@ -35,6 +36,14 @@ def test_task_records_are_internally_consistent():
     }
     assert manifest["split"]["counts"] == split_counts
     assert manifest["counts"]["shortfall"] == 0
+
+
+def test_committed_split_version_is_a_known_version():
+    """Manifests that predate split versions omit the field and mean version 1."""
+    _, manifest, stats = _load()
+    version = manifest["split"].get("split_version", 1)
+    assert version in SPLIT_VERSIONS
+    assert stats["splits"].get("split_version", 1) == version
 
 
 def _assert_each_key_in_exactly_one_split(

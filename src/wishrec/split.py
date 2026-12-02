@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import random
 import re
 from collections import defaultdict
+from typing import Protocol
 
 from .config import (
     SOURCE_ORDER,
@@ -13,6 +15,42 @@ from .config import (
     SPLIT_SIZES,
     TARGET_TASKS,
 )
+
+# Split algorithm versions.  Version 1 shuffles each source's pool with a seeded RNG (the
+# committed R0 split) and is kept exactly so the committed artifacts stay reproducible.
+# Version 2 orders each source by a per-task sha256 key, so adding or removing one task
+# only shifts the tasks after it in that source's order (see ``assign_splits``).
+SPLIT_VERSIONS: tuple[int, ...] = (1, 2)
+DEFAULT_SPLIT_VERSION = 1
+
+
+def _check_version(split_version: int) -> None:
+    """Reject split versions this module does not implement."""
+    if split_version not in SPLIT_VERSIONS:
+        raise ValueError(
+            f"unknown split_version {split_version!r}; expected one of {SPLIT_VERSIONS}"
+        )
+
+
+class _Keyed(Protocol):
+    """Anything with a stable string ``key`` (a parsed task)."""
+
+    @property
+    def key(self) -> str: ...
+
+
+def _stable_order[T: _Keyed](tasks: list[T], seed: int, scope: str) -> list[T]:
+    """Order ``tasks`` by ``sha256(f"{seed}:{scope}:{task.key}")`` (ties by task key).
+
+    The sort key depends only on the task itself, so it never changes when other tasks
+    are added to or removed from the pool.
+    """
+
+    def sort_key(task: T) -> tuple[str, str]:
+        digest = hashlib.sha256(f"{seed}:{scope}:{task.key}".encode()).hexdigest()
+        return digest, task.key
+
+    return sorted(tasks, key=sort_key)
 
 
 def _natural_key(text: str) -> tuple:
@@ -67,8 +105,13 @@ def select_kept(
     *,
     target: int = TARGET_TASKS,
     seed: int = SPLIT_SEED,
+    split_version: int = DEFAULT_SPLIT_VERSION,
 ) -> tuple[list, dict]:
     """Keep every valid HumanEval+/MBPP+ task and sample BigCodeBench up to ``target``.
+
+    ``split_version`` 1 draws the sample with a seeded shuffle (the committed behaviour);
+    version 2 takes the lowest per-task sha256 keys, so removing one unused task never
+    changes the kept set and removing a kept one swaps in exactly one replacement.
 
     HumanEval+ and MBPP+ are small, hand-written benchmark families; using all of them
     avoids throwing away scarce real tasks, and BigCodeBench fills the remainder.  The
@@ -76,6 +119,7 @@ def select_kept(
     target, all valid tasks are kept and the exact shortfall is reported rather than
     inventing tasks.
     """
+    _check_version(split_version)
     by_source: dict[str, list] = defaultdict(list)
     for task in valid_tasks:
         by_source[task.source].append(task)
@@ -88,20 +132,22 @@ def select_kept(
         small.extend(_sorted_pool(by_source.get(source, [])))
     bigcodebench = _sorted_pool(by_source.get("bigcodebench", []))
 
+    def ordered(pool: list, scope: str) -> list:
+        """Return the pool in selection order: v1 seeded shuffle, v2 stable per-task hash."""
+        if split_version == 2:
+            return _stable_order(pool, seed, f"kept:{scope}")
+        shuffled = list(pool)
+        random.Random(f"{seed}:kept:{scope}").shuffle(shuffled)
+        return shuffled
+
     if len(small) >= target:
-        rng = random.Random(f"{seed}:kept:small")
-        pool = list(small)
-        rng.shuffle(pool)
-        kept = pool[:target]
+        kept = ordered(small, "small")[:target]
         shortfall = 0
     else:
         kept = list(small)
         need = target - len(kept)
         if len(bigcodebench) >= need:
-            rng = random.Random(f"{seed}:kept:bigcodebench")
-            pool = list(bigcodebench)
-            rng.shuffle(pool)
-            kept.extend(pool[:need])
+            kept.extend(ordered(bigcodebench, "bigcodebench")[:need])
             shortfall = 0
         else:
             kept.extend(bigcodebench)
@@ -147,24 +193,36 @@ def assign_splits(
     *,
     sizes: dict[str, int] = SPLIT_SIZES,
     seed: int = SPLIT_SEED,
+    split_version: int = DEFAULT_SPLIT_VERSION,
 ) -> tuple[dict[str, list], dict]:
     """Assign each task to exactly one of the milestone splits.
 
     Allocation is sequential: each split's size is spread over the remaining per-source
     pools in proportion to their remaining size (largest remainder, capped by each
     pool), so every split is source-stratified and the totals are exact.  Each source's
-    seeded shuffled order is consumed front-to-back, making assignment deterministic
-    and the splits disjoint.
+    order is consumed front-to-back, making assignment deterministic and the splits
+    disjoint.
+
+    ``split_version`` selects that order.  Version 1 is a seeded per-source shuffle, so
+    adding or removing one task reorders the whole source.  Version 2 sorts each source
+    by ``sha256(f"{seed}:{source}:{task.key}")``: a task's position depends only on the
+    tasks that sort before it, so with unchanged quotas removing one task moves at most
+    one task across each of the three split boundaries of its source.
     """
+    _check_version(split_version)
     if not tasks:
         raise ValueError("no tasks to split")
     targets = split_targets(len(tasks), sizes)
     order_by_source: dict[str, list] = {}
     for source in SOURCE_ORDER:
-        pool = _sorted_pool([task for task in tasks if task.source == source])
-        rng = random.Random(f"{seed}:{source}:split")
-        rng.shuffle(pool)
-        order_by_source[source] = pool
+        pool = [task for task in tasks if task.source == source]
+        if split_version == 2:
+            order_by_source[source] = _stable_order(pool, seed, f"{source}:split")
+        else:
+            pool = _sorted_pool(pool)
+            rng = random.Random(f"{seed}:{source}:split")
+            rng.shuffle(pool)
+            order_by_source[source] = pool
     remaining = {source: len(order_by_source[source]) for source in SOURCE_ORDER}
     consumed = dict.fromkeys(SOURCE_ORDER, 0)
     assigned: dict[str, list] = {name: [] for name in SPLIT_ORDER}
@@ -191,10 +249,14 @@ def assign_splits(
             )
     info = {
         "split_seed": seed,
+        "split_version": split_version,
         "split_sizes": targets,
         "split_by_source": by_source,
         "algorithm": (
-            "seeded per-source shuffle; sequential largest-remainder allocation of each "
+            "per-source order by sha256(seed:source:task_key); sequential largest-remainder "
+            "allocation of each split size over the remaining source pools, capped by each pool"
+            if split_version == 2
+            else "seeded per-source shuffle; sequential largest-remainder allocation of each "
             "split size over the remaining source pools, capped by each pool"
         ),
         "heldout_untouched": "held-out tasks are never assigned to train, evolution or pilot",
