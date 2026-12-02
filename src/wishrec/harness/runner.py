@@ -139,7 +139,7 @@ def detector_identity(detector_path: Path | None = None) -> dict:
     policy = model.get("policy") or {}
     training = model.get("training") or {}
     data = model.get("data") or {}
-    smoothing = data.get("smoothing") or {}
+    smoothing = training.get("smoothing") or {}
     semantic = {field: model.get(field) for field in DETECTOR_IDENTITY_FIELDS}
     semantic["encoder"] = {
         field: encoder.get(field) for field in ("model", "revision", "dimension")
