@@ -138,6 +138,10 @@ be rerun with:
 uv run python scripts/local_fake_dry_run.py
 ```
 
+The same script checks the r3 (v2) path with `--levels results/levels-v2 --run-id
+r3-local-dry-run --samples 3 --output-dir .local-dry-run-r3`. Its summary is
+[`results/runs/r3-local-dry-run/README.md`](results/runs/r3-local-dry-run/README.md).
+
 The actual GPU generations are the one non-reproducible-without-GPU step. Everything else —
 the levels, the detector refit, the report, the bootstrap and the local dry run — runs on CPU.
 
@@ -176,6 +180,7 @@ and data flow.
 | `results/detector-smoothed/` | committed | Final detector refit on the committed smoothed train wishes; reproducible with `make detector-smoothed`. |
 | `results/runs/r2b-pilot/` | committed | Measured GPU evidence; the 2,700 unit traces and the executed notebook are the record of the one GPU step. |
 | `results/runs/r2b-local-dry-run/` | committed | CPU-only fake-endpoint verification summary; its `.local-dry-run` output is gitignored. |
+| `results/runs/r3-local-dry-run/` | committed | The same check on the v2 levels (r3 path); its `.local-dry-run-r3` output is gitignored. |
 | `data/raw/`, `data/derived/levels/`, `data/manifest.json` | committed | Pinned benchmark files and the materialized visible/hidden tests; `make levels` verifies them and `python -m wishrec.materialize --check-only` checks their hashes. |
 | `data/cache/`, `data/raw/_hf-cache/` | regenerated | Gitignored validation and download caches. |
 | `.venv/` | regenerated | Created by `uv sync --frozen`. |
