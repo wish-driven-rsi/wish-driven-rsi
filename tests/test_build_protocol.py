@@ -278,6 +278,9 @@ def _manifest(**overrides: Any) -> dict:
     manifest: dict[str, Any] = {
         "parsing": {"visible_tests": "inputs_only", "parse_protocol": "v2"},
         "split": {"split_version": 2},
+        "parser_version": build.PARSER_VERSION,
+        "validator_version": build.VALIDATOR_VERSION,
+        "sources": [{"name": "humanevalplus", "sha256": "aa"}],
         "validated_task_keys": ["humanevalplus/HumanEval/0"],
         "validation": {"attempted": 2},
         "exclusions": [
@@ -414,3 +417,27 @@ def test_makefile_levels_target_stays_v1() -> None:
     ).stdout
     assert "--protocol" not in plain
     assert "levels-v2" not in plain
+
+
+_SOURCES = [{"name": "humanevalplus", "sha256": "aa"}]
+
+
+def test_validated_inputs_accept_the_same_sources_and_versions(tmp_path: Path) -> None:
+    build.check_validated_inputs(_manifest(), _SOURCES, path=tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "sources", "message"),
+    [
+        ({}, [{"name": "humanevalplus", "sha256": "bb"}], "source files"),
+        ({}, [], "source files"),
+        ({"parser_version": "0.0.1"}, _SOURCES, "parser_version"),
+        ({"validator_version": "0.0.1"}, _SOURCES, "validator_version"),
+        ({"parser_version": None}, _SOURCES, "parser_version"),
+    ],
+)
+def test_validated_inputs_must_match_sources_and_versions(
+    tmp_path: Path, overrides: dict, sources: list, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        build.check_validated_inputs(_manifest(**overrides), sources, path=tmp_path)

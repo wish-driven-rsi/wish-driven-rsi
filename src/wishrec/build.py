@@ -471,6 +471,33 @@ def load_validated_manifest(
     return manifest
 
 
+def check_validated_inputs(
+    manifest: dict[str, Any], download_records: list[dict[str, Any]], *, path: Path
+) -> None:
+    """Check a ``--validated-from`` manifest validated the inputs this build is using.
+
+    Matching keys are not enough: the recorded outcomes belong to specific pinned source
+    files, parser code and validator code.  Raises ``ValueError`` if any of them differ,
+    because the build would otherwise mark today's tests as validated without running them.
+    """
+    recorded_sources = {item["name"]: item["sha256"] for item in manifest.get("sources", [])}
+    current_sources = {item["name"]: item["sha256"] for item in download_records}
+    if recorded_sources != current_sources:
+        raise ValueError(
+            f"--validated-from {path}: the manifest validated different source files "
+            f"({recorded_sources}) than this build uses ({current_sources})"
+        )
+    for name, current in (
+        ("parser_version", PARSER_VERSION),
+        ("validator_version", VALIDATOR_VERSION),
+    ):
+        if manifest.get(name) != current:
+            raise ValueError(
+                f"--validated-from {path}: manifest {name} {manifest.get(name)!r} "
+                f"!= this build's {current!r}"
+            )
+
+
 def reuse_validation(
     manifest: dict[str, Any], parsed: list[ParsedTask]
 ) -> tuple[list[ParsedTask], list[dict[str, Any]], dict[str, Any]]:
@@ -626,6 +653,9 @@ def main(argv: list[str] | None = None) -> int:
             )
     else:
         download_records = download_sources(force=args.force)
+
+    if reuse_manifest is not None:
+        check_validated_inputs(reuse_manifest, download_records, path=args.validated_from)
 
     rows = load_raw_rows()
     parsed, exclusions = _parse_all(rows, visible_tests=args.visible_tests, protocol=args.protocol)
