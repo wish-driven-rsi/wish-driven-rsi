@@ -1,3 +1,9 @@
+import contextlib
+import os
+import signal
+import sys
+import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -151,3 +157,77 @@ def test_validate_all_threads_the_timeouts(monkeypatch):
     )
     assert seen[0]["visible_timeout"] == 1.5
     assert seen[0]["hidden_timeout"] == 2.5
+
+
+_SPAWN_GRANDCHILD = """
+import subprocess, sys
+child = subprocess.Popen(
+    [sys.executable, "-c", "import time; time.sleep(60)"],
+    {kwargs},
+)
+open(sys.argv[1], "w").write(str(child.pid))
+{tail}
+"""
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A reaped-by-nobody orphan stays a zombie; it is not running.  The entry can vanish
+    # between the probe above and this read, which also means the process is gone.
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        # Gone, unless this platform has no procfs at all (the kill probe said alive).
+        return not Path("/proc/self").exists()
+    return state != "Z"
+
+
+def _wait_dead(pid: int, seconds: float = 5.0) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if not _alive(pid):
+            return True
+        time.sleep(0.05)
+    return not _alive(pid)
+
+
+def test_run_does_not_hang_on_a_detached_grandchild_holding_the_pipes(tmp_path, monkeypatch):
+    monkeypatch.setattr(validate_module, "_KILL_GRACE_SECONDS", 0.5)
+    pid_file = tmp_path / "pid"
+    script = _SPAWN_GRANDCHILD.format(
+        kwargs="start_new_session=True", tail="import time; time.sleep(60)"
+    )
+    started = time.monotonic()
+    try:
+        ok, _output, reason, _seconds = validate_module._run(
+            [sys.executable, "-c", script, str(pid_file)], tmp_path, timeout=1.0
+        )
+        elapsed = time.monotonic() - started
+    finally:
+        if pid_file.exists():
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(int(pid_file.read_text()), signal.SIGKILL)
+    assert not ok
+    assert reason == "timeout"
+    assert elapsed < 10.0
+
+
+def test_run_kills_background_children_after_a_successful_run(tmp_path):
+    pid_file = tmp_path / "pid"
+    script = _SPAWN_GRANDCHILD.format(
+        kwargs="stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL", tail="print('done')"
+    )
+    ok, output, reason, _seconds = validate_module._run(
+        [sys.executable, "-c", script, str(pid_file)], tmp_path, timeout=30.0
+    )
+    pid = int(pid_file.read_text())
+    try:
+        assert ok, output
+        assert reason == ""
+        assert _wait_dead(pid), "background child survived a successful validation run"
+    finally:
+        if _alive(pid):
+            os.kill(pid, signal.SIGKILL)

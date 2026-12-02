@@ -163,6 +163,42 @@ def _classify(text: str) -> tuple[str, str]:
     return "non-zero exit", ""
 
 
+# Seconds to wait for output after the process group has been killed.  A grandchild that
+# escaped the group (its own setsid) can keep the pipes open indefinitely.
+_KILL_GRACE_SECONDS = 5.0
+
+
+def _kill_group(process: subprocess.Popen[str]) -> None:
+    """SIGKILL the whole process group started for ``process`` (it leads its own session)."""
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def _as_text(data: str | bytes | None) -> str:
+    if data is None:
+        return ""
+    if isinstance(data, bytes):
+        return data.decode("utf-8", errors="replace")
+    return data
+
+
+def _drain_after_kill(process: subprocess.Popen[str]) -> tuple[str, str]:
+    """Collect output after a kill, without waiting forever on a process that escaped."""
+    try:
+        stdout, stderr = process.communicate(timeout=_KILL_GRACE_SECONDS)
+        return _as_text(stdout), _as_text(stderr)
+    except subprocess.TimeoutExpired as exc:
+        # Something outside the killed group still holds the pipes.  Keep what was read,
+        # close our ends and reap the (already killed) child.
+        for pipe in (process.stdout, process.stderr):
+            if pipe is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    pipe.close()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=_KILL_GRACE_SECONDS)
+        return _as_text(exc.stdout), _as_text(exc.stderr)
+
+
 def _run(args: list[str], cwd: Path, timeout: float) -> tuple[bool, str, str, float]:
     env = dict(os.environ)
     env.update(
@@ -188,9 +224,12 @@ def _run(args: list[str], cwd: Path, timeout: float) -> tuple[bool, str, str, fl
         stdout, stderr = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         timed_out = True
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
-        stdout, stderr = process.communicate()
+        _kill_group(process)
+        stdout, stderr = _drain_after_kill(process)
+    else:
+        # The run finished on its own; make sure nothing it started in the background
+        # (same session) outlives it and keeps burning CPU for the next task.
+        _kill_group(process)
     duration = time.monotonic() - started
     combined = (stdout or "") + "\n" + (stderr or "")
     ok = (not timed_out) and process.returncode == 0
