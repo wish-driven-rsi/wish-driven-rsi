@@ -72,6 +72,15 @@ NO_CALL_FEEDBACK_NATIVE = (
     "continue, or reply without a tool call when you are finished."
 )
 
+# Sent instead of ending the episode when the agent asks to finish while solution.py is
+# still the unchanged stub (or was never written).  The refusal consumes a turn.
+FINISH_REFUSED_FEEDBACK = (
+    "You asked to finish, but solution.py is unchanged from the stub you were given. The "
+    "visible tests only check that the function runs on the example inputs; they do not "
+    "check that the outputs are correct, so a passing visible run says nothing about the "
+    "stub. Implement the function with write_file before finishing."
+)
+
 NO_CALL_REASONS = {
     "truncated": (
         "it was cut off at the token limit before a complete tool call; keep the next reply shorter"
@@ -317,6 +326,7 @@ def smoothing_messages(wish: str) -> list[dict]:
 
 __all__ = [
     "DIRECT_SYSTEM",
+    "FINISH_REFUSED_FEEDBACK",
     "FRONTIER_SYSTEM",
     "NOT_SPECIFIED",
     "NO_CALL_FEEDBACK_NATIVE",
