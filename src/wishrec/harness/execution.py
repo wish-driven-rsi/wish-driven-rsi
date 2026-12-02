@@ -7,8 +7,10 @@ and ``PYTHONPATH``.
 
 This is hygiene, not a sandbox.  Generated code runs with the harness user's privileges,
 so it can still read the parent's ``/proc/<ppid>/environ`` (which holds the real API keys)
-and any file reachable by absolute path, such as ``data/derived/...``.  Run units in a
-container or namespace if the model output is not trusted.
+and any file reachable by absolute path, such as ``data/derived/...``.  If the model output is
+not trusted, run units in a container or sandbox that restricts filesystem visibility,
+process visibility (a separate PID namespace, so the parent's ``/proc`` is unreachable) and
+the credential environment; a network-only namespace is not sufficient.
 """
 
 from __future__ import annotations
