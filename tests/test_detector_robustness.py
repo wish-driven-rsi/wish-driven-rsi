@@ -64,6 +64,20 @@ def test_write_model_is_atomic_and_keeps_the_established_format(tmp_path, monkey
     with pytest.raises(OSError, match="interrupted"):
         write_model(path, {"new": True})
     assert json.loads(path.read_text(encoding="utf-8")) == model
+    assert sorted(item.name for item in tmp_path.iterdir()) == ["model.json"]
+
+
+def test_write_model_staging_names_are_unique_per_call(tmp_path, monkeypatch):
+    staged: list[str] = []
+
+    def record(self: Path, target: Path) -> Path:
+        staged.append(self.name)
+        return target
+
+    monkeypatch.setattr(Path, "replace", record)
+    write_model(tmp_path / "model.json", {"a": 1})
+    write_model(tmp_path / "model.json", {"a": 2})
+    assert len(set(staged)) == 2
 
 
 @pytest.mark.parametrize("split", ["heldout", "pilot", "evolution"])

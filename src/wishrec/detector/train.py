@@ -14,6 +14,9 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -96,8 +99,25 @@ def build_model_dict(
 
 
 def write_model(path: Path, model: dict) -> None:
-    """Write ``model.json`` via a temporary file and rename, like the other outputs."""
-    atomic_write_json(path, model)
+    """Write ``model.json`` through a uniquely named temporary file and an atomic rename.
+
+    The temporary name is unique per call, so concurrent runs that share an output
+    directory never publish or consume each other's staging file.  The bytes match
+    :func:`atomic_write_json` (indented, key-sorted JSON plus a newline).
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(model, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    descriptor, temporary_name = tempfile.mkstemp(
+        dir=path.parent, prefix=f"{path.name}.", suffix=".part"
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+        temporary.replace(path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def _comparison(encoder: dict, baseline: dict) -> dict:
