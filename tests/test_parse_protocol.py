@@ -419,3 +419,11 @@ def test_mbpp_v2_drops_only_the_annotation_line_and_keeps_later_text():
         "Return an int."
     )
     assert intent == "Write a function that doubles x. Return an int."
+
+
+def test_mbpp_v2_strips_consecutive_reference_links_on_their_own_lines():
+    intent = _v2_intent(
+        "Write a function that doubles x\nhttps://example.com/a\nhttps://example.com/b\n"
+        "Return an int."
+    )
+    assert intent == "Write a function that doubles x Return an int."

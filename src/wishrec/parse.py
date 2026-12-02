@@ -976,7 +976,7 @@ _URL_WITH_LABEL = re.compile(
     re.IGNORECASE,
 )
 #: Protocol v2: a dash clause that only comments on the link before it (task 753).
-_LINK_ANNOTATION = re.compile(r"^-\s+in\s+this\s+case\b[^\n]*", re.IGNORECASE)
+_LINK_ANNOTATION = re.compile(r"-\s+in\s+this\s+case\b[^\n]*", re.IGNORECASE)
 
 
 def _is_reference_url(prompt: str, match: re.Match[str]) -> bool:
@@ -1003,16 +1003,25 @@ def _strip_reference_urls_v2(prompt: str) -> str:
     itself ("- in this case a verbatim copy of test cases", task 753) goes with it.
     URLs inside a sentence are task data and are kept (see :func:`_is_reference_url`).
     """
-    position = 0
-    while (match := _URL_WITH_LABEL.search(prompt, position)) is not None:
-        if not _is_reference_url(prompt, match):
-            position = match.end()
+    # Decide on the original text, so removing one link never changes whether the next one
+    # starts a line or a sentence.
+    pieces: list[str] = []
+    cursor = 0
+    for match in _URL_WITH_LABEL.finditer(prompt):
+        if match.start() < cursor or not _is_reference_url(prompt, match):
             continue
-        head = prompt[: match.start()].rstrip()
-        tail = _LINK_ANNOTATION.sub("", prompt[match.end() :].lstrip(), count=1).strip()
-        prompt = f"{head} {tail}".strip()
-        position = len(head)
-    return prompt
+        pieces.append(prompt[cursor : match.start()])
+        cursor = match.end()
+        annotation = _LINK_ANNOTATION.match(prompt, cursor + _leading_space(prompt, cursor))
+        if annotation is not None:
+            cursor = annotation.end()
+    pieces.append(prompt[cursor:])
+    return "".join(pieces).strip()
+
+
+def _leading_space(text: str, start: int) -> int:
+    """Return how many spaces and tabs (not newlines) start ``text[start:]``."""
+    return len(text[start:]) - len(text[start:].lstrip(" \t"))
 
 
 def parse_mbppplus(
