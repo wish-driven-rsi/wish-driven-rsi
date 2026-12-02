@@ -25,7 +25,7 @@ def test_build_passes_the_cli_timeouts_to_validation(monkeypatch, tmp_path: Path
     monkeypatch.setattr(build, "CACHE_DIR", tmp_path / "cache")
     monkeypatch.setattr(build, "download_sources", lambda force=False: [])
     monkeypatch.setattr(build, "load_raw_rows", dict)
-    monkeypatch.setattr(build, "_parse_all", lambda rows, visible_tests: ([task], []))
+    monkeypatch.setattr(build, "_parse_all", lambda rows, visible_tests, protocol: ([task], []))
     monkeypatch.setattr(build, "validate_all", fake_validate_all)
 
     with pytest.raises(_StopBuildError):
@@ -146,7 +146,7 @@ def _run_build_until_assign(monkeypatch, tmp_path: Path, argv: list[str]) -> dic
     monkeypatch.setattr(build, "CACHE_DIR", tmp_path / "cache")
     monkeypatch.setattr(build, "download_sources", lambda force=False: [])
     monkeypatch.setattr(build, "load_raw_rows", dict)
-    monkeypatch.setattr(build, "_parse_all", lambda rows, visible_tests: ([task], []))
+    monkeypatch.setattr(build, "_parse_all", lambda rows, visible_tests, protocol: ([task], []))
     monkeypatch.setattr(
         build,
         "validate_all",

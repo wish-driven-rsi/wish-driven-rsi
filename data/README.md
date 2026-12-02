@@ -66,3 +66,16 @@ PYTHONPATH=src .venv/bin/python -m wishrec.materialize \
 
 The committed `results/levels/manifest.json` also records build timestamps; a clean rebuild
 reproduces the task hash, counts and derived hashes but not the manifest bytes.
+
+## v2 levels
+
+`make levels-v2` builds a second artifact with parser protocol v2 and split version 2 into
+`results/levels-v2/` and `data/derived/levels-v2/`, leaving the committed v1 files untouched
+(`build.py --protocol v2 --split-version 2 --out results/levels-v2 --derived
+data/derived/levels-v2`). Its manifest records `parsing.parse_protocol`,
+`split.split_version` and `validated_task_keys`. Validation outcomes depend on the machine's
+installed libraries, so rebuild with `--validated-from results/levels-v2/manifest.json`
+(`make levels-v2 VALIDATED_FROM=...`) to reuse the recorded keys and exclusions; the build
+refuses a manifest with a different protocol, split version or visible-test mode. Check the
+derived files with `python -m wishrec.materialize --check-only --tasks
+results/levels-v2/tasks.jsonl --derived data/derived/levels-v2`.

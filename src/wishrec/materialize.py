@@ -13,6 +13,8 @@ and only materialize its derived test files.  This module:
   so a snapshot from a different task set or mode is reported and never written.
 
 Run ``python -m wishrec.materialize --tasks results/levels/tasks.jsonl --download --clean``.
+For the v2 levels add ``--protocol v2``, ``--tasks results/levels-v2/tasks.jsonl`` and
+``--derived data/derived/levels-v2`` (``--check-only`` needs only the last two).
 """
 
 from __future__ import annotations
@@ -24,9 +26,16 @@ from pathlib import Path
 from typing import Any
 
 from .artifacts import _safe_task_id, sha256_text
-from .config import DEFAULT_VISIBLE_TESTS, DERIVED_DIR, LEVELS_DIR, VISIBLE_TEST_MODES
+from .config import (
+    DEFAULT_PARSE_PROTOCOL,
+    DEFAULT_VISIBLE_TESTS,
+    DERIVED_DIR,
+    LEVELS_DIR,
+    PARSE_PROTOCOLS,
+    VISIBLE_TEST_MODES,
+)
 from .datasets import download_sources, load_raw_rows
-from .parse import ParsedTask, parse_task
+from .parse import ParsedTask, ParseProtocol, parse_task
 
 HASH_FIELDS = {
     "hidden_test_sha256": "hidden_test",
@@ -139,12 +148,15 @@ def materialize(
     clean: bool = False,
     derived_dir: Path | None = None,
     visible_tests: str | None = None,
+    protocol: ParseProtocol = DEFAULT_PARSE_PROTOCOL,
 ) -> dict:
     """Write derived files from the pinned raw rows, verifying each against its record.
 
     Each record is parsed in the visible-test mode it was built with unless
     ``visible_tests`` overrides it.  A task whose rebuilt bytes do not match the record's
     hashes (or whose record lacks a hash) is reported under ``mismatched`` and not written.
+    ``protocol`` selects the parser protocol the records were built with (``v2`` for
+    ``results/levels-v2``); the records do not store it.
     """
     if download:
         download_sources()
@@ -160,7 +172,7 @@ def materialize(
         for source, source_rows in rows.items():
             for row in source_rows:
                 try:
-                    candidate = parse_task(source, row, visible_tests=mode)
+                    candidate = parse_task(source, row, visible_tests=mode, protocol=protocol)
                 except Exception as exc:  # noqa: BLE001 - record, do not abort the whole build
                     parse_failures.append({"source": source, "mode": mode, "error": str(exc)})
                     continue
@@ -225,6 +237,12 @@ def main(argv: list[str] | None = None) -> int:
             "(default: the mode recorded in each record)"
         ),
     )
+    parser.add_argument(
+        "--protocol",
+        choices=PARSE_PROTOCOLS,
+        default=DEFAULT_PARSE_PROTOCOL,
+        help="parser protocol the records were built with (v2 for results/levels-v2)",
+    )
     args = parser.parse_args(argv)
 
     records = read_records(args.tasks)
@@ -239,6 +257,7 @@ def main(argv: list[str] | None = None) -> int:
         clean=args.clean,
         derived_dir=args.derived,
         visible_tests=args.visible_tests,
+        protocol=args.protocol,
     )
     print(json.dumps(summary, indent=2, sort_keys=True))
     ok = not summary["missing"] and not summary["mismatched"] and not summary["coverage_missing"]

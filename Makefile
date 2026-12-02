@@ -2,8 +2,10 @@ UV ?= uv
 PYTHON ?= .venv/bin/python
 RUN_ID ?= r1-smoke
 VISIBLE_TESTS ?= inputs_only
+# Optional: a levels-v2 manifest whose validated task keys `make levels-v2` reuses.
+VALIDATED_FROM ?=
 
-.PHONY: levels test detector detector-smoothed smoke analysis lint format typecheck coverage check
+.PHONY: levels levels-v2 test detector detector-smoothed smoke analysis lint format typecheck coverage check
 
 # Rebuild results/levels/ from the pinned datasets.  Downloads are cached in data/raw/,
 # canonical-solution checks are cached in data/cache/validation/, and hidden tests plus
@@ -14,6 +16,18 @@ levels:
 	$(UV) sync
 	$(UV) pip install --python .venv -r requirements-validation.txt
 	PYTHONPATH=src $(PYTHON) -m wishrec.build --visible-tests "$(VISIBLE_TESTS)"
+
+# Build the v2 levels (parser protocol v2, stable split v2) beside the committed v1 levels:
+# results in results/levels-v2/, derived tests in data/derived/levels-v2/.  The manifest
+# records the validated task keys; pass VALIDATED_FROM=results/levels-v2/manifest.json to
+# reuse them instead of re-running validation, which reproduces the build on any machine.
+levels-v2:
+	$(UV) sync
+	$(UV) pip install --python .venv -r requirements-validation.txt
+	PYTHONPATH=src $(PYTHON) -m wishrec.build --visible-tests "$(VISIBLE_TESTS)" \
+		--protocol v2 --split-version 2 \
+		--out results/levels-v2 --derived data/derived/levels-v2 \
+		$(if $(VALIDATED_FROM),--validated-from "$(VALIDATED_FROM)")
 
 # Fast checks: no network, no downloaded datasets, no BigCodeBench validation libraries.
 test:

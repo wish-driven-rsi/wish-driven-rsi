@@ -11,6 +11,12 @@ reshuffles each source, which would silently move held-out tasks into train or t
 Pass ``--allow-resplit`` to accept a new split deliberately.  ``--split-version 2`` selects
 the stable per-task split (see ``wishrec.split``); the version is recorded in the manifest,
 and rebuilding an existing output with a different version also needs ``--allow-resplit``.
+
+``--protocol v2`` parses with parser protocol v2 (see ``wishrec.parse``).  A build that is not
+plain v1 records its parser protocol and the full set of validated task keys in the manifest;
+``--validated-from <manifest>`` feeds that set back in so a rebuild on another machine
+reproduces the same tasks without re-running validation (``make levels-v2`` writes
+``results/levels-v2/``).  A default v1 build writes exactly the committed layout.
 """
 
 from __future__ import annotations
@@ -38,12 +44,14 @@ from .artifacts import (
 from .config import (
     CACHE_DIR,
     DATA_DIR,
+    DEFAULT_PARSE_PROTOCOL,
     DEFAULT_VISIBLE_TESTS,
     DERIVED_DIR,
     FIELD_KEYS,
     IMPORT_TO_DISTRIBUTION,
     LEVELS,
     LEVELS_DIR,
+    PARSE_PROTOCOLS,
     PARSER_VERSION,
     PIPELINE_VERSION,
     REPO_ROOT,
@@ -60,9 +68,9 @@ from .config import (
 )
 from .datasets import download_sources, load_raw_rows
 from .materialize import write_task_files
-from .parse import parse_task
+from .parse import ParsedTask, ParseProtocol, parse_task
 from .split import DEFAULT_SPLIT_VERSION, SPLIT_VERSIONS, assign_splits, select_kept
-from .validate import environment_info, validate_all
+from .validate import ValidationResult, environment_info, validate_all
 
 
 def utc_now() -> str:
@@ -116,7 +124,10 @@ def portable_detail(detail: str) -> str:
 
 
 def _parse_all(
-    rows: dict[str, list[dict]], *, visible_tests: str = DEFAULT_VISIBLE_TESTS
+    rows: dict[str, list[dict]],
+    *,
+    visible_tests: str = DEFAULT_VISIBLE_TESTS,
+    protocol: ParseProtocol = DEFAULT_PARSE_PROTOCOL,
 ) -> tuple[list, list[dict]]:
     parsed = []
     exclusions = []
@@ -126,7 +137,7 @@ def _parse_all(
         for row in source_rows:
             source_task_id = str(row.get("task_id", ""))
             try:
-                task = parse_task(source, row, visible_tests=visible_tests)
+                task = parse_task(source, row, visible_tests=visible_tests, protocol=protocol)
             except Exception as exc:  # noqa: BLE001 - exclusion is the contract
                 exclusions.append(
                     {
@@ -406,6 +417,125 @@ def check_split_unchanged(
     )
 
 
+def _validation_exclusion(task: ParsedTask, result: ValidationResult) -> dict[str, Any]:
+    """Return the manifest exclusion record for a task whose canonical solution failed."""
+    return {
+        "key": task.key,
+        "source": task.source,
+        "source_task_id": task.source_task_id,
+        "stage": result.stage,
+        "exception": result.exception,
+        "missing_library": result.missing_library,
+        "reason": (
+            f"{result.exception}"
+            + (f" (missing {result.missing_library})" if result.missing_library else "")
+        ),
+        "detail": portable_detail(result.detail[-1200:]),
+    }
+
+
+def load_validated_manifest(
+    path: Path, *, protocol: str, split_version: int, visible_tests: str
+) -> dict[str, Any]:
+    """Load a manifest for ``--validated-from`` and check it matches the requested build.
+
+    Validation outcomes depend on the parsed tests, so a manifest built with another parser
+    protocol, split version or visible-test mode must not stand in for this build's
+    validation.  Manifests written before protocols existed are v1 builds with split
+    version 1.  Raises ``ValueError`` on a mismatch or when the manifest records no
+    validated key set.
+    """
+    manifest = json.loads(Path(path).read_text(encoding="utf-8"))
+    parsing = manifest.get("parsing", {})
+    recorded = {
+        "protocol": str(parsing.get("parse_protocol", DEFAULT_PARSE_PROTOCOL)),
+        "split version": int(manifest.get("split", {}).get("split_version", 1)),
+        "visible tests": str(parsing.get("visible_tests", DEFAULT_VISIBLE_TESTS)),
+    }
+    requested = {
+        "protocol": protocol,
+        "split version": split_version,
+        "visible tests": visible_tests,
+    }
+    for name, value in requested.items():
+        if recorded[name] != value:
+            raise ValueError(
+                f"--validated-from {path}: manifest was built with {name} "
+                f"{recorded[name]!r} but this build uses {value!r}"
+            )
+    if not isinstance(manifest.get("validated_task_keys"), list):
+        raise ValueError(
+            f"--validated-from {path}: manifest has no validated_task_keys; only builds "
+            "that are not plain v1 record them"
+        )
+    return manifest
+
+
+def check_validated_inputs(
+    manifest: dict[str, Any], download_records: list[dict[str, Any]], *, path: Path
+) -> None:
+    """Check a ``--validated-from`` manifest validated the inputs this build is using.
+
+    Matching keys are not enough: the recorded outcomes belong to specific pinned source
+    files, parser code and validator code.  Raises ``ValueError`` if any of them differ,
+    because the build would otherwise mark today's tests as validated without running them.
+    """
+    recorded_sources = {item["name"]: item["sha256"] for item in manifest.get("sources", [])}
+    current_sources = {item["name"]: item["sha256"] for item in download_records}
+    if recorded_sources != current_sources:
+        raise ValueError(
+            f"--validated-from {path}: the manifest validated different source files "
+            f"({recorded_sources}) than this build uses ({current_sources})"
+        )
+    for name, current in (
+        ("parser_version", PARSER_VERSION),
+        ("validator_version", VALIDATOR_VERSION),
+    ):
+        if manifest.get(name) != current:
+            raise ValueError(
+                f"--validated-from {path}: manifest {name} {manifest.get(name)!r} "
+                f"!= this build's {current!r}"
+            )
+
+
+def reuse_validation(
+    manifest: dict[str, Any], parsed: list[ParsedTask]
+) -> tuple[list[ParsedTask], list[dict[str, Any]], dict[str, Any]]:
+    """Split ``parsed`` into valid tasks and validation exclusions using a recorded manifest.
+
+    Returns ``(valid, failed exclusions, validation summary)`` where the exclusions are the
+    manifest's recorded validation failures for the parsed tasks.  Every validated key must
+    still parse, and every parsed task must be either validated or a recorded failure;
+    anything else means the manifest and the parser disagree and raises ``ValueError``.
+    """
+    validated = set(manifest["validated_task_keys"])
+    recorded = {item["key"]: item for item in manifest["exclusions"] if item["stage"] != "parse"}
+    parsed_keys = {task.key for task in parsed}
+    gone = sorted(validated - parsed_keys)
+    if gone:
+        raise ValueError(
+            f"{len(gone)} validated tasks no longer parse, e.g. {gone[:5]}; "
+            "the manifest was built with a different parser"
+        )
+    uncovered = sorted(parsed_keys - validated - recorded.keys())
+    if uncovered:
+        raise ValueError(
+            f"{len(uncovered)} parsed tasks are neither validated nor a recorded validation "
+            f"failure in the manifest, e.g. {uncovered[:5]}"
+        )
+    valid = [task for task in parsed if task.key in validated]
+    failed = [dict(recorded[task.key]) for task in parsed if task.key not in validated]
+    return valid, failed, dict(manifest["validation"])
+
+
+def _display_path(path: Path) -> str:
+    """Return ``path`` relative to the repository when inside it, else just its file name."""
+    resolved = Path(path).resolve()
+    if resolved.is_relative_to(REPO_ROOT):
+        return str(resolved.relative_to(REPO_ROOT))
+    return resolved.name
+
+
 def main(argv: list[str] | None = None) -> int:
     """Parse CLI arguments, run the levels build and return an exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -447,6 +577,27 @@ def main(argv: list[str] | None = None) -> int:
             "existing build needs --allow-resplit"
         ),
     )
+    parser.add_argument(
+        "--protocol",
+        choices=PARSE_PROTOCOLS,
+        default=DEFAULT_PARSE_PROTOCOL,
+        help=(
+            "parser protocol: v1 reproduces the committed levels; v2 applies the #9 parser "
+            "fixes. Recorded in the manifest of any build that is not plain v1"
+        ),
+    )
+    parser.add_argument(
+        "--validated-from",
+        type=Path,
+        default=None,
+        metavar="MANIFEST",
+        help=(
+            "reuse the validated task keys and validation exclusions recorded in this "
+            "manifest instead of running validation, so a rebuild on another machine "
+            "reproduces the same tasks. The manifest must have the same --protocol, "
+            "--split-version and --visible-tests"
+        ),
+    )
     parser.add_argument("--parse-only", action="store_true", help="parse and report only")
     parser.add_argument("--force-validation", action="store_true")
     parser.add_argument(
@@ -460,6 +611,16 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     args = parser.parse_args(argv)
+
+    reuse_manifest: dict[str, Any] | None = None
+    if args.validated_from is not None:
+        # Fail before any download or parsing when the manifest cannot stand in.
+        reuse_manifest = load_validated_manifest(
+            args.validated_from,
+            protocol=args.protocol,
+            split_version=args.split_version,
+            visible_tests=args.visible_tests,
+        )
 
     started = time.monotonic()
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -493,8 +654,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         download_records = download_sources(force=args.force)
 
+    if reuse_manifest is not None:
+        check_validated_inputs(reuse_manifest, download_records, path=args.validated_from)
+
     rows = load_raw_rows()
-    parsed, exclusions = _parse_all(rows, visible_tests=args.visible_tests)
+    parsed, exclusions = _parse_all(rows, visible_tests=args.visible_tests, protocol=args.protocol)
     print(
         f"parsed {len(parsed)} tasks with {len(exclusions)} parse exclusions",
         flush=True,
@@ -508,34 +672,28 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 0
 
-    results, validation_summary = validate_all(
-        parsed,
-        workers=args.workers,
-        force=args.force or args.force_validation,
-        visible_timeout=args.visible_timeout,
-        hidden_timeout=args.hidden_timeout,
-    )
-    validation_summary["visible_timeout_seconds"] = args.visible_timeout
-    validation_summary["hidden_timeout_seconds"] = args.hidden_timeout
-    valid = [task for task in parsed if results[task.key].ok]
-    failed = [task for task in parsed if not results[task.key].ok]
-    for task in failed:
-        result = results[task.key]
-        exclusions.append(
-            {
-                "key": task.key,
-                "source": task.source,
-                "source_task_id": task.source_task_id,
-                "stage": result.stage,
-                "exception": result.exception,
-                "missing_library": result.missing_library,
-                "reason": (
-                    f"{result.exception}"
-                    + (f" (missing {result.missing_library})" if result.missing_library else "")
-                ),
-                "detail": portable_detail(result.detail[-1200:]),
-            }
+    if reuse_manifest is not None:
+        valid, failed_exclusions, validation_summary = reuse_validation(reuse_manifest, parsed)
+        validation_summary["reused_from"] = {
+            "manifest": _display_path(args.validated_from),
+            "sha256": sha256_text(args.validated_from.read_text(encoding="utf-8")),
+        }
+        failed = failed_exclusions
+        exclusions.extend(failed_exclusions)
+    else:
+        results, validation_summary = validate_all(
+            parsed,
+            workers=args.workers,
+            force=args.force or args.force_validation,
+            visible_timeout=args.visible_timeout,
+            hidden_timeout=args.hidden_timeout,
         )
+        validation_summary["visible_timeout_seconds"] = args.visible_timeout
+        validation_summary["hidden_timeout_seconds"] = args.hidden_timeout
+        valid = [task for task in parsed if results[task.key].ok]
+        failed_tasks = [task for task in parsed if not results[task.key].ok]
+        failed = [_validation_exclusion(task, results[task.key]) for task in failed_tasks]
+        exclusions.extend(failed)
     print(f"valid tasks: {len(valid)} (failed validation: {len(failed)})", flush=True)
 
     kept, selection_info = select_kept(
@@ -629,6 +787,13 @@ def main(argv: list[str] | None = None) -> int:
     write_atomic_json(stats_path, stats)
     stats_sha = sha256_text(stats_path.read_text(encoding="utf-8"))
 
+    # A default v1/v1 build keeps the committed manifest layout; anything else also records
+    # the parser protocol and the validated key set that ``--validated-from`` consumes.
+    plain_v1 = args.protocol == "v1" and args.split_version == 1
+    parsing_block = {"visible_tests": args.visible_tests}
+    if args.protocol != "v1":
+        parsing_block["parse_protocol"] = args.protocol
+
     manifest = {
         "schema_version": 1,
         "phase": "R0",
@@ -638,7 +803,7 @@ def main(argv: list[str] | None = None) -> int:
         "package_version": __version__,
         "parser_version": PARSER_VERSION,
         "validator_version": VALIDATOR_VERSION,
-        "parsing": {"visible_tests": args.visible_tests},
+        "parsing": parsing_block,
         "git": git_info(),
         "environment": environment_info(),
         "sources": download_records,
@@ -669,6 +834,8 @@ def main(argv: list[str] | None = None) -> int:
         },
         "notes": stats["notes"],
     }
+    if not plain_v1:
+        manifest["validated_task_keys"] = sorted(task.key for task in valid)
     manifest_path = args.out / "manifest.json"
     write_atomic_json(manifest_path, manifest)
 
