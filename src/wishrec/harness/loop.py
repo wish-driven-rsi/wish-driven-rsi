@@ -12,6 +12,16 @@ Only an explicit finish ends the loop; any other turn without a tool call (prose
 JSON, truncated output) gets corrective feedback and counts against the cap.  This rule
 post-dates the R2b pilot, so it changes ``harness_source_hash``: resuming a run directory
 created before it needs ``--force``.
+
+The model's context window is a second budget cap.  When a generator call is rejected
+because the conversation no longer fits (``is_context_overflow``: vLLM's "maximum context
+length" 400), the loop ends exactly as at the turn cap: ``context_cap_hit`` is recorded
+with a ``context_cap_hit`` trace event, ``api_error`` stays empty, and the current
+workspace is evaluated.  A seeded retry would overflow identically, so the unit is a
+result, not a missing unit.  Any other generator exception still sets ``api_error`` (the
+unit is re-run on resume).  This rule post-dates the R3 pilot, so it also changes
+``harness_source_hash``; ``python -m wishrec.harness.reclassify`` converts the overflow
+units of an older run directory in place.
 """
 
 from __future__ import annotations
@@ -36,7 +46,7 @@ from .execution import (
     classify_exception,
     run_hidden_suite,
 )
-from .llm import ChatResult, extract_code_block
+from .llm import ChatResult, extract_code_block, is_context_overflow
 from .prompts import (
     FINISH_REFUSED_FEEDBACK,
     NOT_SPECIFIED,
@@ -285,6 +295,7 @@ def run_repl_unit(
 
         turns = 0
         turn_cap_hit = False
+        context_cap_hit = False
         finished = False
         no_call: list[dict] = []
         finish_refused = 0
@@ -306,7 +317,16 @@ def run_repl_unit(
                     seed=seed,
                 )
             except Exception as exc:  # noqa: BLE001 - a failed unit is an artifact
-                api_error = f"{type(exc).__name__}: {exc}"
+                error = f"{type(exc).__name__}: {exc}"
+                if is_context_overflow(exc):
+                    # The conversation outgrew the context window: a budget cap, like the
+                    # turn cap, not a transient endpoint failure.
+                    context_cap_hit = True
+                    trace_events.append(
+                        {"event": "context_cap_hit", "turns": turns, "error": error[:1000]}
+                    )
+                    break
+                api_error = error
                 trace_events.append({"event": "api_error", "error": api_error})
                 break
             turns += 1
@@ -348,7 +368,7 @@ def run_repl_unit(
                         "content": output,
                     }
                 )
-        if turns >= TURN_CAP and not finished and not api_error:
+        if turns >= TURN_CAP and not finished and not api_error and not context_cap_hit:
             turn_cap_hit = True
             trace_events.append({"event": "turn_cap_hit", "turns": turns})
 
@@ -415,6 +435,7 @@ def run_repl_unit(
         "hidden_duration_s": evaluation["duration_s"],
         "turns": turns,
         "turn_cap_hit": turn_cap_hit,
+        "context_cap_hit": context_cap_hit,
         "no_call_feedback": no_call,
         "finish_refused": finish_refused,
         "questions": questions_asked,
@@ -546,6 +567,7 @@ def run_direct_unit(
         "hidden_output_tail": first.get("evaluation", {}).get("output_tail", ""),
         "turns": len(samples),
         "turn_cap_hit": False,
+        "context_cap_hit": False,
         "questions": 0,
         "detector_questions": [],
         "follow_up_questions": [],
