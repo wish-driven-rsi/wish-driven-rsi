@@ -53,6 +53,7 @@ def _unit(
     [
         ({"api_error": "boom"}, "api_error"),
         ({"turn_cap_hit": True}, "turn_cap"),
+        ({"context_cap_hit": True, "content": "Let me plan."}, "context_cap"),
         ({"finish_reason": "length", "content": '{"tool": "write_file"'}, "truncated_output"),
         ({"content": "", "output_tokens": 7}, "explicit_finish"),
         ({"content": "", "output_tokens": 0}, "empty_reply"),

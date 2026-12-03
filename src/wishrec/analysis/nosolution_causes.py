@@ -10,6 +10,9 @@ classifies each ``NoSolution`` unit by how its last generator turn ended:
     the unit recorded an endpoint error.
 ``turn_cap``
     the twelve-turn cap was hit.
+``context_cap``
+    the conversation outgrew the model's context window (``context_cap_hit``), which
+    ends the loop like the turn cap.
 ``truncated_output``
     the last reply stopped at the token limit (``finish_reason == "length"``).
 ``explicit_finish``
@@ -57,6 +60,7 @@ HARNESS_TERMINATION = ("truncated_output", "unparseable_tool_json", "prose_reply
 CAUSES = (
     "api_error",
     "turn_cap",
+    "context_cap",
     "truncated_output",
     "explicit_finish",
     "empty_reply",
@@ -116,6 +120,8 @@ def classify_termination(unit: dict[str, Any]) -> tuple[str, str | None]:
         return "api_error", None
     if unit.get("turn_cap_hit"):
         return "turn_cap", None
+    if unit.get("context_cap_hit"):
+        return "context_cap", None
     calls = _generator_calls(unit)
     if not calls:
         return "other", None

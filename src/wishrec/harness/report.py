@@ -186,6 +186,7 @@ def _summarise_condition(unit_list: list[dict], task_keys: set[str]) -> dict:
         "avg_turns": round(sum(turns) / len(turns), 2) if turns else None,
         "avg_questions": round(sum(questions) / len(questions), 2) if questions else None,
         "turn_cap_units": sum(1 for unit in selected if unit.get("turn_cap_hit")),
+        "context_cap_units": sum(1 for unit in selected if unit.get("context_cap_hit")),
         "buckets": dict(sorted(buckets.items())),
         "tokens": totals,
     }
@@ -381,15 +382,19 @@ def render_report(summary: dict) -> str:
             f"unit time {summary['time']['unit_duration_h']} h"
         ),
         "",
-        "| condition | pass@1 | pass rate | recovery | questions | turns | cap hits |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        (
+            "| condition | pass@1 | pass rate | recovery | questions | turns | cap hits "
+            "| context caps |"
+        ),
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for condition in summary["conditions"]:
         item = summary["conditions_summary"][condition]
         lines.append(
             f"| {condition} | {_fmt(item['pass_at_1'])} | {_fmt(item['pass_rate'])} | "
             f"{_fmt(item['recovery'])} | {_fmt(item['avg_questions'], 2)} | "
-            f"{_fmt(item['avg_turns'], 2)} | {item['turn_cap_units']} |"
+            f"{_fmt(item['avg_turns'], 2)} | {item['turn_cap_units']} | "
+            f"{item['context_cap_units']} |"
         )
     lines.extend(
         [
@@ -435,6 +440,13 @@ def render_report(summary: dict) -> str:
         lines.append(
             f"- {summary['api_error_units']} unit(s) ended in an API error and are counted "
             "as missing, not as failures; resume the run to re-execute them."
+        )
+        lines.append("")
+    context_caps = sum(item["context_cap_units"] for item in summary["conditions_summary"].values())
+    if context_caps:
+        lines.append(
+            f"- {context_caps} unit(s) ended at the model's context-length cap; like the turn "
+            "cap this is a budget limit, so they are scored on their final workspace."
         )
         lines.append("")
     lines.extend(

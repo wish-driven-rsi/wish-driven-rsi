@@ -242,3 +242,27 @@ def test_report_omits_the_api_error_count_when_there_are_none(tmp_path):
     summary = build_report([_write_run(tmp_path / "run", passes=PASSES)], tasks_path=tasks)
     assert "api_error_units" not in summary
     assert "API error" not in summary["report"]
+
+
+def test_report_counts_context_cap_units_as_completed(tmp_path):
+    tasks = _tasks_file(tmp_path)
+    run = _write_run(tmp_path / "run", passes=PASSES)
+    path = run / "units" / "H0" / "1" / "pilot__b.json"
+    unit = json.loads(path.read_text(encoding="utf-8"))
+    unit.update(context_cap_hit=True, api_error="", bucket="NoSolution")
+    path.write_text(json.dumps(unit), encoding="utf-8")
+
+    summary = build_report([run], tasks_path=tasks)
+    assert summary["complete"] is True
+    assert summary["conditions_summary"]["H0"]["units"] == 4
+    assert summary["conditions_summary"]["H0"]["context_cap_units"] == 1
+    assert summary["conditions_summary"]["H3"]["context_cap_units"] == 0
+    assert "context caps" in summary["report"]
+    assert "context-length cap" in summary["report"]
+
+
+def test_report_omits_the_context_cap_note_when_there_are_none(tmp_path):
+    tasks = _tasks_file(tmp_path)
+    summary = build_report([_write_run(tmp_path / "run", passes=PASSES)], tasks_path=tasks)
+    assert summary["conditions_summary"]["H0"]["context_cap_units"] == 0
+    assert "context-length cap" not in summary["report"]
