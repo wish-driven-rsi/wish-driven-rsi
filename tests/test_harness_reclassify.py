@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from wishrec.harness import reclassify as reclassify_module
 from wishrec.harness import runner
 from wishrec.harness.reclassify import main, reclassify_run
 
@@ -186,3 +187,31 @@ def test_reclassify_cli_reports_the_rewrite(tmp_path, capsys):
 def test_reclassify_refuses_a_directory_without_a_manifest(tmp_path, capsys):
     assert main([str(tmp_path)]) == 2
     assert "manifest.json" in capsys.readouterr().err
+
+
+def test_reclassify_ignores_units_outside_the_manifest_configuration(tmp_path):
+    run = _write_run(tmp_path)
+    stale = _unit("H0", 0, api_error=OVERFLOW)
+    stale["config_hash"] = "old-digest"
+    other_sample = _unit("H0", 5, api_error=OVERFLOW)
+    other_task = {**_unit("H0", 0, api_error=OVERFLOW), "task_key": "t/zzz"}
+    other_condition = _unit("H9", 0, api_error=OVERFLOW)
+    paths = []
+    for name, unit in {
+        "stale": stale,
+        "sample": other_sample,
+        "task": other_task,
+        "cond": other_condition,
+    }.items():
+        path = run / "units" / "extra" / f"{name}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(unit, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        paths.append(path)
+    before = {path: path.read_bytes() for path in paths}
+
+    result = reclassify_run(run)
+
+    assert result["reclassified"] == ["H0/1/t/a"]
+    assert {path: path.read_bytes() for path in paths} == before
+    manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+    assert [entry["unit"] for entry in manifest["reclassified_units"]] == ["H0/1/t/a"]

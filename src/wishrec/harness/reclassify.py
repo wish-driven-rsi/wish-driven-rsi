@@ -105,6 +105,24 @@ def reclassify_unit(unit: dict, *, at: str) -> dict:
     return rewritten
 
 
+def _in_configuration(unit: dict, config: dict, digest: str) -> bool:
+    """Return True if ``unit`` belongs to the manifest's configuration.
+
+    Mirrors the runner's record selection (config hash, conditions, task keys, sample
+    indices) so a unit left behind by a forced partial rerun is never rewritten or
+    recorded: it is not part of ``results.jsonl`` either.
+    """
+    if unit.get("config_hash") != digest:
+        return False
+    if unit.get("condition") not in (config.get("conditions") or []):
+        return False
+    tasks = config.get("task_keys") or []
+    if tasks and unit.get("task_key") not in tasks:
+        return False
+    samples = config.get("sample_indices") or []
+    return not samples or unit.get("sample_index", 0) in samples
+
+
 def _shard_index(config: dict, unit: dict, count: int) -> int | None:
     """Return the shard (of ``count``) that planned ``unit``, in the runner's order.
 
@@ -192,7 +210,7 @@ def reclassify_run(run_dir: Path, *, dry_run: bool = False) -> dict:
             unit = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        if not isinstance(unit, dict):
+        if not isinstance(unit, dict) or not _in_configuration(unit, config, digest):
             continue
         if is_legacy_context_overflow(unit):
             unit = reclassify_unit(unit, at=at)
