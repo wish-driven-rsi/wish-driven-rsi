@@ -1,0 +1,12 @@
+# r3 (v2) Colab run
+- commit: 78aad0b1936705f5179323ad8457e57430724470
+- run id: r3-pilot
+- levels: results/levels-v2/tasks.jsonl (bdf4c367f530c05b49646cd80b69096db969b8af988b0309dae251d689c38efa)
+- parse protocol: v2; visible tests: inputs_only
+- vLLM: 0.34.0 (vllm==0.34.0); transport: text
+- pilot complete: False
+- units: 2698/2700
+- held-out used: 0
+- GPU: NVIDIA A100-SXM4-40GB
+- GPU-hours (timed steps): 3.654
+- paid API cost: $0.00
