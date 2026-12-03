@@ -451,6 +451,15 @@ def _stored_unit_records(output_dir: Path, config: dict, digest: str) -> list[di
     return records
 
 
+def write_results_jsonl(output_dir: Path, records: list[dict]) -> None:
+    """Write ``results.jsonl``: one compact, key-sorted row per stored unit record."""
+    atomic_write_text(
+        Path(output_dir) / "results.jsonl",
+        "\n".join(json.dumps(_compact(record), sort_keys=True) for record in records)
+        + ("\n" if records else ""),
+    )
+
+
 def _stored_units(output_dir: Path, config: dict, digest: str) -> int:
     return len(_stored_unit_records(output_dir, config, digest))
 
@@ -650,11 +659,7 @@ def run_units(
     summary["status"] = "complete" if stored >= len(planned_all) else "partial"
     atomic_write_json(output_dir / "summary.json", summary)
     atomic_write_text(output_dir / "report.md", report)
-    atomic_write_text(
-        output_dir / "results.jsonl",
-        "\n".join(json.dumps(_compact(result), sort_keys=True) for result in stored_records)
-        + ("\n" if stored_records else ""),
-    )
+    write_results_jsonl(output_dir, stored_records)
     shard_entry = {
         "index": shard,
         "count": shards,
@@ -851,4 +856,5 @@ __all__ = [
     "summarise",
     "unit_key",
     "unit_path",
+    "write_results_jsonl",
 ]
