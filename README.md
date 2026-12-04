@@ -157,9 +157,10 @@ The same script checks the r3 (v2) path with `--levels results/levels-v2 --run-i
 r3-local-dry-run --samples 3 --output-dir .local-dry-run-r3`. Its summary is
 [`results/runs/r3-local-dry-run/README.md`](results/runs/r3-local-dry-run/README.md).
 
-Units that overflow the 16k context window are recorded as `api_error`; to score them as
-failures (as the r3 results do) run `python -m wishrec.harness.reclassify` on the run
-directory (module documented in [`ARCHITECTURE.md`](ARCHITECTURE.md)).
+A unit that overflows the 16k context window ends as a context cap and is scored on its
+final workspace, like the turn cap. Run directories made before that rule (including the
+raw r3 pilot) recorded those units as `api_error`; `python -m wishrec.harness.reclassify`
+relabels them (module documented in [`ARCHITECTURE.md`](ARCHITECTURE.md)).
 
 The actual GPU generations are the one non-reproducible-without-GPU step. Everything else —
 the levels, the detector refit, the report, the bootstrap and the local dry run — runs on CPU.
