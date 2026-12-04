@@ -204,6 +204,87 @@ def test_api_error_is_recorded_and_does_not_crash_the_unit():
     assert any(event["event"] == "api_error" for event in result["trace_events"])
 
 
+CONTEXT_OVERFLOW = (
+    "Error code: 400 - This model's maximum context length is 16384 tokens. However, your "
+    "prompt contains at least 16385 input tokens, which exceeds this limit even without any "
+    "output tokens."
+)
+
+
+class BadRequestError(Exception):
+    """Mimics the name and message of ``openai.BadRequestError`` from vLLM."""
+
+
+def _overflow(messages, kwargs):
+    raise BadRequestError(CONTEXT_OVERFLOW)
+
+
+def test_context_overflow_ends_the_loop_as_a_budget_cap_and_evaluates_the_workspace():
+    llm = FakeLLM(
+        [
+            tool_result("write_file", {"path": "solution.py", "content": SOLUTION}),
+            tool_result("run_visible_tests", {}),
+            _overflow,
+        ]
+    )
+    result = run_repl_unit(make_task(), get_condition("H0"), llm)
+    assert result["api_error"] == ""
+    assert result["context_cap_hit"] is True
+    assert result["turn_cap_hit"] is False
+    assert result["turns"] == 2
+    assert result["pass"] is True
+    assert result["evaluation"]["pass"] is True
+    assert result["final_solution"] == SOLUTION
+    events = [event for event in result["trace_events"] if event["event"] == "context_cap_hit"]
+    assert len(events) == 1
+    assert events[0]["turns"] == 2
+    assert "maximum context length" in events[0]["error"]
+    assert events[0]["error"].startswith("BadRequestError: ")
+    assert not any(event["event"].startswith("api_error") for event in result["trace_events"])
+    # The loop stopped at the overflow: no further generator call was made.
+    assert len(llm.calls) == 3
+
+
+def test_context_overflow_without_a_solution_is_scored_no_solution():
+    llm = FakeLLM([text_result("Let me think.") for _ in range(3)] + [_overflow])
+    result = run_repl_unit(make_task(), get_condition("H0"), llm)
+    assert result["api_error"] == ""
+    assert result["context_cap_hit"] is True
+    assert result["turns"] == 3
+    assert result["pass"] is False
+    assert result["bucket"] == "NoSolution"
+    assert result["evaluation"]
+
+
+def test_context_cap_error_in_the_trace_is_truncated():
+    def huge(messages, kwargs):
+        raise BadRequestError(CONTEXT_OVERFLOW + " x" * 5000)
+
+    result = run_repl_unit(make_task(), get_condition("H0"), FakeLLM([huge]))
+    event = next(event for event in result["trace_events"] if event["event"] == "context_cap_hit")
+    assert result["context_cap_hit"] is True
+    assert len(event["error"]) <= 1000
+
+
+def test_other_generator_errors_still_set_api_error_not_the_context_cap():
+    def bad_request(messages, kwargs):
+        raise BadRequestError("Error code: 400 - Invalid 'messages' parameter")
+
+    result = run_repl_unit(make_task(), get_condition("H0"), FakeLLM([bad_request]))
+    assert "Invalid 'messages'" in result["api_error"]
+    assert result["context_cap_hit"] is False
+    assert not any(event["event"] == "context_cap_hit" for event in result["trace_events"])
+
+
+def test_every_unit_records_context_cap_hit_false_by_default():
+    loop = run_repl_unit(make_task(), get_condition("H0"), FakeLLM([text_result("done")]))
+    assert loop["context_cap_hit"] is False
+    direct = run_direct_unit(
+        make_task(), get_condition("B2"), FakeLLM([text_result(f"```python\n{SOLUTION}```")])
+    )
+    assert direct["context_cap_hit"] is False
+
+
 def test_run_unit_dispatches_to_loop_and_direct_conditions():
     loop = run_unit(
         make_task(),

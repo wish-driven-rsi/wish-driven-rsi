@@ -75,6 +75,11 @@ subprocess with a scrubbed environment and timeouts; `stakeholder` simulates the
 L0 specification; `llm` is the OpenAI-compatible client with native and text tool transports;
 `prompts` keeps every prompt template in one place; `runner` is the resumable CLI;
 `report` and `bootstrap` aggregate results; `endpoint_check` probes an endpoint before a run.
+A loop unit ends at the twelve-turn cap (`turn_cap_hit`), at a context-length overflow
+(`context_cap_hit`; a budget cap, not an `api_error`), or on an explicit finish; only other
+endpoint errors set `api_error` and leave the unit missing until a resume re-runs it.
+`reclassify` converts the overflow `api_error` units of run directories made before the
+context cap into context-cap units.
 
 ### `src/wishrec/analysis/` — offline analyses
 

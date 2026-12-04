@@ -213,6 +213,7 @@ def _compact(result: dict) -> dict:
         "turns": result.get("turns", 0),
         "questions": result.get("questions", 0),
         "turn_cap_hit": result.get("turn_cap_hit", False),
+        "context_cap_hit": result.get("context_cap_hit", False),
         "api_error": result.get("api_error", ""),
         "duration_s": result.get("duration_s", 0.0),
         "totals": result.get("totals", {}),
@@ -285,6 +286,7 @@ def summarise(
             if units
             else None,
             "turn_cap_units": sum(1 for unit in units if unit.get("turn_cap_hit")),
+            "context_cap_units": sum(1 for unit in units if unit.get("context_cap_hit")),
             "buckets": buckets,
             "tokens": tokens,
         }
@@ -323,8 +325,11 @@ def summarise(
             else "none (raw L3)"
         ),
         "",
-        "| condition | passed | pass@1 | avg turns | avg questions | cap hits | buckets |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        (
+            "| condition | passed | pass@1 | avg turns | avg questions | cap hits "
+            "| context caps | buckets |"
+        ),
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for condition_name in conditions:
         item = summaries[condition_name]
@@ -332,7 +337,7 @@ def summarise(
         lines.append(
             f"| {condition_name} | {item['passes']}/{item['units']} | "
             f"{item['pass_at_1']} | {item['avg_turns']} | {item['avg_questions']} | "
-            f"{item['turn_cap_units']} | {bucket_text or '—'} |"
+            f"{item['turn_cap_units']} | {item['context_cap_units']} | {bucket_text or '—'} |"
         )
     lines.extend(
         [
@@ -444,6 +449,15 @@ def _stored_unit_records(output_dir: Path, config: dict, digest: str) -> list[di
         )
     )
     return records
+
+
+def write_results_jsonl(output_dir: Path, records: list[dict]) -> None:
+    """Write ``results.jsonl``: one compact, key-sorted row per stored unit record."""
+    atomic_write_text(
+        Path(output_dir) / "results.jsonl",
+        "\n".join(json.dumps(_compact(record), sort_keys=True) for record in records)
+        + ("\n" if records else ""),
+    )
 
 
 def _stored_units(output_dir: Path, config: dict, digest: str) -> int:
@@ -645,11 +659,7 @@ def run_units(
     summary["status"] = "complete" if stored >= len(planned_all) else "partial"
     atomic_write_json(output_dir / "summary.json", summary)
     atomic_write_text(output_dir / "report.md", report)
-    atomic_write_text(
-        output_dir / "results.jsonl",
-        "\n".join(json.dumps(_compact(result), sort_keys=True) for result in stored_records)
-        + ("\n" if stored_records else ""),
-    )
+    write_results_jsonl(output_dir, stored_records)
     shard_entry = {
         "index": shard,
         "count": shards,
@@ -846,4 +856,5 @@ __all__ = [
     "summarise",
     "unit_key",
     "unit_path",
+    "write_results_jsonl",
 ]

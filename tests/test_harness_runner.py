@@ -253,3 +253,45 @@ def test_detector_identity_reads_smoothing_from_training(tmp_path):
     second = tmp_path / "second.json"
     second.write_text(json.dumps(model), encoding="utf-8")
     assert runner.detector_identity(second)["sha256"] != base["sha256"]
+
+
+def test_summarise_counts_context_cap_units_beside_turn_cap_units(tmp_path):
+    run_dir = tmp_path / "run"
+    units = run_dir / "units" / "H0" / "0"
+    units.mkdir(parents=True)
+    base = {
+        "condition": "H0",
+        "sample_index": 0,
+        "status": "complete",
+        "config_hash": "digest",
+        "pass": False,
+        "bucket": "NoSolution",
+        "turns": 9,
+        "questions": 0,
+        "api_error": "",
+        "totals": {"input_tokens": 1, "output_tokens": 1},
+    }
+    (units / "a.json").write_text(
+        json.dumps({**base, "task_key": "a", "context_cap_hit": True}), encoding="utf-8"
+    )
+    (units / "b.json").write_text(
+        json.dumps({**base, "task_key": "b", "turns": 12, "turn_cap_hit": True}),
+        encoding="utf-8",
+    )
+    config = {"run_id": "x", "conditions": ["H0"], "task_keys": ["a", "b"], "sample_indices": [0]}
+
+    summary, report = runner.summarise(run_dir, config)
+    assert summary["units"] == 2
+    assert summary["conditions"]["H0"]["turn_cap_units"] == 1
+    assert summary["conditions"]["H0"]["context_cap_units"] == 1
+    assert "context caps" in report
+    assert "| 1 | 1 | NoSolution:2 |" in report
+    records = runner._stored_unit_records(run_dir, config, "digest")
+    assert [record["task_key"] for record in records] == ["a", "b"]
+    compact = [runner._compact(record) for record in records]
+    assert [item["context_cap_hit"] for item in compact] == [True, False]
+
+
+def test_compact_defaults_context_cap_hit_to_false_for_legacy_units():
+    legacy = {"condition": "H0", "task_key": "a", "pass": True}
+    assert runner._compact(legacy)["context_cap_hit"] is False

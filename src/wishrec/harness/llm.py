@@ -454,13 +454,42 @@ class LLMClient:
         )
 
 
+#: Lower-cased fragments that identify a context-length overflow.  vLLM answers an
+#: over-long prompt with a 400 whose message reads "This model's maximum context length is
+#: N tokens ..."; OpenAI reports the same condition with the error code
+#: ``context_length_exceeded``.  Other 400s (malformed messages, bad parameters) and
+#: transport failures do not contain either fragment.
+CONTEXT_OVERFLOW_MARKERS = (
+    "maximum context length",
+    "context_length_exceeded",
+)
+
+
+def is_context_overflow(error: BaseException | str) -> bool:
+    """Return True if ``error`` says the prompt no longer fits the model's context window.
+
+    ``error`` is an exception (its message and any OpenAI-style ``code`` attribute are
+    checked) or an already-formatted error string such as a unit's ``api_error``.  The
+    match is on the specific context-length wording, so ordinary bad requests, timeouts
+    and connection errors are not treated as an overflow.
+    """
+    if isinstance(error, BaseException):
+        text = f"{error} {getattr(error, 'code', '') or ''}"
+    else:
+        text = error
+    lowered = text.lower()
+    return any(marker in lowered for marker in CONTEXT_OVERFLOW_MARKERS)
+
+
 __all__ = [
+    "CONTEXT_OVERFLOW_MARKERS",
     "TEXT_PROTOCOL",
     "ChatClient",
     "ChatResult",
     "LLMClient",
     "ToolCall",
     "extract_code_block",
+    "is_context_overflow",
     "parse_text_tool_calls",
     "text_reply_status",
 ]

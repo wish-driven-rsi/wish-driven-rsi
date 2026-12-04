@@ -17,7 +17,8 @@ under [`paper/milestone/submitted/`](paper/milestone/submitted/).
 ## Milestone design
 
 - **Generator:** Qwen3-8B-AWQ served by vLLM 0.34.0 on one A100-SXM4-40GB, temperature 0.7,
-  top-p 0.95, at most twelve ReAct turns, three samples per task.
+  top-p 0.95, at most twelve ReAct turns (a context-length overflow also ends the loop as a
+  budget cap), three samples per task.
 - **Detector:** frozen Qwen3-Embedding-0.6B encoder with a five-label linear head, trained
   with binary cross-entropy and an L2 penalty, calibrated out of fold on the 500 train tasks.
 - **Data:** HumanEval+, MBPP+ and BigCodeBench; 1,100 kept tasks in a 500 detector-train /

@@ -347,12 +347,26 @@ model:
 
 ### Context-length errors during H4 or long loops
 
-The H4 prompt includes five sibling implementations and can grow near 16k tokens across 12
-turns. vLLM returns a 400 `maximum context length` error; the unit records `api_error` and the
-runner retries it on a later invocation. If this recurs, restart vLLM with
-`--max-model-len 32768` and rerun the affected shard; API-error units are retried, completed
-units are skipped. Do not silently shrink the H4 sibling context: the condition is defined by
-that context.
+The H4 prompt includes five sibling implementations, and any loop can pile up corrective
+feedback, so a conversation can grow past 16k tokens within 12 turns. vLLM then returns a 400
+`maximum context length` error. The context window is a budget cap like the turn cap: the
+loop ends, the unit records `context_cap_hit` (not `api_error`), its workspace is evaluated,
+and it counts as a completed unit. A seeded retry would overflow identically, so there is
+nothing to rerun; the reports count these units under "context caps". Do not silently shrink
+the H4 sibling context: the condition is defined by that context.
+
+Run directories made before this rule (the R3 pilot) recorded the overflow as `api_error`,
+so those units are counted as missing and re-run on resume. Convert them in place, then
+refresh the aggregate report:
+
+```bash
+PYTHONPATH=src .venv/bin/python -m wishrec.harness.reclassify results/runs/r3-pilot --dry-run
+PYTHONPATH=src .venv/bin/python -m wishrec.harness.reclassify results/runs/r3-pilot
+PYTHONPATH=src .venv/bin/python -m wishrec.harness.report results/runs/r3-pilot
+```
+
+The tool keeps each unit's evaluation and `config_hash`, records a `reclassified` provenance
+block, rebuilds `results.jsonl` from the manifest's stored config, and is idempotent.
 
 ### Native tool calls are unavailable / 400 "auto tool choice is not enabled"
 

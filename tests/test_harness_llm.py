@@ -11,6 +11,7 @@ from wishrec.harness.llm import (
     TEXT_PROTOCOL,
     LLMClient,
     extract_code_block,
+    is_context_overflow,
     parse_text_tool_calls,
 )
 
@@ -300,3 +301,50 @@ def test_a_name_key_in_code_is_not_mistaken_for_a_tool_call():
 def test_name_shape_still_parses_for_a_known_tool():
     calls, _ = parse_text_tool_calls('{"name": "read_error", "arguments": {}}')
     assert [call.name for call in calls] == ["read_error"]
+
+
+VLLM_OVERFLOW = (
+    "Error code: 400 - This model's maximum context length is 16384 tokens. However, your "
+    "prompt contains at least 16385 input tokens, which exceeds this limit even without any "
+    "output tokens. Please reduce the length of the input prompt. "
+    "(parameter=input_tokens, value=16385)"
+)
+
+
+class _BadRequestError(Exception):
+    """Stand-in for ``openai.BadRequestError`` carrying an optional error ``code``."""
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        _BadRequestError(VLLM_OVERFLOW),
+        f"BadRequestError: {VLLM_OVERFLOW}",
+        "Error code: 400 - {'error': {'code': 'context_length_exceeded'}}",
+        _BadRequestError("Error code: 400 - prompt too long", code="context_length_exceeded"),
+        RuntimeError(f"chat request failed after retries: BadRequestError({VLLM_OVERFLOW!r})"),
+        "This model's Maximum Context Length is 8192 tokens.",
+    ],
+)
+def test_is_context_overflow_recognises_context_length_errors(error):
+    assert is_context_overflow(error) is True
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        _BadRequestError("Error code: 400 - Invalid 'messages': expected an array"),
+        _BadRequestError("Error code: 400 - max_tokens must be at least 1", code="invalid_value"),
+        TimeoutError("Request timed out."),
+        RuntimeError("connection refused"),
+        "APIConnectionError: Connection error.",
+        "self_check RuntimeError: the context manager failed",
+        "",
+    ],
+)
+def test_is_context_overflow_rejects_other_errors(error):
+    assert is_context_overflow(error) is False

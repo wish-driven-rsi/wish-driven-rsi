@@ -201,7 +201,8 @@ specification, ceiling), H0 (plain wish loop), H1 (acceptance tests first), H2 (
 clarification), H3 (detector-targeted clarification), H4 (five sibling functions with
 doctests), B2 (five direct samples instead of questions), B3 (one call, wish and stub only),
 and H3⁻ (H3's questions with the answers withheld). H5, offline harness evolution, remains
-future work.
+future work. A loop unit whose conversation outgrows the model's context window ends at that
+point like the turn cap (`context_cap_hit`) and is scored on its final workspace.
 
 ## Repository layout
 
