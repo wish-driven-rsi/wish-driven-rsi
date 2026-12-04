@@ -23,13 +23,19 @@ page 3. The extended measured report is [`paper/main.pdf`](paper/main.pdf). The 
 milestone is preserved byte-identically under
 [`paper/milestone/submitted/`](paper/milestone/submitted/).
 
-Headline result on 100 development tasks, three samples per condition: the
-full-specification ceiling B1 reaches 62.3% against 52.0% for the plain wish loop H0
-(+10.3 pp, 95% CI [+3.0, +17.7]). Detector-targeted clarification H3 reaches 53.7%
-(recovery 0.16) and beats generic questions H2 (44.3%) by +9.3 pp [+1.7, +17.0], while
-withholding H3's answers gives 42.7% (−11.0 pp against H3) and sibling-function context H4
-gives 51.7%. H3 is not distinguishable from H0 (+1.7 pp [−5.7, +9.0]). The detector reaches
-macro-F1 0.792, constraints AUROC 0.952 and error-behaviour AUROC 0.744.
+Headline result (v2 pipeline, `r3-pilot`) on 100 development tasks, three samples per
+condition (2,700/2,700 units, 3.65 GPU-hours, $0 API, no held-out tasks touched): the
+full-specification ceiling B1 reaches 66.3% against 54.3% for the plain wish loop H0
+(+12.0 pp, 95% CI [+4.7, +19.3]). It is the only paired contrast whose interval excludes
+zero: H3 (55.0%), H2 (54.0%), H1 (56.3%) and H4 (51.7%) are all within noise of H0, and the
+earlier R2b harms of H1, H2 and H3⁻ and the H3 > H2 gain do not reproduce under v2 (they are
+consistent with the stub-finish and parser bugs v2 fixed). The refit detector reaches
+macro-F1 0.819; the calibrated `examples` AUROC (0.189) is uninformative. Two
+BigCodeBench/1097 units hit the 16k context cap and count as failures. Full tables:
+[`results/runs/r3-pilot/`](results/runs/r3-pilot/)
+([`bootstrap.md`](results/runs/r3-pilot/bootstrap.md),
+[`report.md`](results/runs/r3-pilot/report.md)) and the paper. The earlier v1 measurement
+(R2b: B1 62.3%, H0 52.0%) is kept under [`results/runs/r2b-pilot/`](results/runs/r2b-pilot/).
 
 ## Quickstart
 
@@ -116,9 +122,10 @@ make detector-smoothed
 The earlier raw-label detector artifact remains under [`results/detector/`](results/detector/)
 for provenance; the final paper reports the smoothed refit.
 
-### 4. The R2b A100 run
+### 4. The A100 runs (r3 primary, R2b earlier)
 
-The measured run used one Colab **A100-SXM4-40GB** session: 2,700/2,700 units on the
+The primary run is `r3-pilot` (v2 pipeline, details below); the earlier v1 run, R2b, used one Colab
+**A100-SXM4-40GB** session: 2,700/2,700 units on the
 100-task development split, three samples per condition, 2.902 GPU-hours, 19.36M tokens and
 $0 paid API. The executed notebook is
 [`results/runs/r2b-pilot/colab_a100_vllm.ipynb`](results/runs/r2b-pilot/colab_a100_vllm.ipynb);
@@ -127,12 +134,15 @@ the operator runbook is [`COLAB.md`](COLAB.md), and the short Colab runbook is
 [`notebooks/colab_a100_vllm.ipynb`](notebooks/colab_a100_vllm.ipynb) and the Colab copy
 lives at <https://colab.research.google.com/drive/1cU_m5_HG8g9LzKzIhVtudr174CZdt3FJ?usp=sharing>.
 
-The v2 re-run, `r3-pilot`, has its own notebook,
+The v2 re-run, `r3-pilot` (2,700/2,700 units, 3.65 GPU-hours counting every timed notebook
+step; R2b's 2.902 h counted the shards only, see `gpu_time.json`), has its own notebook,
 [`notebooks/colab_a100_r3.ipynb`](notebooks/colab_a100_r3.ipynb), with the same model, vLLM
 version, serving flags and sampling as R2b. Its operator steps are in the
 [r3 (v2) run](COLAB.md#r3-v2-run) section of `COLAB.md`.
 
-The committed run is [`results/runs/r2b-pilot/`](results/runs/r2b-pilot/): the 2,700 unit
+The committed primary run is [`results/runs/r3-pilot/`](results/runs/r3-pilot/) (smoke check
+in [`results/runs/r3-smoke/`](results/runs/r3-smoke/)); the earlier v1 run is
+[`results/runs/r2b-pilot/`](results/runs/r2b-pilot/). Each holds the 2,700 unit
 traces, `results.jsonl`, `summary.json`, `report.md`, the paired bootstrap, the smoothed
 wishes, the detector refit, the 45-unit plumbing dry run, the executed notebook and the
 provenance files. A CPU-only fake-endpoint verification of the same pipeline is committed as
@@ -146,6 +156,11 @@ uv run python scripts/local_fake_dry_run.py
 The same script checks the r3 (v2) path with `--levels results/levels-v2 --run-id
 r3-local-dry-run --samples 3 --output-dir .local-dry-run-r3`. Its summary is
 [`results/runs/r3-local-dry-run/README.md`](results/runs/r3-local-dry-run/README.md).
+
+A unit that overflows the 16k context window ends as a context cap and is scored on its
+final workspace, like the turn cap. Run directories made before that rule (including the
+raw r3 pilot) recorded those units as `api_error`; `python -m wishrec.harness.reclassify`
+relabels them (module documented in [`ARCHITECTURE.md`](ARCHITECTURE.md)).
 
 The actual GPU generations are the one non-reproducible-without-GPU step. Everything else —
 the levels, the detector refit, the report, the bootstrap and the local dry run — runs on CPU.
@@ -183,15 +198,20 @@ and data flow.
 | `results/levels/` | committed | Rebuilt by `make levels` (inputs-only mode); pinned sources and hashes in `manifest.json`. |
 | `results/detector/` | committed | Earlier raw-label detector artifact; not used by the final result. |
 | `results/detector-smoothed/` | committed | Final detector refit on the committed smoothed train wishes; reproducible with `make detector-smoothed`. |
-| `results/runs/r2b-pilot/` | committed | Measured GPU evidence; the 2,700 unit traces and the executed notebook are the record of the one GPU step. |
+| `results/levels-v2/` | committed | v2 levels (new split; its held-out set shares only 58 of 300 tasks with v1). |
+| `results/detector-smoothed-v2/` | committed | v2 detector refit (macro-F1 0.819) used by r3. |
+| `results/analysis-r3/` | committed | Analyses of the r3 run. |
+| `results/runs/r3-pilot/` | committed | Primary measured GPU run (v2): 2,700 unit traces, summary, bootstrap, GPU time. |
+| `results/runs/r3-smoke/` | committed | Smoke check preceding the r3 pilot. |
+| `results/runs/r2b-pilot/` | committed | Earlier v1 GPU run; kept as the first measurement. |
 | `results/runs/r2b-local-dry-run/` | committed | CPU-only fake-endpoint verification summary; its `.local-dry-run` output is gitignored. |
 | `results/runs/r3-local-dry-run/` | committed | The same check on the v2 levels (r3 path); its `.local-dry-run-r3` output is gitignored. |
 | `data/raw/`, `data/derived/levels/`, `data/manifest.json` | committed | Pinned benchmark files and the materialized visible/hidden tests; `make levels` verifies them and `python -m wishrec.materialize --check-only` checks their hashes. |
 | `data/cache/`, `data/raw/_hf-cache/` | regenerated | Gitignored validation and download caches. |
 | `.venv/` | regenerated | Created by `uv sync --frozen`. |
 
-The only step that requires a GPU is the R2b pilot itself (vLLM serving Qwen3-8B-AWQ). The
-committed traces make its analysis reproducible, and the local fake-endpoint dry run checks
+The only steps that require a GPU are the pilot runs themselves, r3 and the earlier R2b (vLLM serving Qwen3-8B-AWQ). The
+committed traces make their analysis reproducible, and the local fake-endpoint dry run checks
 the same harness path without a GPU. No paid API is used anywhere.
 
 ## Conditions
@@ -210,8 +230,8 @@ point like the turn cap (`context_cap_hit`) and is scored on its final workspace
 src/wishrec/            level builder, parser, datasets, artifacts
 src/wishrec/harness/    ReAct loop, tools, conditions, stakeholder, vLLM client, runner
 src/wishrec/detector/   frozen encoder, linear head, calibration, policy, evaluation
-notebooks/              clean R2b notebook and short Colab runbook
-results/                levels, detector, measured R2b run, local dry run
+notebooks/              clean R2b and r3 notebooks, short Colab runbook
+results/                levels (v1, v2), detectors, r3 and R2b runs, analyses, dry runs
 paper/milestone/        accepted final milestone; submitted/ preserved byte-identically
 paper/main.pdf          extended measured report
 PLAN.md                 final milestone plan and verification
