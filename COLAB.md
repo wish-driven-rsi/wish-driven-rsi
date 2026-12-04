@@ -678,3 +678,80 @@ The pilot stored 2,698 units. Two H0/H4 units on BigCodeBench/1097 overflowed th
 The report, bootstrap and analyses (cell 11's CPU steps) were then run locally.
 
 Total: 3.65 GPU-h in `gpu_time.json`, and 44.7 compute units by the Colab balance.
+
+## Held-out evaluation (r4)
+
+r4 is the final evaluation: the 300 v2 held-out tasks, run once under
+[`docs/preregistration-heldout.md`](docs/preregistration-heldout.md) (issue #63). The owner
+approved the primary set: **B1, H0, H2, H3 and DISCARD (H3⁻) × 3 samples × 300 tasks =
+4,500 units**, with seed 20261204. The notebook is
+[`notebooks/colab_a100_r4_heldout.ipynb`](notebooks/colab_a100_r4_heldout.ipynb). It is the
+r3 notebook with these changes:
+
+| | r3 (pilot) | r4 (held-out) |
+| --- | --- | --- |
+| Tasks | 100 pilot | 300 held-out (154 BigCodeBench, 43 HumanEval+, 103 MBPP+) |
+| Conditions | all 9 | B1, H0, H2, H3, DISCARD |
+| Seed | 20261121 | 20261204 |
+| Smoothing | 500 train + 100 pilot wishes | the 300 held-out wishes, same prompt and temperature 0, behind `--confirm-heldout --preregistration` |
+| Detector | refit into `results/detector-smoothed-v2/` | **frozen**: that file, checked by SHA-256 (`3982a38c…`), with no refit |
+| Smoke gate | 3 pilot tasks × 9 conditions | 3 pilot tasks × 5 conditions, committed r3 pilot smoothing, frozen detector |
+| Run command | `runner pilot` | `runner final --confirm-heldout --preregistration … --detector … --detector-sha256 …` |
+| Analysis | `bootstrap`, `make analysis` | `wishrec.analysis.heldout_confirmatory` (Holm over the primary family) and NoSolution causes |
+| Results branch | `results/r3-pilot` | `results/r4-heldout` |
+
+Operator setup, the vLLM fallback and the hand-back follow the r3 section above. Replace
+`r3` with `r4` in the Drive path (`MyDrive/wish-driven-r4/r4-results.zip`), in the branch and
+in the zip name. Open the PR with "Part of #63.".
+
+### Guards
+
+`runner final` refuses to start in any of these cases:
+
+- `--confirm-heldout` is missing;
+- the preregistration does not exist, or does not name the run id `r4-heldout`, the levels
+  SHA-256 and the detector SHA-256;
+- `--detector-sha256` does not match the detector file;
+- the held-out wishes were smoothed under another preregistration.
+
+The preregistration's SHA-256 enters the run config. Editing that file mid-run, changing the
+conditions, samples or seed, or passing `--force` on the existing run directory is refused.
+`SHARDS` can change between sessions. `smoke`, `pilot` and `run` still refuse
+`--split heldout`.
+
+### Expected time and compute units
+
+The estimate comes from [`results/analysis-r3/heldout_power.md`](results/analysis-r3/heldout_power.md).
+r3's unit wall times are averaged per (condition, source), calibrated to its measured
+3.503 shard-hours for 2,700 units (4.67 s of A100 time per unit with two workers), and
+scaled to the held-out source mix at 3 samples:
+
+| condition | r3 s/unit (summed over 2 workers) | r3 tokens/unit | held-out shard-hours |
+| --- | --- | --- | --- |
+| B1 | 8.3 | 8,017 | 1.10 |
+| H0 | 7.3 | 8,521 | 0.95 |
+| H2 | 8.0 | 9,562 | 1.03 |
+| H3 | 10.2 | 10,394 | 1.30 |
+| DISCARD | 8.7 | 9,220 | 1.12 |
+| H1 | 9.0 | 11,690 | 1.16 |
+| H4 | 9.1 | 18,443 | 1.17 |
+| B2 | 15.8 | 2,708 | 2.06 |
+| B3 | 3.5 | 268 | 0.46 |
+
+| set | units | shard-hours | plus setup (install, serve, smoke, held-out smoothing) | compute units at 12–13/h |
+| --- | --- | --- | --- | --- |
+| **primary 5 (approved)** | 4,500 | 5.5 | **≈ 5.6–5.8 A100-hours** | **≈ 67–75** |
+| all 9 (not planned) | 8,100 | 10.3 | ≈ 10.5–10.6 A100-hours | ≈ 126–138 |
+
+r3 used 3.65 GPU-hours and 44.7 compute units (12.2 per hour). The primary run fits one
+Colab session with `SESSION_BUDGET_H = 10`. `SHARDS = 3` gives about 1.9 hours per shard,
+so a disconnect costs little. The nine-condition run would need more than Colab Pro's 100
+monthly units and probably two sessions. The setup time repeats after a reconnect.
+
+### CPU dry run of the held-out path
+
+`scripts/local_fake_dry_run.py --heldout` runs the r4 path end to end on 5 held-out tasks
+against an in-process fake endpoint. It covers the guarded smoothing, the frozen detector,
+`run_final` with the real preregistration, the refusal of `--force`, the report and the
+confirmatory analysis. The fake endpoint writes a constant stub, so every pass rate is 0. See
+[`results/runs/r4-local-dry-run/README.md`](results/runs/r4-local-dry-run/README.md).
