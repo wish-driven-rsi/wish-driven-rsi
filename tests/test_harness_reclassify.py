@@ -215,3 +215,45 @@ def test_reclassify_ignores_units_outside_the_manifest_configuration(tmp_path):
     assert {path: path.read_bytes() for path in paths} == before
     manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
     assert [entry["unit"] for entry in manifest["reclassified_units"]] == ["H0/1/t/a"]
+
+
+def test_reclassify_second_run_rebuilds_a_result_missing_from_results_jsonl(tmp_path):
+    run = _write_run(tmp_path)
+    reclassify_run(run)
+    results = run / "results.jsonl"
+    rows = results.read_text(encoding="utf-8").splitlines()
+    results.write_text("\n".join(rows[:1]) + "\n", encoding="utf-8")
+
+    result = reclassify_run(run)
+
+    assert result["reclassified"] == []
+    assert len(results.read_text(encoding="utf-8").splitlines()) == len(rows)
+    assert result["missing"] == []
+
+
+def test_reclassify_second_run_writes_nothing_on_a_consistent_run(tmp_path):
+    run = _write_run(tmp_path)
+    reclassify_run(run)
+    stamps = {p: p.stat().st_mtime_ns for p in run.rglob("*") if p.is_file()}
+    contents = _snapshot(run)
+    reclassify_run(run)
+    assert {p: p.stat().st_mtime_ns for p in run.rglob("*") if p.is_file()} == stamps
+    assert _snapshot(run) == contents
+
+
+def test_reclassify_fails_when_a_converted_unit_cannot_be_read_back(tmp_path, monkeypatch, capsys):
+    run = _write_run(tmp_path)
+    original = reclassify_module._stored_unit_records
+
+    def drop_reclassified(output_dir, config, digest):
+        return [u for u in original(output_dir, config, digest) if not u.get("reclassified")]
+
+    monkeypatch.setattr(reclassify_module, "_stored_unit_records", drop_reclassified)
+
+    assert main([str(run)]) == 1
+    assert "H0/1/t/a" in capsys.readouterr().err
+    # The migration is already on disk, so a rerun with a healthy reader repairs results.
+    monkeypatch.undo()
+    assert main([str(run)]) == 0
+    rows = (run / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    assert any('"context_cap_hit": true' in row for row in rows)

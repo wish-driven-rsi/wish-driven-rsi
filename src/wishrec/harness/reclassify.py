@@ -29,7 +29,10 @@ counts, refreshes ``units_completed``/``status`` and lists the units under
 rerun ``python -m wishrec.harness.report RUN_DIR`` to refresh them.
 
 The tool is idempotent: a rewritten unit no longer has an ``api_error``, and a unit
-already listed in the manifest is not counted again, so a second invocation writes nothing.
+already listed in the manifest is not counted again.  Every non-dry run rebuilds
+``results.jsonl`` and reconciles the manifest but writes only files whose content changes,
+so a second invocation on a consistent run writes nothing; it exits 1 if a reclassified
+unit is absent from the rebuilt results.
 """
 
 from __future__ import annotations
@@ -37,9 +40,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 
-from .config import atomic_write_json, utc_now_iso
+from .config import atomic_write_json, atomic_write_text, utc_now_iso
 from .llm import is_context_overflow
 from .runner import _stored_unit_records, write_results_jsonl
 
@@ -175,26 +179,38 @@ def _update_manifest(manifest: dict, new_units: list[dict], stored: int) -> dict
     planned = manifest.get("units_planned", manifest.get("planned_units"))
     if manifest.get("status") in ("complete", "partial") and isinstance(planned, int):
         manifest["status"] = "complete" if stored >= planned else "partial"
-    manifest["reclassified_units"] = [
-        *(manifest.get("reclassified_units") or []),
-        *(
-            {
-                "unit": _unit_name(unit),
-                "path": unit["_path"],
-                "api_error": unit["reclassified"]["api_error"],
-                "at": unit["reclassified"]["at"],
-            }
-            for unit in new_units
-        ),
-    ]
+    if new_units or "reclassified_units" in manifest:
+        manifest["reclassified_units"] = [
+            *(manifest.get("reclassified_units") or []),
+            *(
+                {
+                    "unit": _unit_name(unit),
+                    "path": unit["_path"],
+                    "api_error": unit["reclassified"]["api_error"],
+                    "at": unit["reclassified"]["at"],
+                }
+                for unit in new_units
+            ),
+        ]
     return manifest
+
+
+def _results_text(records: list[dict]) -> str:
+    """Return the exact ``results.jsonl`` text the runner's writer produces for ``records``."""
+    with tempfile.TemporaryDirectory() as scratch:
+        write_results_jsonl(Path(scratch), records)
+        return (Path(scratch) / "results.jsonl").read_text(encoding="utf-8")
 
 
 def reclassify_run(run_dir: Path, *, dry_run: bool = False) -> dict:
     """Reclassify the legacy context-overflow units of ``run_dir``; return what changed.
 
     Returns ``{"reclassified": [unit keys rewritten (or, with dry_run, to rewrite)],
-    "recorded": [unit keys newly listed in the manifest], "results_rows": int | None}``.
+    "recorded": [unit keys newly listed in the manifest], "results_rows": int | None,
+    "missing": [reclassified unit keys absent from the rebuilt results]}``.
+
+    Every non-dry call rebuilds ``results.jsonl`` and reconciles the manifest, but writes
+    a file only if its content would change, so a call on a consistent run writes nothing.
     """
     run_dir = Path(run_dir)
     manifest_path = run_dir / "manifest.json"
@@ -226,16 +242,28 @@ def reclassify_run(run_dir: Path, *, dry_run: bool = False) -> dict:
         "reclassified": [_unit_name(unit) for _, unit in rewrites],
         "recorded": [_unit_name(unit) for unit in new_units],
         "results_rows": None,
+        "missing": [],
     }
-    if dry_run or not new_units:
+    if dry_run:
         return result
 
     for path, unit in rewrites:
         atomic_write_json(path, unit)
     records = _stored_unit_records(run_dir, config, digest)
-    write_results_jsonl(run_dir, records)
-    atomic_write_json(manifest_path, _update_manifest(manifest, new_units, len(records)))
+    results_path = run_dir / "results.jsonl"
+    text = _results_text(records)
+    if not results_path.is_file() or results_path.read_text(encoding="utf-8") != text:
+        atomic_write_text(results_path, text)
+    updated = _update_manifest(manifest, new_units, len(records))
+    if updated != manifest:
+        atomic_write_json(manifest_path, updated)
     result["results_rows"] = len(records)
+    # A converted unit the rebuild could not read back would silently vanish from the
+    # results; surface it so the caller can fail loudly and a rerun can repair it.
+    stored = {_unit_name(unit) for unit in records}
+    result["missing"] = [
+        _unit_name(unit) for unit in reclassified_on_disk if _unit_name(unit) not in stored
+    ]
     return result
 
 
@@ -263,14 +291,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"reclassified {len(units)} unit(s) as context caps")
     for name in units:
         print(f"  {name}")
+    if result["missing"]:
+        print(
+            "error: reclassified unit(s) missing from the rebuilt results.jsonl "
+            "(unreadable?); rerun after fixing: " + ", ".join(result["missing"]),
+            file=sys.stderr,
+        )
+        return 1
     if result["results_rows"] is not None:
         print(
             f"rebuilt {run_dir / 'results.jsonl'} ({result['results_rows']} rows) and updated "
             f"{run_dir / 'manifest.json'}; rerun `python -m wishrec.harness.report {run_dir}` "
             "to refresh summary.json and report.md"
         )
-    elif not args.dry_run:
-        print("nothing to change")
     return 0
 
 
