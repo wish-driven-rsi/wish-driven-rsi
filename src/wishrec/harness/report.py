@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 from ..config import FIELD_LABELS, LEVELS_DIR, REPO_ROOT
@@ -212,16 +213,29 @@ def _gpu_time_shard_seconds(run_dir: Path) -> float:
         return 0.0
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return 0.0
     if not isinstance(data, dict):
         return 0.0
-    if data.get("pilot_shard_hours") is not None:
-        return float(data["pilot_shard_hours"]) * 3600.0
+    hours = _finite_number(data.get("pilot_shard_hours"))
+    if hours is not None:
+        return hours * 3600.0
     seconds = data.get("shard_seconds")
     if isinstance(seconds, dict):
-        return sum(float(value or 0.0) for value in seconds.values())
+        values = [_finite_number(value) for value in seconds.values()]
+        if values and all(v is not None for v in values):
+            total = sum(v for v in values if v is not None)
+            if math.isfinite(total):
+                return total
     return 0.0
+
+
+def _finite_number(value: object) -> float | None:
+    """``value`` as a finite float, or None if absent, non-numeric or NaN/inf."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
 
 
 def build_report(run_dirs: list[Path], *, tasks_path: Path | None = None) -> dict:

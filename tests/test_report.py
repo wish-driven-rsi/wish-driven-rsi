@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from wishrec.harness.report import build_report, main, render_report
 
 
@@ -285,3 +287,27 @@ def test_wall_clock_prefers_gpu_time_shard_hours_over_last_manifest(tmp_path):
     assert summary["time"]["wall_clock_h"] == 3.5
     assert summary["time"]["wall_clock_s"] == 12600.0
     assert "- Wall clock: 3.5 h" in render_report(summary)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"\xff\xfe\x00bad",  # not valid UTF-8
+        b"{not json",
+        b'{"pilot_shard_hours": "abc"}',
+        b'{"pilot_shard_hours": [1]}',
+        b'{"pilot_shard_hours": NaN}',
+        b'{"pilot_shard_hours": Infinity}',
+        b'{"shard_seconds": {"0": NaN}}',
+        b'{"shard_seconds": {"0": "x"}}',
+        b'{"shard_seconds": {"0": Infinity, "1": 5}}',
+    ],
+)
+def test_wall_clock_ignores_unusable_gpu_time(tmp_path, raw):
+    """A corrupt or non-finite gpu_time.json falls back to the manifest shard sum."""
+    tasks = _tasks_file(tmp_path)
+    baseline = build_report([_write_run(tmp_path / "base", passes=PASSES)], tasks_path=tasks)
+    run = _write_run(tmp_path / "run", passes=PASSES)
+    (run / "gpu_time.json").write_bytes(raw)
+    summary = build_report([run], tasks_path=tasks)
+    assert summary["time"]["wall_clock_s"] == baseline["time"]["wall_clock_s"]
