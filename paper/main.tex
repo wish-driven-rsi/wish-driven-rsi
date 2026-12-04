@@ -264,172 +264,231 @@ contrast in Table~\ref{tab:bootstrap}.
 
 \subsection{Measured run}
 
-The operator ran one A100-SXM4-40GB Colab session serving \texttt{Qwen/Qwen3-8B-AWQ} on vLLM
-0.34.0 at temperature 0.7 and top-$p$ 0.95. The vLLM build did not expose native tool calls
-(the endpoint rejected the native probe), so every unit used the JSON text protocol. All
-2{,}700 units completed on the 100 development tasks with no held-out task. The run used
-19{,}356{,}531 tokens (18{,}075{,}167 input, 1{,}281{,}364 output), 2.902 GPU-hours on two
-config-stable shards (1.385 h and 1.517 h), and \$0 paid API. Failures are bucketed by the
-exception the runner records, which says why a unit failed rather than only that it did.
+The main results come from run \texttt{r3-pilot}: the v2 levels, harness and detector on the
+same 100 development tasks, nine conditions and three samples as the earlier v1 run (R2b). The
+operator ran one A100-SXM4-40GB Colab session serving \texttt{Qwen/Qwen3-8B-AWQ} on vLLM 0.34.0,
+the same version as R2b, at temperature 0.7, top-$p$ 0.95 and a 16{,}384-token context. The
+vLLM build did not expose native tool calls, so every unit used the JSON text protocol. All
+2{,}700 units completed with no held-out task. The run used 23{,}646{,}785 tokens
+(22{,}118{,}806 input, 1{,}527{,}979 output) and \$0 paid API. The timed notebook steps
+(install, serving, smoke test, smoothing, detector refit and pilot shards) took 3.654
+GPU-hours, 3.503 h of it in the pilot shards; R2b's 2.902 GPU-hours counted its shards only.
+Two units, H0 sample 1 and H4 sample 0 on BigCodeBench/1097, reached the context limit after
+10 and 8 turns without a parseable tool call and never wrote a solution; they count as
+failures, like a turn-cap unit (Section~\ref{sec:harness}). Failures are bucketed by the
+exception the runner records.
 
 \subsection{Main results}
 
-Table~\ref{tab:conditions} gives all nine conditions. The specification gap is the largest
-effect: B1 passes 62.3\% and H0 52.0\%, a 10.3-point difference whose interval excludes zero.
-Targeted clarification is the only condition that recovers any of the gap at the point
-estimate: H3 passes 53.7\%, recovery 0.162. It is also the only clarification condition that
-beats another one: H3 $-$ H2 is $+9.3$ pp [$+1.7$, $+17.0$], while H2 is 7.7 points
-\emph{below} H0 (44.3\%, [$-14.3$, $-1.0$]). The targeted condition does not reach the
-ceiling and its difference from H0 is $+1.7$ pp [$-5.7$, $+9.0$], which crosses zero; H4 is
-statistically indistinguishable from H3 (H3 $-$ H4 $+2.0$ pp [$-6.3$, $+9.7$]) and from H0
-($-0.3$ pp [$-6.0$, $+5.3$]). H3$^-$ is 11.0 points below H3 (42.7\% against 53.7\%; difference $-11.0$ pp [$-18.7$, $-2.7$]),
-so knowing the answers matters more than the act of asking them, but asking generically
-appears to cost more than it gains. Part of both penalties is termination rather than wrong
-code (Section~\ref{sec:failures}): 55 H3$^-$ units and 54 H2 units end without writing a
-solution, against 1 for H3 and 9 for H0. H1 is 23.3 points below H0 (28.7\%), a result that is
-partly a protocol effect under inputs-only visible tests and partly early termination (146 of
-its 300 units never write \texttt{solution.py}). B2's five samples raise its pass
-rate to 54.7\% but its first-sample pass@1 is 51.3\% ($-0.7$ pp), so extra samples are not a
-substitute for information. B3 is a weak one-call baseline at 31.0\%.
+Table~\ref{tab:conditions} gives all nine conditions and Table~\ref{tab:bootstrap} the paired
+contrasts, with the v1 values alongside. The specification gap is the only effect the pilot
+resolves: B1 passes 66.3\% and H0 54.3\%, a difference of $+12.0$ pp [$+4.7$, $+19.3$]. Every
+other contrast crosses zero. The loop conditions all sit within three points of H0: H1 56.3\%,
+H3 55.0\%, H2 54.0\%, H3$^-$ 52.7\% and H4 51.7\%. Targeted clarification is $+0.7$ pp over H0
+[$-6.0$, $+7.3$] and $+1.0$ pp over generic clarification [$-6.0$, $+8.0$], and withholding
+its answers costs $-2.3$ pp [$-9.3$, $+4.7$]. B2's first sample passes 50.0\% ($-4.3$ pp
+[$-11.0$, $+1.7$]) and its five samples together 55.7\%; the one-call baseline B3 passes
+31.0\%. Recovery point estimates are small and unstable (H1 0.167, H3 0.056, H2 $-0.028$)
+because their denominator is a 12-point gap measured on the same tasks.
 
-The corrected run thus supports a relative claim about targeting, not a claim that targeted
-clarification closes the specification gap. H3's advantage over H2 is the first positive
-clarification result in this study; it comes while H3 asks fewer questions than H2 (2.48 vs
-2.94) and takes fewer turns (4.43 vs 6.36). The generic condition's extra interaction does not
-buy accuracy, and its extra turns may actively cost. This is consistent with the targeted
-condition converting each answer into a Requirements block and a single repair call, while H2
-spends the budget on generic prompts that may not address the missing field.
+This is a null at the pilot's resolution, not evidence of no effect. The paired intervals for
+the loop contrasts are 9--15 pp wide, so differences of about 5--7 pp in either direction are
+not resolved. The upper limits of the condition-versus-H0 intervals range from $+1.7$ pp (B2)
+to $+7.3$ pp (H3), all below the 12.0-pp point estimate of the gap: on these tasks no
+condition is likely to close the whole gap, but recovering up to about half of it is not
+excluded for H1, H2 or H3, and neither is a small harm. Extra interaction no longer costs
+accuracy but does not buy it either: H2 asks 2.96 questions and takes 7.22 turns, H1 takes
+6.78, and H3 asks 2.57 questions in 4.76 turns.
+
+The stub-finish guard fired in 165 units, all in the three conditions whose v1 contrasts were
+significant harms: 73 H1, 59 H3$^-$ and 33 H2 units each had one \texttt{finish} refused on the
+unchanged stub, and 87 of them (42, 28 and 17) went on to pass the hidden tests. Under the v1
+harness each of those finishes would have ended the episode without a solution.
 
 \begin{table}[!ht]
   \centering
   \small
-  \setlength{\tabcolsep}{4pt}
-  \begin{tabular}{@{}llrrrrr@{}}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}llrrrrrr@{}}
     \toprule
-    Condition & Description & pass@1 & pass rate & recovery & questions & turns \\
+    Condition & Description & pass@1 & pass rate & recovery & questions & turns & turn caps \\
     \midrule
-    B1 & full L0 specification, no dialogue & 0.623 & 0.623 & 1.000 & 0.00 & 4.34 \\
-    H0 & plain wish loop & 0.520 & 0.520 & 0.000 & 0.00 & 4.40 \\
-    H1 & acceptance tests first & 0.287 & 0.287 & $-2.259$ & 0.00 & 4.51 \\
-    H2 & generic clarification & 0.443 & 0.443 & $-0.743$ & 2.94 & 6.36 \\
-    H3 & detector-targeted clarification & 0.537 & 0.537 & 0.162 & 2.48 & 4.43 \\
-    H4 & sibling functions with doctests & 0.517 & 0.517 & $-0.032$ & 0.00 & 4.74 \\
-    B2 & five direct samples instead of questions & 0.513 & 0.547 & $-0.065$ & 0.00 & 5.00 \\
-    B3 & one-call baseline, wish and stub only & 0.310 & 0.310 & $-2.033$ & 0.00 & 1.00 \\
-    H3$^-$ & H3's questions, answers withheld & 0.427 & 0.427 & $-0.903$ & 2.48 & 4.09 \\
+    B1 & full L0 specification, no dialogue & 0.663 & 0.663 & 1.000 & 0.00 & 4.67 & 33 \\
+    H0 & plain wish loop & 0.543 & 0.543 & 0.000 & 0.00 & 5.01 & 47 \\
+    H1 & acceptance tests first & 0.563 & 0.563 & 0.167 & 0.00 & 6.78 & 33 \\
+    H2 & generic clarification & 0.540 & 0.540 & $-0.028$ & 2.96 & 7.22 & 39 \\
+    H3 & detector-targeted clarification & 0.550 & 0.550 & 0.056 & 2.57 & 4.76 & 31 \\
+    H4 & sibling functions with doctests & 0.517 & 0.517 & $-0.222$ & 0.00 & 4.96 & 47 \\
+    B2 & five direct samples, no questions & 0.500 & 0.557 & $-0.361$ & 0.00 & 5.00 & -- \\
+    B3 & one-call baseline, wish and stub only & 0.310 & 0.310 & $-1.944$ & 0.00 & 1.00 & -- \\
+    H3$^-$ & H3's questions, answers withheld & 0.527 & 0.527 & $-0.138$ & 2.57 & 4.87 & 38 \\
     \bottomrule
   \end{tabular}
-  \caption{Measured 100-task pilot under the corrected protocol, three samples per condition
-  and task, $n=300$ units per condition. Recovery is the fraction of the B1--H0 gap closed;
-  B2's pass rate uses all five internal samples. Source:
-  \protect\path{results/runs/r2b-pilot/report.md} and
-  \protect\path{results/runs/r2b-pilot/summary.json}.}
+  \caption{The v2 (r3) pilot: 100 development tasks, three samples per condition and task,
+  $n=300$ units per condition. Recovery is the fraction of the B1--H0 gap closed; B2's pass rate
+  uses all five internal samples; turn caps count units that reached the 12-turn limit (the two
+  context-cap units are in H0 and H4). Source: \protect\path{results/runs/r3-pilot/summary.json}
+  and \protect\path{results/runs/r3-pilot/report.md}.}
   \label{tab:conditions}
 \end{table}
 
 \begin{table}[!ht]
   \centering
   \small
-  \begin{tabular}{@{}lrr@{}}
+  \begin{tabular}{@{}lrrrr@{}}
     \toprule
-    Contrast & difference (pp) & 95\% CI (pp) \\
+    & \multicolumn{2}{c}{v2 (r3), main} & \multicolumn{2}{c}{v1 (R2b), earlier} \\
+    \cmidrule(lr){2-3}\cmidrule(l){4-5}
+    Contrast & difference & 95\% CI & difference & 95\% CI \\
     \midrule
-    B1 $-$ H0 & $+10.3$ & [$+3.0$, $+17.7$] \\
-    H2 $-$ H0 & $-7.7$ & [$-14.3$, $-1.0$] \\
-    H3 $-$ H0 & $+1.7$ & [$-5.7$, $+9.0$] \\
-    H4 $-$ H0 & $-0.3$ & [$-6.0$, $+5.3$] \\
-    H1 $-$ H0 & $-23.3$ & [$-31.3$, $-15.7$] \\
-    H3 $-$ H2 & $+9.3$ & [$+1.7$, $+17.0$] \\
-    H3 $-$ H4 & $+2.0$ & [$-6.3$, $+9.7$] \\
-    H3$^-$ (no answers) $-$ H3 & $-11.0$ & [$-18.7$, $-2.7$] \\
-    B2 $-$ H0 & $-0.7$ & [$-6.7$, $+5.0$] \\
+    B1 $-$ H0 & $+12.0$ & [$+4.7$, $+19.3$] & $+10.3$ & [$+3.0$, $+17.7$] \\
+    H2 $-$ H0 & $-0.3$ & [$-6.0$, $+5.3$] & $-7.7$ & [$-14.3$, $-1.0$] \\
+    H3 $-$ H0 & $+0.7$ & [$-6.0$, $+7.3$] & $+1.7$ & [$-5.7$, $+9.0$] \\
+    H4 $-$ H0 & $-2.7$ & [$-9.0$, $+3.7$] & $-0.3$ & [$-6.0$, $+5.3$] \\
+    H1 $-$ H0 & $+2.0$ & [$-2.3$, $+6.7$] & $-23.3$ & [$-31.3$, $-15.7$] \\
+    H3 $-$ H2 & $+1.0$ & [$-6.0$, $+8.0$] & $+9.3$ & [$+1.7$, $+17.0$] \\
+    H3 $-$ H4 & $+3.3$ & [$-4.3$, $+11.0$] & $+2.0$ & [$-6.3$, $+9.7$] \\
+    H3$^-$ (no answers) $-$ H3 & $-2.3$ & [$-9.3$, $+4.7$] & $-11.0$ & [$-18.7$, $-2.7$] \\
+    B2 $-$ H0 & $-4.3$ & [$-11.0$, $+1.7$] & $-0.7$ & [$-6.7$, $+5.0$] \\
     \bottomrule
   \end{tabular}
-  \caption{Paired task-level bootstrap, 2{,}000 resamples, seed \texttt{20261121}, mean over
-  each task's three pass@1 samples. Only B1--H0, H2--H0, H1--H0, H3--H2 and
-  H3$^-$ (no answers)--H3 exclude zero. Source: \protect\path{results/runs/r2b-pilot/bootstrap.json}.}
+  \caption{Paired task-level bootstrap in percentage points, 2{,}000 resamples, seed
+  \texttt{20261121}, mean over each task's three pass@1 samples. In v2 only B1--H0 excludes
+  zero; in v1, B1--H0, H2--H0, H1--H0, H3--H2 and H3$^-$--H3 did. Sources:
+  \protect\path{results/runs/r3-pilot/bootstrap.json} and
+  \protect\path{results/runs/r2b-pilot/bootstrap.json}.}
   \label{tab:bootstrap}
 \end{table}
 
-\subsection{Per-category analysis}
+\subsection{What the v2 fixes changed}
+\label{sec:v1v2}
 
-Table~\ref{tab:categories} groups tasks by an L0 field whose separately rendered content
-their wish omits (the prose may still mention it). The pilot does not run the separate L2$_c$
-single-field-drop conditions, so this grouping is attribution by task subset, not a controlled
-one-field deletion; tasks can carry several categories, so the task counts overlap. H3 recovery is positive on all four subsets: constraints 0.194 (57 tasks),
-signature and types 0.162 (all 100 tasks), examples 0.100 (99 tasks) and error behaviour 0.077
-(10 tasks). H2 is below H0 on every subset, which is consistent with generic questions costing
-turns without recovering the missing field. The error-behaviour subset is small (10 tasks,
-30 units), so its estimate is exploratory. The examples row is confounded by the BigCodeBench
-residual: 54 pilot tasks are BigCodeBench, whose assertion-based visible tests still expose
-worked examples even when the examples field is deleted at L3.
+The earlier v1 measurement (R2b) found the same gap but also three significant harms and one
+significant targeting effect (Table~\ref{tab:bootstrap}). Table~\ref{tab:v1v2} shows where they
+went. In v1, 281 of the 2{,}700 units ended without writing \texttt{solution.py}: 129 because
+the harness ended the episode on a reply it could not parse as a tool call, and 152 on explicit
+\texttt{finish} calls, 125 of all 281 after the inputs-only visible tests had ``passed'' on the
+unchanged stub. They were concentrated in H1, H2 and H3$^-$ (146, 54 and 55 units), exactly the
+conditions behind the v1 harms. In v2 there are 18 such units, 16 at the turn cap and 2 at the
+context cap, none ended by the harness and none after a stub-passing visible run. Those three
+conditions gain 27.7, 9.7 and 10.0 points, while every other condition moves by at most 4.0
+points. The v1 harms vanish (H1$-$H0 from $-23.3$ to $+2.0$ pp, H2$-$H0 from $-7.7$ to $-0.3$,
+H3$^-$$-$H3 from $-11.0$ to $-2.3$), and so does the v1 targeting effect: H3$-$H2 shrinks from
+$+9.3$ to $+1.0$ pp because H2 improved while H3, which had one NoSolution unit in v1, barely
+moved. The gap survives at a similar size ($+10.3$ to $+12.0$ pp).
 
-The targeted condition's largest gain is on constraints, which is also the category the
-detector ranks best (AUROC 0.952), although that ranking is largely source identity
-(Section~\ref{sec:detector}): every BigCodeBench task has constraints. That is the
-encouraging pattern: when the right field is asked about and the stakeholder can supply it, H3
-recovers more than H0. The gain
-is still partial: on constraints H3 passes 48.5\% against H0 45.0\% and B1 63.2\%, so most of
-the subset's specification gap remains. On examples and error behaviour the subset estimates
-are smaller, and the error subset cannot carry much weight.
+This comparison is not a controlled ablation. Between the runs the harness, the parser (and
+hence some wishes and specifications), the split's train set, the smoothed wishes and the
+detector all changed, and the two runs are independent samples, so a few points of movement,
+such as B1's $+4.0$, cannot be attributed to any one fix. The pattern is nonetheless specific:
+the large changes occur where early termination was concentrated. It is consistent with the
+v1 harms and the v1 H3-over-H2 effect being artifacts of the termination and stub-finish
+behaviour that v2 fixed, rather than properties of acceptance-test-first, generic or
+answer-withheld dialogue.
+
+\begin{table}[!ht]
+  \centering
+  \small
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    & \multicolumn{3}{c}{pass@1} & \multicolumn{2}{c}{NoSolution units} \\
+    \cmidrule(lr){2-4}\cmidrule(l){5-6}
+    Condition & v1 (R2b) & v2 (r3) & change (pp) & v1 & v2 \\
+    \midrule
+    B1 & 0.623 & 0.663 & $+4.0$ & 10 & 2 \\
+    H0 & 0.520 & 0.543 & $+2.3$ & 9 & 4 \\
+    H1 & 0.287 & 0.563 & $+27.7$ & 146 & 3 \\
+    H2 & 0.443 & 0.540 & $+9.7$ & 54 & 3 \\
+    H3 & 0.537 & 0.550 & $+1.3$ & 1 & 0 \\
+    H4 & 0.517 & 0.517 & $0.0$ & 6 & 2 \\
+    B2 & 0.513 & 0.500 & $-1.3$ & 0 & 0 \\
+    B3 & 0.310 & 0.310 & $0.0$ & 0 & 0 \\
+    H3$^-$ & 0.427 & 0.527 & $+10.0$ & 55 & 4 \\
+    \bottomrule
+  \end{tabular}
+  \caption{The same 100 pilot tasks under v1 and v2. NoSolution units never wrote
+  \texttt{solution.py}. Sources: \protect\path{results/runs/r2b-pilot/summary.json},
+  \protect\path{results/runs/r3-pilot/summary.json},
+  \protect\path{results/analysis/nosolution_causes.json} and
+  \protect\path{results/analysis-r3/nosolution_causes.json}.}
+  \label{tab:v1v2}
+\end{table}
+
+\subsection{Per-category and per-source analysis}
+
+Table~\ref{tab:categories} groups tasks by an L0 field their wish omits. The pilot does not run
+the separate L2$_c$ single-field-drop conditions, so this grouping is attribution by task
+subset, not a controlled one-field deletion. Under v2 the category subsets coincide with
+sources: the 54 pilot tasks with constraints are exactly the 54 BigCodeBench tasks, the 10 with
+error behaviour are all BigCodeBench, and examples and signature/types cover all 100 tasks (in
+v1, three MBPP+ pilot tasks carried constraints and one HumanEval+ task had no examples). The
+per-category rows therefore measure BigCodeBench against the whole pilot, and we add per-source
+rows.
+
+The gap is mostly a BigCodeBench and HumanEval+ gap. On BigCodeBench B1 passes 67.3\% against
+48.1\% for H0, and H3 recovers 0.064 of that 19-point gap (49.4\%, the same as H2), so the
+subset where the stakeholder holds the most deleted information keeps nearly all of it. On the
+12 HumanEval+ tasks the gap is 25 points (30 of 36 units against 21 of 36) and H2 is the best loop
+condition (72.2\%), but 36 units per condition make that exploratory. On MBPP+ the full
+specification does not help at all: B1 passes 58.8\% against 62.7\% for H0. The error-behaviour
+subset has the largest point recovery (0.154) and H4 is highest there (50.0\%), but with 10
+tasks these are differences of two or three units out of 30. The examples row is confounded by
+BigCodeBench's assertion-based visible tests. The v1 pattern, positive H3 recovery on every
+subset with H2 below H0 on every subset, does not replicate.
 
 \begin{table}[!ht]
   \centering
   \small
   \begin{tabular}{@{}lrrrrrrr@{}}
     \toprule
-    Category & tasks & B1 & H0 & H2 & H3 & H4 & H3 recovery \\
+    Subset & tasks & B1 & H0 & H2 & H3 & H4 & H3 recovery \\
     \midrule
-    signature and types & 100 & 0.623 & 0.520 & 0.443 & 0.537 & 0.517 & 0.162 \\
-    examples & 99 & 0.623 & 0.522 & 0.448 & 0.532 & 0.522 & 0.100 \\
-    constraints & 57 & 0.632 & 0.450 & 0.380 & 0.485 & 0.450 & 0.194 \\
-    error behaviour & 10 & 0.833 & 0.400 & 0.367 & 0.433 & 0.467 & 0.077 \\
+    signature and types & 100 & 0.663 & 0.543 & 0.540 & 0.550 & 0.517 & 0.056 \\
+    examples & 100 & 0.663 & 0.543 & 0.540 & 0.550 & 0.517 & 0.056 \\
+    constraints & 54 & 0.673 & 0.481 & 0.494 & 0.494 & 0.463 & 0.064 \\
+    error behaviour & 10 & 0.833 & 0.400 & 0.400 & 0.467 & 0.500 & 0.154 \\
+    \midrule
+    BigCodeBench & 54 & 0.673 & 0.481 & 0.494 & 0.494 & 0.463 & 0.064 \\
+    HumanEval+ & 12 & 0.833 & 0.583 & 0.722 & 0.583 & 0.556 & 0.000 \\
+    MBPP+ & 34 & 0.588 & 0.627 & 0.549 & 0.627 & 0.588 & -- \\
     \bottomrule
   \end{tabular}
-  \caption{Pass rates on the subset of pilot tasks whose L0 carries each category (the
-  separately rendered field is absent at L3, though the prose may mention it). Categories
-  overlap and the nine-condition pilot does not run separate L2$_c$ conditions. Source:
-  \protect\path{results/runs/r2b-pilot/summary.json}, \texttt{by\_category}; the same
-  grouping is mirrored in \protect\path{results/runs/r2b-pilot/bootstrap.json}.}
+  \caption{Pass@1 on pilot subsets in v2. Category rows group tasks whose L0 carries the field
+  (deleted at L3); categories overlap and the pilot runs no L2$_c$ conditions. Source rows
+  split the pilot by benchmark. Recovery is undefined on MBPP+, where B1 is below H0. Sources:
+  \protect\path{results/runs/r3-pilot/summary.json} (\texttt{by\_category}) and
+  \protect\path{results/runs/r3-pilot/results.jsonl} grouped by task-key prefix.}
   \label{tab:categories}
 \end{table}
 
 \subsection{Detector results}
 \label{sec:detector}
 
-Table~\ref{tab:detector} gives five-fold out-of-fold detection on the 500 smoothed train
-wishes. Intent and signature/types are positive on all 500 train tasks, so their AUROC is
-undefined; the detector is effectively a three-label head with 293 constraints, 491 examples
-and 85 error-behaviour positives. The encoder reaches macro-F1 0.792 (0.654 over the three
-varying labels), AUROC 0.632 on examples, 0.952 on constraints and 0.744 on error behaviour,
-with Brier 0.0439 and ECE 0.0142. TF-IDF is close on the aggregate (macro-F1 0.789, varying
-0.648) and on examples/constraints (0.871/0.947), while the encoder wins on error behaviour
-(0.744 vs 0.695); calibration is comparable (Brier 0.0470 vs 0.0439). The encoder's practical
-advantage is that it scores a raw wish without a task-specific lexical model, not that it wins
-every metric.
+Table~\ref{tab:detector} gives five-fold out-of-fold detection on the 500 smoothed v2 train
+wishes. Intent and signature/types are positive on all 500, so their AUROC is undefined. The
+encoder reaches macro-F1 0.819 (0.699 over the three varying labels), AUROC 0.981 on
+constraints and 0.790 on error behaviour, with Brier 0.0298 and ECE 0.0094; the v1 refit reached
+macro-F1 0.792, but on a different train set and with the v1 labels, so the two are not a
+like-for-like comparison. TF-IDF is close on the aggregate (macro-F1 0.802) and on constraints
+(0.982), while the encoder is ahead on error behaviour (0.790 against 0.745).
 
-A stronger baseline than the global prior shows what the detector learns. A predictor that
-only knows the source benchmark, fit as per-source label rates on each outer training fold,
-matches or beats the encoder: AUROC 0.963 against 0.952 on constraints, 0.921 against 0.632 on
-examples and 0.722 against 0.744 on error behaviour. The labels are largely determined by
-source: every BigCodeBench train task has constraints and examples, and 30\% have error
-behaviour, against 17\% and 8\% constraints for HumanEval+ and MBPP+. Within a single source
-the encoder is near chance wherever there are enough positives to measure: constraints AUROC
-0.468 on HumanEval+ (10 of 60 positive) and 0.534 on MBPP+ (14 of 171), and error behaviour
-0.516 on BigCodeBench (80 of 269). The HumanEval+ and MBPP+ error-behaviour subsets have only 4
-and 1 positives, so their AUROCs (0.728 and 0.906) are inconclusive. Centring the
-encoder's scores by source leaves AUROC between 0.44 and 0.58. The detector therefore learns
-source-conditional priors, not which requirement a particular wish leaves out. H3's questions
-are still sensible, since asking a BigCodeBench task about its constraints is correct, but this
-evidence does not show per-wish silence detection.
+The examples AUROC is uninformative. Under v2, 499 of the 500 train tasks carry examples, so
+that AUROC rests on one negative. Platt calibration fitted on folds with at most one negative
+inverts the ranking (calibrated AUROC 0.189, raw 0.724), and F1 0.999 reflects the base rate.
 
-Error behaviour remains the weak label: 85 positives in the 500 train tasks, average
-precision 0.315, and F1 at the deployed 0.5 threshold is 0.046 because calibrated
-probabilities stay near the 17\% base rate. AUROC and average precision are the informative
-ranking metrics for that label. Examples are nearly constant (491/500 positive, prevalence
-0.982), so its AUROC is computed from only 9 negatives and is not informative; F1 0.991 mostly
-reflects the base rate. The H3 policy selects constraints on 70\% of tasks and
-error behaviour on 37\%; intent is never selected.
+The source-only baseline, fit as per-source label rates on each outer training fold, shows how
+much of the rest is source identity. Under v2 the constraints label is nearly a source
+indicator: every BigCodeBench train task has constraints, against 12.5\% of HumanEval+ and none
+of MBPP+. The source-only predictor reaches constraints AUROC 0.994, above the encoder's 0.981.
+Error behaviour is the one label where the encoder beats it (0.790 against 0.730), and the
+encoder keeps some ranking within a source: AUROC 0.654 on BigCodeBench (68 of 256 positive)
+and, after centring its raw scores by source, 0.637 for error behaviour and 0.663 for
+constraints. Within HumanEval+ the constraints AUROC is 0.623 on 9 positives. This is weak
+per-wish signal on top of a mostly source-conditional prior. H3's questions remain sensible,
+since asking a BigCodeBench task about constraints is correct, but the evidence does not show
+reliable per-wish silence detection. Error behaviour remains the hard label: 71 positives,
+average precision 0.468, and F1 0.154 at the 0.5 threshold because calibrated probabilities
+stay near its 14.2\% base rate.
 
 \begin{table}[!ht]
   \centering
@@ -439,84 +498,57 @@ error behaviour on 37\%; intent is never selected.
     \toprule
     Method & macro-F1 & macro-F1 (varying) & AUROC ex. & AUROC cons. & AUROC err. & Brier & ECE \\
     \midrule
-    Prior & 0.746 & 0.577 & 0.251 & 0.442 & 0.472 & 0.0806 & 0.0096 \\
-    TF-IDF & 0.789 & 0.648 & 0.871 & 0.947 & 0.695 & 0.0470 & 0.0131 \\
-    Encoder & 0.792 & 0.654 & 0.632 & 0.952 & 0.744 & 0.0439 & 0.0142 \\
-    Source only & -- & -- & 0.921 & 0.963 & 0.722 & -- & -- \\
+    Prior & 0.738 & 0.564 & 0.099 & 0.455 & 0.421 & 0.0749 & 0.0000 \\
+    TF-IDF & 0.802 & 0.670 & 0.688 & 0.982 & 0.745 & 0.0324 & 0.0058 \\
+    Encoder & 0.819 & 0.699 & 0.189 & 0.981 & 0.790 & 0.0298 & 0.0094 \\
+    Source only & -- & -- & 0.876 & 0.994 & 0.730 & -- & -- \\
     \bottomrule
   \end{tabular}
-  \caption{Five-fold out-of-fold detection on the 500 smoothed train tasks. ``Varying'' averages
-  examples, constraints and error behaviour; intent and signature/types are positive on every
-  task, so their AUROC is undefined. ``Source only'' predicts each label's rate in the task's
+  \caption{Five-fold out-of-fold detection on the 500 smoothed v2 train tasks. ``Varying''
+  averages examples, constraints and error behaviour. The examples AUROCs rest on a single
+  negative and are not informative. ``Source only'' predicts each label's rate in the task's
   source benchmark, fit on the same outer folds; only its ranking metrics are computed. Sources:
-  \protect\path{results/runs/r2b-pilot/detector-smoothed/metrics.json} and
-  \protect\path{results/analysis/source_baseline.json}.}
+  \protect\path{results/detector-smoothed-v2/metrics.json} and
+  \protect\path{results/analysis-r3/source_baseline.json}.}
   \label{tab:detector}
 \end{table}
 
 \subsection{Failure analysis and interpretation}
 \label{sec:failures}
 
-Across all 2{,}700 units there are 1{,}263 passes and 1{,}437 failures under the any-sample
-rule used for pass rate (1{,}253 under first-sample pass@1). The failure buckets are dominated
-by \texttt{AssertionError} (858, 59.7\%), followed by \texttt{NoSolution} (281,
-19.6\%), \texttt{TypeError} (92, 6.4\%), \texttt{ValueError} (63, 4.4\%) and
-\texttt{AttributeError} (61, 4.2\%). The assertion bucket is a wrong implementation that ran;
-only 26 units time out and 8 end in \texttt{XMLSyntaxError}.
+Across all 2{,}700 v2 units there are 1{,}431 passes and 1{,}269 failures under the any-sample
+rule used for pass rate (1{,}286 failures under first-sample pass@1). The failures are wrong
+code that ran: \texttt{AssertionError} accounts for 966 (76.1\%), followed by
+\texttt{TypeError} (87, 6.9\%), \texttt{AttributeError} (64, 5.0\%), \texttt{ValueError}
+(62, 4.9\%) and timeouts (29, 2.3\%). \texttt{NoSolution}, 19.6\% of v1 failures, is 18 units
+(1.4\%): 16 reached the turn cap and 2 the context cap without writing a solution
+(Section~\ref{sec:v1v2}). Unlike v1, the v2 contrasts are therefore about the code the agent
+wrote, not about when an episode stopped.
 
-The runner's \texttt{NoSolution} bucket means the agent never wrote \texttt{solution.py}, and
-it is not semantic failure (Table~\ref{tab:nosolution}). In 129 of the 281 units the pilot
-harness ended the episode on a reply it could not parse as a tool call: malformed tool JSON
-(57), output truncated at the token limit (14) or prose (58). The other 152 were explicit
-\texttt{finish} calls, and 125 of the 281 had seen the inputs-only visible tests, which print
-outputs without asserting, ``pass'' on the unchanged stub. Both mechanisms concentrate in
-H1, H2 and H3$^-$, so the H1$-$H0, H2$-$H0, H3$^-$$-$H3 and H3$-$H2 contrasts partly measure
-when an episode stops rather than what the agent recovered. Excluding the harness-terminated
-units moves H1 from 0.287 to 0.381 and H2 from 0.443 to 0.477; this is a descriptive
-sensitivity check, not a corrected estimate, because the excluded units are not missing at
-random. The harness has since been changed to return feedback on an unparseable reply instead
-of ending the episode; the committed pilot predates that change.
+One task shows a failure mode the bucket counts hide. On BigCodeBench/1097 (``Clean the
+specified text by removing URLs, stopwords, and punctuation'') H0 failed all three samples
+without writing a solution. In two samples the model kept emitting a \texttt{write\_file}
+call whose JSON had an invalid \texttt{\textbackslash} escape (a regular expression inside a
+JSON string), received corrective feedback every turn and ended at the turn cap; in the third
+every reply was cut off at the token limit until the prompt outgrew the context, as in the H4
+context-cap unit. H3 passed all three samples in three turns each. That
+difference is transport robustness, not requirement recovery. The same H3 episode also shows
+the stakeholder going beyond L0: asked about constraints, it answered with an empty-input rule
+and handling of non-ASCII characters that the specification does not state, and asked for an
+example it invented one instead of quoting the L0 doctest. Answers that are plausible but not
+in the specification can help or mislead, and the pilot does not measure which.
 
-\begin{table}[!ht]
-  \centering
-  \small
-  \begin{tabular}{@{}lrrrrrr@{}}
-    \toprule
-    Condition & NoSolution & unparsed reply & explicit finish & stub ``passed'' & pass@1 & excl.\ unparsed \\
-    \midrule
-    H1 & 146 & 74 & 72 & 76 & 0.287 & 0.381 \\
-    H3$^-$ & 55 & 8 & 47 & 47 & 0.427 & 0.438 \\
-    H2 & 54 & 21 & 33 & 2 & 0.443 & 0.477 \\
-    B1 & 10 & 10 & 0 & 0 & 0.623 & 0.645 \\
-    H0 & 9 & 9 & 0 & 0 & 0.520 & 0.536 \\
-    H4 & 6 & 6 & 0 & 0 & 0.517 & 0.527 \\
-    H3 & 1 & 1 & 0 & 0 & 0.537 & 0.538 \\
-    \midrule
-    Total & 281 & 129 & 152 & 125 & & \\
-    \bottomrule
-  \end{tabular}
-  \caption{Why loop units ended without a solution (B2 and B3 have none). ``Unparsed reply''
-  is malformed tool JSON, truncated output or prose, on which the pilot harness ended the
-  episode; ``stub passed'' counts NoSolution units whose inputs-only visible tests passed on
-  the unchanged stub. The last column recomputes pass@1 without the unparsed-reply units, as a
-  descriptive sensitivity check. Source: \protect\path{results/analysis/nosolution_causes.json}.}
-  \label{tab:nosolution}
-\end{table}
-
-The corrected negative and positive results should be read together. Targeting is doing
-something: H3 beats H2 and recovers 16\% of the measured gap, and H3$^-$ is clearly below H3,
-so the dialogue channel matters, although 47 of H3$^-$'s 55 NoSolution units had seen the
-stub pass its visible tests, so part of that gap is termination behaviour rather than the
-value of the answers. It is not doing enough: H3 is within 1.7 points of H0 and
-2.0 points of H4, and both intervals cross zero. Three mechanisms are plausible. First, the
-categories the detector ranks best may be the ones the model can already partly infer from the
-stub and visible tests, so the marginal value of an answer is limited. Second, H3 compiles its
-answers into a Requirements block and one repair call, while H2 can keep asking and iterating
-for up to five questions; the generic condition's 6.36 turns are not buying accuracy and may
-be adding noise. Third, the weakest category, error behaviour, has only 10 tasks in the
-pilot, so the subset that most needs targeted clarification is the least powered. The full
-study should separate these mechanisms with L2$_c$ conditions, a larger error-behaviour
-sample, and the parser/visible-test fixes now in place.
+Read together, the v2 results say that the specification gap is real and that none of the
+measured ways of getting information back, asking generically, asking where the detector
+points, writing acceptance tests or showing sibling functions, recovers a measurable part of
+it on 100 tasks. Three explanations remain open. First, the gap is concentrated in BigCodeBench,
+where the deleted fields are library-level details such as required modules, return objects and
+raised exceptions; one short answer per category may not carry enough of them. Second, the
+stakeholder answers from L0 but, as above, also paraphrases and invents, which can dilute the
+recovered information. Third, the pilot is small: intervals of 9--15 pp cannot resolve the
+partial recovery that targeted questions might plausibly deliver. The full study should
+separate these with L2$_c$ conditions, a stakeholder that quotes the specification, and the
+held-out tasks.
 
 \section{Limitations}
 \label{sec:limitations}
@@ -577,7 +609,7 @@ implemented.
 
 \textbf{Episode termination.} The pilot harness ended an episode on any reply without a
 parseable tool call, and inputs-only visible tests pass on the unchanged stub. Together these
-produce 281 NoSolution units concentrated in H1, H2 and H3$^-$ (Table~\ref{tab:nosolution}), so
+produce 281 NoSolution units concentrated in H1, H2 and H3$^-$ (Table~\ref{tab:v1v2}), so
 contrasts involving those conditions mix requirement recovery with termination behaviour. A
 re-run with the corrected loop is needed to separate them.
 
@@ -633,7 +665,7 @@ All empirical numbers in this report come from the corrected run under
         executed notebook.
 \end{itemize}
 
-The NoSolution breakdown in Table~\ref{tab:nosolution} comes from
+The NoSolution breakdown in Table~\ref{tab:v1v2} comes from
 \path{results/analysis/nosolution_causes.json} and the source-only detector baseline in
 Table~\ref{tab:detector} from \path{results/analysis/source_baseline.json}, both produced from
 committed artifacts by \texttt{make analysis}.
