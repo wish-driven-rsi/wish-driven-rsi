@@ -33,27 +33,26 @@
 A wish-driven coding agent receives an intent and builds an artifact. When the wish leaves a
 requirement implicit, the program can run, pass the tests the user remembered to mention, and
 still violate what the user meant. We mechanically degrade benchmark specifications into
-wishes by deleting four of the five requirement fields, train a small \emph{silence detector} to predict
-which categories a wish leaves implicit, and use those predictions to target clarification
-questions. This report measures the design on a 100-task development pilot under the
-corrected protocol: for HumanEval+ the whole docstring prose before the examples is the intent
-(MBPP+ keeps only its first sentence),
-HumanEval+/MBPP+ visible tests show inputs and observed output without expected values, and
-BigCodeBench visible tests remain assertion-based. The run is nine conditions, three samples
-per task, 2{,}700 units, one A100-SXM4-40GB session, 2.902 GPU-hours and \$0 paid API. The
-specification gap is real: the full-specification ceiling B1 passes 62.3\% against 52.0\% for
-the plain wish loop H0 (+10.3 percentage points, 95\% paired task-level bootstrap CI
-[+3.0, +17.7]). Targeted clarification H3 is the only condition that recovers any of the gap
-at the point estimate (53.7\%, recovery 0.16) and it beats generic questioning H2 (44.3\%)
-by +9.3 pp [+1.7, +17.0]; but it does not beat the ceiling or sibling-function context H4
-(51.7\%), and its difference from H0 (+1.7 pp [$-5.7$, $+9.0$]) crosses zero. Generic
-questions hurt ($-7.7$ pp), withholding H3's answers hurts ($-11.0$ pp), acceptance tests
-first is catastrophic ($-23.3$ pp), and the one-call baseline is weak (31.0\%); these three
-penalties are partly episodes that end without a solution rather than wrong code. The detector
-is a usable ranker but not a solved component (macro-F1 0.792; AUROC 0.952 constraints,
-0.744 error behaviour, 0.632 examples), and a baseline that only knows the source benchmark
-matches it, so its ranking largely reflects which benchmark a task comes from. We state the corrected protocol, the per-category and
-failure evidence, and the limits of a 100-task, single-session pilot.
+wishes by deleting four of the five requirement fields, train a small \emph{silence detector}
+to predict which categories a wish leaves implicit, and use those predictions to target
+clarification questions. This report measures the design on a 100-task development pilot:
+nine conditions, three samples per task, 2{,}700 units, Qwen3-8B on one A100-40GB, 3.65
+GPU-hours and \$0 paid API. The main (v2) run uses a corrected parser, a hash-stable split and
+a harness that no longer ends an episode on an unparseable reply or accepts a finish on the
+unchanged stub. The specification gap is real: the full-specification ceiling B1 passes
+66.3\% against 54.3\% for the plain wish loop H0 ($+12.0$ percentage points, 95\% paired
+task-level bootstrap CI [$+4.7$, $+19.3$]). No clarification or loop condition measurably
+recovers it: detector-targeted clarification H3 is $+0.7$ pp over H0 [$-6.0$, $+7.3$] and
+$+1.0$ pp over generic questions [$-6.0$, $+8.0$], and every other loop contrast crosses zero;
+with intervals 9--15 pp wide, partial recovery is not ruled out. An earlier v1 measurement on
+the same tasks found significant harms from generic questions, acceptance tests first and
+withheld answers, and an advantage of targeted over generic questions; all four vanish in v2,
+where the early terminations concentrated in those conditions (281 units in v1, 18 in v2) are
+gone. The detector's ranking is largely source identity: a baseline that knows only the source
+benchmark matches or beats it on every label except error behaviour, and within a benchmark
+its AUROC is only 0.62--0.66. We
+report the protocol, per-category, per-source and failure evidence, the v1-to-v2 comparison,
+and the limits of a development pilot whose held-out evaluation has not yet been run.
 \end{abstract}
 
 \section{Introduction}
@@ -66,35 +65,35 @@ politeness. The design asks whether a small detector over the specification fiel
 that elicitation targeted: if the detector knows which category a wish omits, the agent can
 ask about that category instead of spending a fixed question budget on generic prompts.
 
-This report is the corrected measured version of that design. An earlier run produced a
-null for targeted clarification, but its parser took only the first docstring sentence as the
-intent, so a requirement stated later was filed as a constraint and deleted at L3, and its
-HumanEval+/MBPP+ visible tests carried expected values, so the examples field was silently
-restored. The committed levels use the corrected protocol: for HumanEval+ the intent is the whole prose block
-before the examples and later unlabelled prose is part of the request (MBPP+ intent is still
-only the first sentence of its prose), and HumanEval+/MBPP+
-visible tests print observed output instead of expected values. BigCodeBench visible tests
-stay assertion-based and are a stated residual. The same nine conditions were re-run on the
-corrected levels; this report integrates that run and recomputes every headline number from
-the committed unit traces.
+This report is the v2 measurement of that design. An earlier v1 run (R2b) on the same 100
+development tasks found the specification gap, a significant advantage of targeted over
+generic clarification, and significant harms from generic questions, acceptance tests first
+and withheld answers. Review then found defects that bear on those results. The v1 harness
+ended an episode on any reply it could not parse as a tool call, and it accepted a
+\texttt{finish} on the unchanged stub, which inputs-only visible tests ``pass''. The v1 parser
+kept only the first MBPP+ sentence as the intent, left HumanEval+ Note/Raises sentences in the
+intent while labelling them deleted, and rejected tasks through a narrow verb list. The v2
+build fixes all of these, adds a hash-stable split that keeps the pilot pinned to the same
+tasks, and re-runs the same nine conditions with the same generator and hardware. We report v2
+as the main result and v1 as the earlier measurement, and every headline number is recomputed
+from the committed unit traces.
 
-The corrected answer is more useful than the earlier null. The specification gap is real and
-about the same size: deleting the specification costs 10.3 points. Targeted clarification
-now \emph{beats} generic clarification by 9.3 points, is the only condition that recovers any
-of the gap at the point estimate, and does so while asking fewer questions and taking fewer
-turns. It still does not reach the ceiling, and its gap over H0 and H4 crosses zero, so the
-honest claim is relative: targeting is better than generic asking, not sufficient to close
-the specification gap. Generic questions actively hurt, withholding the targeted answers
-hurts more, and writing acceptance tests first from inputs-only visible tests is disastrous,
-although in all three conditions many episodes end before any solution is written
-(Section~\ref{sec:failures}). The detector's ranking is mostly source identity: a
-source-only baseline matches it, and within a benchmark it is near chance wherever there are
-enough positives to measure.
+The v2 answer is narrower than v1's. The specification gap is real and slightly larger:
+deleting the specification costs 12.0 points. None of the measured ways of getting the
+information back, generic questions, detector-targeted questions, acceptance tests first,
+sibling functions or extra samples, recovers a measurable part of it on 100 tasks; their
+intervals are too wide to rule out either a small harm or recovery of about half the gap. The
+v1 harms and the v1 targeting advantage disappear. They coincided with early terminations
+concentrated in exactly those conditions, which v2 removes, so we treat them as artifacts of
+the v1 harness and no longer claim them (Section~\ref{sec:v1v2}). The gap is concentrated in
+BigCodeBench and HumanEval+; on MBPP+ the full specification does not help. The detector's
+ranking is mostly source identity: a source-only baseline matches or beats it except on error
+behaviour, and within a benchmark its AUROC is only 0.62--0.66.
 
-The rest of the report gives the design and corrected protocol (Section~\ref{sec:approach}),
-the measured run and its results (Section~\ref{sec:experiments}), the limitations that bound
-the conclusion (Section~\ref{sec:limitations}), and the artifact map that makes each number
-traceable (Section~\ref{sec:reproduce}).
+The rest of the report gives the design and the v2 protocol (Section~\ref{sec:approach}), the
+measured run, its comparison with v1 and its analysis (Section~\ref{sec:experiments}), the
+limitations that bound the conclusion (Section~\ref{sec:limitations}), and the artifact map
+that makes each number traceable (Section~\ref{sec:reproduce}).
 
 \section{Related work}
 \label{sec:related}
@@ -619,28 +618,23 @@ recovery as a descriptive normalization, not a precise effect size.
 
 \section{Conclusion and future work}
 
-The corrected measured pilot supports one strong claim and one relative claim. The
-specification gap is real: removing the full specification costs 10.3 points, and that
-interval excludes zero. Targeted clarification beats generic clarification by 9.3 points and
-is the only condition that recovers any of the gap at the point estimate (recovery 0.16). That
-is a positive result for detector-targeted elicitation, where the earlier measurement found a
-null under a parser that deleted later prose from L3 and visible tests that restored expected
-values. But targeting does not beat the ceiling or sibling-function
-context, its differences from H0 and H4 cross zero, generic questions hurt, withholding the
-targeted answers hurts more, and acceptance tests first is catastrophic under inputs-only
-visible tests; those three penalties are partly early termination, not only wrong code. The
-detector's ranking is mostly source identity: a source-only baseline matches it and it is
-near chance within a benchmark wherever there are enough positives to measure, so per-wish
-silence detection remains an open problem.
+The v2 pilot supports one claim: the specification gap is real, 12.0 points [$+4.7$,
+$+19.3$] on 100 development tasks, and concentrated in BigCodeBench and HumanEval+. It
+supports no recovery claim. Targeted clarification, generic clarification, acceptance tests
+first, sibling-function context and extra samples all land within a few points of the plain
+wish loop, with intervals too wide to rule out either small harms or recovery of about half
+the gap. The earlier v1 measurement's significant harms and its targeted-over-generic
+advantage do not survive the v2 fixes; they coincided with early terminations that v2 removes,
+and we no longer claim them. The detector's ranking is mostly source identity, with weak
+within-source signal (AUROC 0.62--0.66), so per-wish silence detection remains open.
 
-The first step is to re-run the loop conditions with the corrected harness, which no longer
-ends an episode on an unparseable reply. The full study should then scale to the 300 held-out
-tasks with multiple seeds and sessions, add
-the L2$_c$ single-field conditions with examples truly removed, enlarge the error-behaviour
-sample, and test H5. It should also settle whether the generic-question penalty is a real
-property of generic dialogue or a turn-budget artifact by matching turns across clarification
-conditions. Until then, the defensible statement is relative: targeted questioning is better
-than generic questioning on this 100-task pilot, and the specification gap remains open.
+The pilot is a development split; the final evaluation on the 300 v2 held-out tasks has not
+been run. That evaluation should use multiple seeds and sessions and enough tasks to resolve
+differences of a few points. The full study should also add the L2$_c$ single-field
+conditions with examples truly removed from BigCodeBench's visible tests, enlarge the
+error-behaviour sample, constrain the stakeholder to answer by quoting the specification, and
+test H5. Until then the defensible statement is that the specification gap is measurable and
+that none of the tested elicitation strategies has yet been shown to close it.
 
 \section{Reproducibility and artifact map}
 \label{sec:reproduce}
