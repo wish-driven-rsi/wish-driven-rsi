@@ -25,10 +25,13 @@ artifact.
   with BCE and L2, calibrated out of fold, with a question policy that ranks calibrated
   presence times utility and asks 2–3 questions per task. The final smoothed refit is in
   `results/detector-smoothed/`.
-- **Measured pilot.** One A100-SXM4-40GB session served Qwen3-8B-AWQ on vLLM 0.34.0,
-  completed 2,700/2,700 units on the 100 development tasks, used 2.902 GPU-hours and \$0
-  paid API, and touched no held-out task. The traces, aggregates and bootstrap are in
-  `results/runs/r2b-pilot/`.
+- **Measured pilot (v2, primary).** One A100-SXM4-40GB session served Qwen3-8B-AWQ on vLLM
+  0.34.0, completed 2,700/2,700 units on the 100 development tasks, used 3.65 GPU-hours and
+  \$0 paid API, and touched no held-out task. Only B1 − H0 (+12.0 pp [+4.7, +19.3])
+  excludes zero; the v1 harms and the H3 > H2 gain do not reproduce under v2. The traces,
+  aggregates and bootstrap are in `results/runs/r3-pilot/` (levels in `results/levels-v2/`,
+  detector in `results/detector-smoothed-v2/`, analyses in `results/analysis-r3/`). The
+  earlier v1 run (2.902 GPU-hours) stays in `results/runs/r2b-pilot/`.
 - **Papers.** The accepted final milestone is 2 pages of body plus references on page 3. The
   extended measured report is `paper/main.pdf`. The submitted milestone is preserved
   byte-identically under `paper/milestone/submitted/`.
@@ -49,10 +52,14 @@ artifact.
 ## What remains
 
 The pilot is a measured development run, not the final evaluation. The remaining work is the
-300 held-out tasks with a second seed and a second session; H5, offline harness evolution;
-and a refit on corrected labels, since two of the five detector labels are near-constant.
-The headline result is relative: targeting beats generic questioning, but it does not close
-the specification gap or separate from H0 and H4 at 100 tasks.
+final held-out evaluation, which must use the v2 held-out split and the v2 detector. The v2
+held-out set is held out from every v2 fit, but it is not fresh to the project: of its 300
+tasks, 58 were v1 held-out, 112 were v1 detector-train, 52 were v1 evolution (never used)
+and 78 were not in the v1 build; none were pilot tasks. Report this with the final numbers.
+The evaluation should use a second seed and a second session. H5, offline harness evolution,
+also remains. Two of the five detector labels are near-constant. The headline result
+under v2 is that the full-specification ceiling beats the plain wish loop and no clarification
+condition separates from it at 100 tasks.
 
 ## Risks and mitigations
 
