@@ -126,7 +126,9 @@ are excluded (7 parse, 80 visible-test, 13 hidden-test failures), leaving 1{,}58
 tasks, and the split keeps 1{,}100 (156 HumanEval+, 378 MBPP+, 566 BigCodeBench) as 500
 detector-train / 200 evolution / 300 held-out plus a disjoint 100-task development pilot.
 Split version 2 orders each source's tasks by a SHA-256 hash of the seed, source, split and
-task key, so a task's assignment no longer depends on which other tasks parse, and it pins the
+task key, so a task's position depends only on the tasks that sort before it: with unchanged
+quotas, removing one task moves at most one task across each split boundary of its source
+(v1's seeded shuffle reordered the whole source). It also pins the
 pilot to the same 100 tasks as the earlier v1 run (12 HumanEval+, 34 MBPP+, 54
 BigCodeBench); the v1 build kept 132 HumanEval+, 377 MBPP+ and 591 BigCodeBench tasks from
 1{,}549 valid ones. The 300 held-out tasks were never used for training, calibration,
@@ -166,7 +168,7 @@ the raw intent (12 in v1). The detector is refit on the 500 smoothed v2 train wi
 split version 2 draws a different train set (193 of the 500 v2 train tasks were v1 train
 tasks), the v1 and v2 detectors are fit on different tasks. Smoothing keeps the wish natural without changing the mechanical deletion protocol.
 
-\subsection{Corrected visible tests}
+\subsection{Inputs-only visible tests}
 
 In both the v1 and v2 runs, HumanEval+ and MBPP+ visible tests exercise the same first three
 inputs as the source examples but print the observed output; expected values are removed. The agent
@@ -552,65 +554,65 @@ held-out tasks.
 \section{Limitations}
 \label{sec:limitations}
 
-\textbf{Pilot size and power.} The pilot uses the 100-task development split, not the 300
-held-out tasks. It has one seed base and three samples per condition; the intervals describe
-task-level uncertainty only, not model-seed or session variance. A 10-point gap is detectable,
-but a 1--2-point difference among H2, H3 and H4 is not, and the per-category error-behaviour
-subset (10 tasks) is exploratory.
+\textbf{Pilot size and power.} The pilot uses the 100-task development split; the 300 held-out
+tasks have not been run. It has one seed base and three samples per condition, and the
+intervals describe task-level uncertainty only, not model-seed or session variance. A 12-point
+gap is detectable, but the loop contrasts have intervals 9--15 pp wide, so the clarification
+null is a statement about resolution, not evidence of no effect. The HumanEval+ (12 tasks) and
+error-behaviour (10 tasks) subsets are exploratory.
+
+\textbf{v1 versus v2.} The comparison between the runs is not an ablation: the harness, the
+parser, the train split, the smoothed wishes and the detector changed together, and the runs
+are independent samples. Reading the v1 harms as termination artifacts is an interpretation
+consistent with where the changes occur, not a per-fix attribution. Split version 2 also moves
+tasks between splits: the v2 held-out set shares only 58 of its 300 tasks with the v1
+held-out set, and 106 v1 held-out tasks are v2 train tasks. The final evaluation must
+therefore use the v2 held-out split and the v2 detector.
 
 \textbf{One session, transport and GPU.} All units come from one A100-SXM4-40GB session with
-vLLM 0.34.0 and the JSON text protocol because native tool calls were unavailable on that
-build. Results may differ under native tool calling, a different vLLM build, a larger GPU or
-multiple sessions.
+vLLM 0.34.0, a 16{,}384-token context and the JSON text protocol, because native tool calls
+were unavailable on that build. The text protocol has its own failure modes, such as the JSON
+escaping and truncation failures on BigCodeBench/1097 (Section~\ref{sec:failures}). Results may
+differ under native tool calling, a different vLLM build, a larger context or multiple
+sessions.
 
-\textbf{Compute and budget.} The run used 2.902 GPU-hours on one A100-SXM4-40GB and \$0 paid
-API. The pilot is therefore a measured development run, not the final evaluation; the full
-study remains future work.
+\textbf{Compute and budget.} The timed notebook steps used 3.654 GPU-hours on one
+A100-SXM4-40GB (3.503 h in the pilot shards) and \$0 paid API. The run report's wall-clock
+line (0.06 h) is a known reporting bug; \path{gpu_time.json} is the timing record. The pilot is
+a measured development run, not the final evaluation.
 
 \textbf{Benchmark composition and the BigCodeBench residual.} BigCodeBench supplies 54 of the
-100 pilot tasks. HumanEval+ (12) and MBPP+ (34) are small and may not represent the library
-call stress case. The pool is 1{,}100 kept tasks because of the fixed split and validation
-exclusions; the held-out 300 remain unrun. BigCodeBench visible tests remain assertion-based,
-so the examples category is not fully deleted there and the examples row is confounded.
+100 pilot tasks and, under v2, every pilot task with constraints. HumanEval+ (12) and MBPP+
+(34) are small, and on MBPP+ the full specification does not raise the pass rate, so the gap
+is a property of BigCodeBench and HumanEval+ in this pilot rather than of all three
+benchmarks. BigCodeBench visible tests remain assertion-based, so the examples category is not
+fully deleted there and the examples row is confounded.
 
-\textbf{Corrected protocol and H1.} The whole-prose intent keeps later requirements in the
-wish, which is the intended correction but also means the L3 wish is less degraded than the
-name suggests. Inputs-only visible tests remove expected values for HumanEval+/MBPP+, which
-makes the H1 acceptance-test condition weak by construction: its 28.7\% is partly a protocol
-artifact, not a fair test of acceptance-test-first practice. The smoothing step falls back to
-the raw intent for 12 of 600 wishes.
+\textbf{Protocol and labels.} Parser protocol v2 removes the three v1 defects (first-sentence
+MBPP+ intent, HumanEval+ Note/Raises sentences copied into the intent, and a narrow intent verb
+list). It also sharpens the source confound: no kept MBPP+ task has a constraints field and one
+has error behaviour, so both labels are almost entirely BigCodeBench and HumanEval+ labels.
+Inputs-only visible tests mean H1's acceptance tests can check only inferred behaviour. The
+smoothing step falls back to the raw intent for 14 of 600 wishes.
 
-\textbf{Parser and labels.} The parser has three known defects, documented rather than fixed.
-(i) MBPP+ intent is still only the first sentence of the prose; later sentences become
-constraints or error behaviour and are removed at L2/L3 (31 tasks affected, e.g.\ mbppplus/607
-loses ``The function should return the matching substring, a start index and an end index''),
-so MBPP+ L3 is more degraded than the whole-prose description implies. BigCodeBench intent is the
-structured \texttt{description} field with stray argument and doctest lines moved out. (ii) For
-HumanEval+, labelled Note/Raises sentences are copied into the constraint and error-behaviour
-fields but also left in the intent, so all 19 constraint fields and all 5 error-behaviour fields
-appear verbatim in the raw parsed L3 intent (the smoothed pilot wishes may paraphrase them)
-although their labels mark them deleted; this adds label noise and makes
-HumanEval+ L3 less degraded than labelled. Eight HumanEval+ tasks with an empty examples field
-(HE/132, 137, 144, 151, 154, 158, 67, 90; two are pilot tasks) carry I/O examples inside the L3
-wish. (iii) The intent verb allow-list (return, create, write, compute, find, count, implement)
-rejects 26 HumanEval+ tasks whose prose starts ``Check\ldots'', ``Filter\ldots'', ``Add\ldots'' or
-``Calculate\ldots'', a selection effect on the task pool.
+\textbf{Stakeholder.} The temperature-0 stakeholder sees only L0 but paraphrases it and, in the
+BigCodeBench/1097 episode, invented requirements and an example (Section~\ref{sec:failures}).
+We did not audit answer faithfulness, so H2 and H3 may receive information that is not in the
+specification.
 
 \textbf{Detector and levels.} The detector is a frozen encoder with a linear probe, not a
-fine-tuned model, and the committed head uses 600 full-batch AdamW steps (learning rate 0.01,
-L2 0.3) rather than the proposal's three-epoch minibatch recipe; its aggregate edge over TF-IDF
-is small, and its error-behaviour F1 at 0.5 is low. A source-only baseline matches its AUROC
-and it is near chance within a benchmark wherever the subset is large enough to measure, so its
-scores mostly encode the task's source
-(Section~\ref{sec:detector}); outer folds are also not stratified by source. The pilot does not run the L2$_c$
-single-field-drop conditions, so per-category attribution is by task subset. H5 is not
-implemented.
+fine-tuned model, and the committed head uses 600 full-batch AdamW steps rather than the
+proposal's three-epoch minibatch recipe. Its aggregate edge over TF-IDF is small, its
+error-behaviour F1 at 0.5 is 0.154, and its examples AUROC rests on one negative. A
+source-only baseline matches or beats it except on error behaviour, and within a benchmark its
+AUROC is 0.62--0.66 (Section~\ref{sec:detector}); outer folds are not stratified by source.
+The pilot does not run the L2$_c$ single-field-drop conditions, so per-category attribution is
+by task subset. H5 is not implemented.
 
-\textbf{Episode termination.} The pilot harness ended an episode on any reply without a
-parseable tool call, and inputs-only visible tests pass on the unchanged stub. Together these
-produce 281 NoSolution units concentrated in H1, H2 and H3$^-$ (Table~\ref{tab:v1v2}), so
-contrasts involving those conditions mix requirement recovery with termination behaviour. A
-re-run with the corrected loop is needed to separate them.
+\textbf{Turn budget.} v2 no longer ends episodes early, but refused finishes and corrective
+feedback consume turns, and every loop condition hits the 12-turn cap more often than in v1
+(H0 47 units against 17). Conditions that trigger more feedback have less budget for coding,
+so contrasts still mix requirement recovery with budget use, though far less than in v1.
 
 \textbf{Recovery denominator.} Recovery uses B1 and H0 measured on the same 100 tasks, so the
 denominator is itself noisy. We report paired task-level intervals for contrasts and treat
@@ -639,33 +641,44 @@ that none of the tested elicitation strategies has yet been shown to close it.
 \section{Reproducibility and artifact map}
 \label{sec:reproduce}
 
-All empirical numbers in this report come from the corrected run under
-\path{results/runs/r2b-pilot/}:
+All main-result numbers in this report come from the v2 run under
+\path{results/runs/r3-pilot/}:
 
 \begin{itemize}
   \item \path{summary.json}, \path{report.md} and \path{results.jsonl}: 2{,}700 unit
-        records, condition aggregates, recovery, per-category grouping and failure buckets;
-  \item \path{bootstrap.json} and \path{bootstrap.md}: the paired task-level contrasts in
-        Table~\ref{tab:bootstrap} and the per-category grouping in
-        Table~\ref{tab:categories}, produced by \path{src/wishrec/harness/bootstrap.py};
+        records, condition aggregates, recovery, per-category grouping and failure buckets
+        (the per-source rows of Table~\ref{tab:categories} group \path{results.jsonl} by task
+        key);
+  \item \path{bootstrap.json} and \path{bootstrap.md}: the paired contrasts in
+        Table~\ref{tab:bootstrap}, produced by \path{src/wishrec/harness/bootstrap.py};
   \item \path{manifest.json}, \path{environment.json}, \path{endpoint.json},
-        \path{gpu_time.json} and \path{data_provenance.json}: provenance, environment,
-        transport probe, shard timing and corrected-levels hashes;
-  \item \path{detector-smoothed/}: the smoothed five-label refit and its metrics;
-  \item \path{smoothing/}: the 600 smoothed wishes (500 train, 100 pilot; 12 fallbacks) and
-        their manifest;
-  \item \path{units/}: the per-unit traces; \path{dry-run/}: the 45-unit plumbing check;
-  \item \path{COLAB_RUN.md} and \path{colab_a100_vllm.ipynb}: the operator's runbook and
-        executed notebook.
+        \path{gpu_time.json}, \path{steps.jsonl} and \path{data_provenance.json}: provenance,
+        environment, transport probe, timed steps and the v2 levels hashes;
+  \item \path{smoothing/}: the 600 smoothed wishes (500 train, 100 pilot; 14 fallbacks);
+  \item \path{units/}: the per-unit traces, including the \texttt{finish\_refused},
+        \texttt{no\_call\_feedback} and \texttt{context\_cap\_hit} fields counted in
+        Section~\ref{sec:experiments};
+  \item \path{COLAB_RUN.md}: the run summary written by the notebook.
 \end{itemize}
 
-The NoSolution breakdown in Table~\ref{tab:v1v2} comes from
-\path{results/analysis/nosolution_causes.json} and the source-only detector baseline in
-Table~\ref{tab:detector} from \path{results/analysis/source_baseline.json}, both produced from
-committed artifacts by \texttt{make analysis}.
-Data counts, split sizes and the corrected protocol come from \path{results/levels/stats.json}
-and \path{results/levels/manifest.json}; the detector artifact is under
-\path{results/detector-smoothed/}. The originally submitted milestone is preserved under
+The v2 levels are built by \texttt{make levels-v2} (parser protocol v2, split version 2, pilot
+pinned to the v1 pilot) into \path{results/levels-v2/}, whose \path{stats.json} and
+\path{manifest.json} give the data counts. The run itself is
+\path{notebooks/colab_a100_r3.ipynb}, with its runbook in \path{COLAB.md}; it smooths the
+wishes, refits the detector into \path{results/detector-smoothed-v2/} and runs the nine
+conditions. The two context-overflow units were converted into context caps with
+\texttt{python -m wishrec.harness.reclassify results/runs/r3-pilot}, which leaves their
+outcomes unchanged. The bootstrap is \texttt{python -m wishrec.harness.bootstrap} on
+\path{results.jsonl} with \texttt{--summary summary.json}. The NoSolution breakdown and the
+source-only detector baseline are in \path{results/analysis-r3/}, produced by
+\texttt{wishrec.analysis.nosolution\_causes} on the r3 \path{units/} and
+\texttt{wishrec.analysis.source\_baseline} on the v2 detector's \path{cv_predictions.jsonl}
+and \path{metrics.json}.
+
+The earlier v1 measurement keeps the same layout under \path{results/runs/r2b-pilot/}, with
+its levels in \path{results/levels/} (\texttt{make levels}), its detector in
+\path{results/detector-smoothed/} and its analyses in \path{results/analysis/}
+(\texttt{make analysis}). The originally submitted milestone is preserved under
 \path{paper/milestone/submitted/}. The paper is compiled with pdf\LaTeX{} and BibTeX from
 \path{paper/main.tex}.
 
