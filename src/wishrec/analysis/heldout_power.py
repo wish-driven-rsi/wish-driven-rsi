@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from statistics import NormalDist
@@ -217,12 +218,17 @@ def compute_estimate(
     tokens: dict[str, list[int]] = {}
     for row in rows:
         key = (str(row["condition"]), _source(row["task_key"]))
-        durations.setdefault(key, []).append(float(row.get("duration_s", 0.0) or 0.0))
+        duration = float(row.get("duration_s", 0.0) or 0.0)
+        if not math.isfinite(duration):
+            raise ValueError(f"{results_path}: non-finite duration_s {row.get('duration_s')!r}")
+        durations.setdefault(key, []).append(duration)
         totals = row.get("totals") or {}
         tokens.setdefault(key[0], []).append(int(totals.get("total_tokens", 0) or 0))
     summed = sum(sum(values) for values in durations.values())
     if summed <= 0:
         raise ValueError(f"{results_path}: units carry no duration")
+    if not math.isfinite(pilot_shard_hours) or pilot_shard_hours <= 0:
+        raise ValueError(f"pilot_shard_hours must be finite and positive, got {pilot_shard_hours}")
     wall_factor = pilot_shard_hours * 3600.0 / summed
     conditions = sorted({condition for condition, _ in durations})
     sets = condition_sets or {
@@ -348,7 +354,9 @@ def build_plan(
             "results": str(results_path),
             "results_sha256": sha256_file(Path(results_path)),
             "gpu_time": str(gpu_time_path),
+            "gpu_time_sha256": sha256_file(Path(gpu_time_path)),
             "levels_stats": str(levels_stats_path),
+            "levels_stats_sha256": sha256_file(Path(levels_stats_path)),
         },
         "pilot_tasks": pilot_tasks,
         "pilot_samples_per_task": samples,

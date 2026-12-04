@@ -91,6 +91,22 @@ def test_compute_estimate_scales_unit_time_to_the_heldout_mix(tmp_path):
     assert estimate["sets"]["two"]["units"] == 12
 
 
+@pytest.mark.parametrize("bad", ["NaN", "inf", float("nan"), float("inf")])
+def test_compute_estimate_rejects_non_finite_durations(tmp_path, bad):
+    path = tmp_path / "results.jsonl"
+    row = {"condition": "B1", "task_key": "mbppplus/1", "duration_s": bad, "totals": {}}
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="non-finite"):
+        hp.compute_estimate(path, pilot_shard_hours=1.0, heldout_by_source={"mbppplus": 1})
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0, 0.0])
+def test_compute_estimate_rejects_bad_pilot_shard_hours(tmp_path, bad):
+    results = _write_results(tmp_path)
+    with pytest.raises(ValueError, match="pilot_shard_hours"):
+        hp.compute_estimate(results, pilot_shard_hours=bad, heldout_by_source={"mbppplus": 1})
+
+
 def test_main_writes_json_and_markdown(tmp_path):
     out = tmp_path / "out"
     code = hp.main(
@@ -122,6 +138,12 @@ def test_main_writes_json_and_markdown(tmp_path):
 def test_committed_plan_matches_the_committed_pilot():
     payload = json.loads(COMMITTED.read_text(encoding="utf-8"))
     assert payload["inputs"]["results_sha256"] == hp.sha256_file(R3_RESULTS)
+    assert payload["inputs"]["gpu_time_sha256"] == hp.sha256_file(
+        Path(payload["inputs"]["gpu_time"])
+    )
+    assert payload["inputs"]["levels_stats_sha256"] == hp.sha256_file(
+        Path(payload["inputs"]["levels_stats"])
+    )
     assert payload["heldout_tasks"] == 300
     first = payload["contrasts"][0]
     assert first["name"] == "B1-H0"
