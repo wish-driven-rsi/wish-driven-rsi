@@ -64,7 +64,8 @@ threshold does not change.
   results/detector-smoothed-v2/model.json --detector-sha256 <file SHA-256 above> --smoothed
   results/runs/r4-heldout/smoothing/wishes.jsonl`. It defaults to the five conditions, 3
   samples and seed 20261204. The run is sharded with `--shards/--shard` (sharding does not
-  change the config) and driven by `notebooks/colab_a100_r3.ipynb` with `MODE = "heldout"`.
+  change the config) and driven by `notebooks/colab_a100_r4_heldout.ipynb`, the r3
+  notebook adapted to this plan.
 
 ## 4. Metric and analysis
 
