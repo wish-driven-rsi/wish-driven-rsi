@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from wishrec.harness.report import build_report, main
+from wishrec.harness.report import build_report, main, render_report
 
 
 def _tasks_file(tmp_path):
@@ -146,7 +146,7 @@ def test_report_computes_pass_recovery_and_per_category_recovery(tmp_path):
     assert summary["cost"]["total_tokens"] == 12 * 120
     assert summary["cost"]["estimated_cost_usd"] == 0.0
     assert summary["time"]["wall_clock_h"] == 0.0
-    assert "R2 GPU pilot report" in summary["report"]
+    assert "# run pilot report" in summary["report"]
     assert "| H3 |" in summary["report"]
 
 
@@ -266,3 +266,22 @@ def test_report_omits_the_context_cap_note_when_there_are_none(tmp_path):
     summary = build_report([_write_run(tmp_path / "run", passes=PASSES)], tasks_path=tasks)
     assert summary["conditions_summary"]["H0"]["context_cap_units"] == 0
     assert "context-length cap" not in summary["report"]
+
+
+def test_report_title_uses_the_run_id(tmp_path):
+    tasks = _tasks_file(tmp_path)
+    run = _write_run(tmp_path / "r9-pilot", passes=PASSES)
+    assert main([str(run), "--tasks", str(tasks)]) == 0
+    first = (run / "report.md").read_text(encoding="utf-8").splitlines()[0]
+    assert first == "# r9-pilot pilot report"
+
+
+def test_wall_clock_prefers_gpu_time_shard_hours_over_last_manifest(tmp_path):
+    """A resumed run's manifest only covers the last invocation; gpu_time.json covers all."""
+    tasks = _tasks_file(tmp_path)
+    run = _write_run(tmp_path / "run", passes=PASSES)
+    (run / "gpu_time.json").write_text(json.dumps({"pilot_shard_hours": 3.5}), encoding="utf-8")
+    summary = build_report([run], tasks_path=tasks)
+    assert summary["time"]["wall_clock_h"] == 3.5
+    assert summary["time"]["wall_clock_s"] == 12600.0
+    assert "- Wall clock: 3.5 h" in render_report(summary)
