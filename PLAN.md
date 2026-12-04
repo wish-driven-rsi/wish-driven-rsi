@@ -52,9 +52,12 @@ artifact.
 ## What remains
 
 The pilot is a measured development run, not the final evaluation. The remaining work is the
-final held-out evaluation, which must use the v2 held-out split (it shares only 58 of 300
-tasks with v1) and the v2 detector, with a second seed and a second session; and H5, offline
-harness evolution. Two of the five detector labels are near-constant. The headline result
+final held-out evaluation, which must use the v2 held-out split and the v2 detector. The v2
+held-out set is held out from every v2 fit, but it is not fresh to the project: of its 300
+tasks, 58 were v1 held-out, 112 were v1 detector-train, 52 were v1 evolution (never used)
+and 78 were not in the v1 build; none were pilot tasks. Report this with the final numbers.
+The evaluation should use a second seed and a second session. H5, offline harness evolution,
+also remains. Two of the five detector labels are near-constant. The headline result
 under v2 is that the full-specification ceiling beats the plain wish loop and no clarification
 condition separates from it at 100 tasks.
 
