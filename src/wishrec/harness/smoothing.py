@@ -12,8 +12,19 @@ manifest then records that artifact's paths and SHA-256s.  It writes
 is resumable: completed task keys are skipped on a second invocation, and each new record is
 appended immediately so an interrupted Colab session keeps its progress.  The
 500 ``train`` tasks feed the detector refit; the 100 ``pilot`` tasks are the ones the harness
-runs, so both use one smoothed-wish artifact.  The 300 ``heldout`` tasks are never sent to
-the endpoint and are refused here.
+runs, so both use one smoothed-wish artifact.  The 300 ``heldout`` tasks are refused by
+default.
+
+The preregistered final evaluation smooths the held-out wishes once, with the same prompt
+and sampling, into its own run directory:
+
+    python -m wishrec.harness.smoothing --run-id r4-heldout --levels results/levels-v2 \
+        --splits heldout --confirm-heldout --preregistration docs/preregistration-heldout.md
+
+``--splits heldout`` must then be the only split, and the preregistration must name the run
+id and the levels SHA-256 (:func:`wishrec.harness.heldout.check_preregistration`).  The
+manifest records the preregistration, and ``runner final`` refuses held-out wishes smoothed
+under any other.  The detector is not refit on them.
 """
 
 from __future__ import annotations
@@ -40,8 +51,10 @@ from .config import (
     environment_info,
     generator_config,
     git_info,
+    sha256_file,
     utc_now_iso,
 )
+from .heldout import HELDOUT_SPLIT, check_preregistration
 from .llm import LLMClient
 from .models import LevelsSource, Task, load_tasks, resolve_levels
 from .prompts import SMOOTH_SYSTEM
@@ -138,6 +151,7 @@ def smooth_tasks(
     workers: int = 1,
     force: bool = False,
     levels: LevelsSource | None = None,
+    preregistration: dict | None = None,
     progress: Callable[[str], object] = print,
 ) -> SmoothingArtifact:
     """Smooth ``tasks`` into ``output_dir/wishes.jsonl``; resume from existing records.
@@ -145,8 +159,15 @@ def smooth_tasks(
     ``levels`` names the artifact the tasks came from; when given, its paths and SHA-256s
     are recorded in the manifest under ``levels``.  Existing records are reused only when
     they were made from the same levels and still match each task's wish and split;
-    anything else needs ``force``.
+    anything else needs ``force``.  Held-out tasks are refused unless the checked
+    ``preregistration`` identity is given; it is recorded in the manifest.
     """
+    heldout_keys = [task.key for task in tasks if task.split == HELDOUT_SPLIT]
+    if heldout_keys and preregistration is None:
+        raise ValueError(
+            f"{len(heldout_keys)} held-out wish(es) selected; held-out smoothing needs "
+            "--confirm-heldout and a preregistration"
+        )
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     artifact_path = output_dir / ARTIFACT_NAME
@@ -239,6 +260,9 @@ def smooth_tasks(
     }
     if levels is not None:
         manifest["levels"] = levels.identity()
+    if preregistration is not None:
+        manifest["phase"] = "R4"
+        manifest["preregistration"] = dict(preregistration)
     atomic_write_json(output_dir / MANIFEST_NAME, manifest)
     # Reload so the returned artifact carries the manifest just written (the JSONL hash
     # cannot change when only the sibling manifest is added).
@@ -267,11 +291,24 @@ def _select_tasks(
     *,
     tasks_path: Path | None = None,
     limit: int | None = None,
+    confirm_heldout: bool = False,
 ) -> list[Task]:
-    """Load the record-only tasks of the requested splits; ``heldout`` is refused."""
-    if "heldout" in splits:
-        raise SystemExit("refusing to smooth the held-out split; that split belongs to R3")
-    unknown = sorted(set(splits) - set(SMOOTHING_SPLITS))
+    """Load the record-only tasks of the requested splits.
+
+    ``heldout`` is refused unless ``confirm_heldout`` is set, and then it must be the only
+    split.
+    """
+    allowed = set(SMOOTHING_SPLITS)
+    if HELDOUT_SPLIT in splits:
+        if not confirm_heldout:
+            raise SystemExit(
+                "refusing to smooth the held-out split; that split belongs to the "
+                "preregistered final run (--confirm-heldout --preregistration)"
+            )
+        if set(splits) != {HELDOUT_SPLIT}:
+            raise SystemExit("held-out smoothing takes only --splits heldout")
+        allowed = {HELDOUT_SPLIT}
+    unknown = sorted(set(splits) - allowed)
     if unknown:
         raise SystemExit(
             f"unknown smoothing split(s) {unknown}; choose from {list(SMOOTHING_SPLITS)}"
@@ -309,13 +346,42 @@ def main(argv: list[str] | None = None) -> int:
         metavar="LEVELS_DIR",
         help="levels artifact to smooth, e.g. results/levels-v2 (default: results/levels)",
     )
+    parser.add_argument(
+        "--confirm-heldout",
+        action="store_true",
+        help="allow --splits heldout for the preregistered final run",
+    )
+    parser.add_argument(
+        "--preregistration",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="preregistration naming the run id and levels SHA-256 (held-out only)",
+    )
     args = parser.parse_args(argv)
 
     try:
         levels = resolve_levels(args.levels)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
-    tasks = _select_tasks(args.splits, tasks_path=levels.tasks_path, limit=args.limit)
+    tasks = _select_tasks(
+        args.splits,
+        tasks_path=levels.tasks_path,
+        limit=args.limit,
+        confirm_heldout=args.confirm_heldout,
+    )
+    preregistration = None
+    if HELDOUT_SPLIT in args.splits:
+        if args.preregistration is None:
+            raise SystemExit("held-out smoothing needs --preregistration PATH")
+        try:
+            preregistration = check_preregistration(
+                args.preregistration,
+                run_id=args.run_id,
+                levels_sha256=sha256_file(levels.tasks_path),
+            )
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
     if args.tasks:
         wanted = set(args.tasks)
         tasks = [task for task in tasks if task.key in wanted]
@@ -354,6 +420,7 @@ def main(argv: list[str] | None = None) -> int:
         workers=max(1, args.workers),
         force=args.force,
         levels=levels,
+        preregistration=preregistration,
     )
     return 0
 

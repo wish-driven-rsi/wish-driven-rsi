@@ -81,6 +81,18 @@ endpoint errors set `api_error` and leave the unit missing until a resume re-run
 `reclassify` converts the overflow `api_error` units of run directories made before the
 context cap into context-cap units.
 
+The 300 held-out tasks are used only once, by the preregistered final evaluation
+([`docs/preregistration-heldout.md`](docs/preregistration-heldout.md)). `smoke`, `pilot` and
+`run` refuse `--split heldout`, and `run_units`/`smooth_tasks` refuse held-out tasks that come
+without a preregistration. The only entry points are `runner final` and `smoothing --splits
+heldout`, both behind `--confirm-heldout --preregistration PATH`. `heldout` holds their
+guards and frozen defaults: run id `r4-heldout`, five conditions, three samples, seed
+20261204. `final` requires the levels and the detector path plus its SHA-256, and the
+preregistration must name all three values. The preregistration's SHA-256 enters the run
+config, so a changed preregistration, a different config or `--force` on an existing run
+directory is refused. The held-out wishes are smoothed with the r3 procedure, and the v2
+detector is reused frozen.
+
 ### `src/wishrec/analysis/` — offline analyses
 
 CPU-only analyses of committed artifacts that write `results/analysis/` (`make analysis`):

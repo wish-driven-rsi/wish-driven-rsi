@@ -6,7 +6,18 @@ operator's vLLM server, one unit per (condition, task, sample), with complete pe
 traces and cached results so an interrupted GPU session can resume.
 
 The runner never uses the held-out split for a pilot.  ``pilot`` selects only R0's disjoint
-100-task pilot split; ``--split heldout`` is refused.
+100-task pilot split; ``--split heldout`` is refused by ``smoke``, ``pilot`` and ``run``, and
+:func:`run_units` refuses held-out tasks unless a preregistration is attached.
+
+The final evaluation has its own guarded subcommand, ``final`` (see
+:mod:`wishrec.harness.heldout` and ``docs/preregistration-heldout.md``).  It runs only the
+held-out split and refuses to start unless ``--confirm-heldout`` is given; the
+``--preregistration`` file exists and names the run id, the levels SHA-256 and the detector
+SHA-256; the detector path and its file SHA-256 are given explicitly and match; and the
+held-out smoothed wishes were made under the same preregistration.  The preregistration's
+SHA-256 enters the run config, and ``--force`` or a different config on an existing run
+directory is refused.  It defaults to the preregistered plan: five conditions, three samples
+and seed 20261204.
 
 ``--levels``/``--derived`` select the levels artifact (default: the committed v1
 ``results/levels``); the run manifest records its paths and SHA-256s under ``levels``, and
@@ -45,6 +56,15 @@ from .detector import (
     default_model_path,
     load_default_detector,
     load_detector,
+)
+from .heldout import (
+    HELDOUT_CONDITIONS,
+    HELDOUT_RUN_ID,
+    HELDOUT_SAMPLES,
+    HELDOUT_SEED,
+    HELDOUT_SPLIT,
+    check_preregistration,
+    check_smoothing_preregistration,
 )
 from .llm import LLMClient
 from .loop import run_unit
@@ -171,14 +191,17 @@ def build_config(
     smoothing: SmoothingArtifact | None = None,
     detector_path: Path | None = None,
     levels: LevelsSource | None = None,
+    preregistration: dict | None = None,
 ) -> dict:
     """Return the run config whose hash decides whether stored units can be resumed.
 
     The levels ``tasks.jsonl`` SHA-256 is part of the config: v2 pins the v1 pilot keys, so
-    the task keys alone cannot tell units made from different levels apart.
+    the task keys alone cannot tell units made from different levels apart.  A held-out run
+    adds ``split`` and its ``preregistration`` identity; pilot configs (and their hashes)
+    are unchanged.
     """
     levels = levels if levels is not None else resolve_levels()
-    return {
+    config = {
         "run_id": run_id,
         "task_keys": [task.key for task in tasks],
         "conditions": [condition.name for condition in conditions],
@@ -200,6 +223,10 @@ def build_config(
             condition.name: condition.description for condition in conditions
         },
     }
+    if preregistration is not None:
+        config["split"] = HELDOUT_SPLIT
+        config["preregistration"] = dict(preregistration)
+    return config
 
 
 def _compact(result: dict) -> dict:
@@ -479,9 +506,14 @@ def run_units(
     shard: int = 0,
     shards: int = 1,
     levels: LevelsSource | None = None,
+    preregistration: dict | None = None,
+    detector_file_sha256: str | None = None,
     progress: Callable[[str], object] = print,
 ) -> dict:
     """Execute the planned units, skipping completed ones.
+
+    Held-out tasks are refused unless ``preregistration`` (from :func:`run_final`) is given;
+    its identity and ``detector_file_sha256`` are then written to the config and manifest.
 
     ``shard``/``shards`` split the *same* full plan into deterministic round-robin
     chunks without changing the config hash, so a 12-hour Colab session can run one
@@ -499,6 +531,12 @@ def run_units(
         raise ValueError("shards must be at least 1")
     if not 0 <= shard < shards:
         raise ValueError(f"shard must be in [0, {shards - 1}], got {shard}")
+    heldout_keys = [task.key for task in tasks if task.split == HELDOUT_SPLIT]
+    if heldout_keys and preregistration is None:
+        raise ValueError(
+            f"{len(heldout_keys)} held-out task(s) selected ({', '.join(heldout_keys[:3])}); "
+            "the held-out split runs only through `runner final` with a preregistration"
+        )
 
     levels = levels if levels is not None else resolve_levels()
     artifact = None
@@ -517,6 +555,7 @@ def run_units(
         smoothing=artifact,
         detector_path=detector_path,
         levels=levels,
+        preregistration=preregistration,
     )
     digest = _config_hash(config)
     output_dir = Path(output_dir)
@@ -579,6 +618,9 @@ def run_units(
         "level": level_manifest.get("phase", "R0"),
         "status": "running",
     }
+    if preregistration is not None:
+        manifest["preregistration"] = dict(preregistration)
+        manifest["detector_file_sha256"] = detector_file_sha256
     atomic_write_json(manifest_path, manifest)
 
     started = time.monotonic()
@@ -698,6 +740,102 @@ def run_units(
     return {"manifest": manifest, "summary": summary, "output_dir": str(output_dir)}
 
 
+def run_final(
+    *,
+    tasks: list[Task],
+    conditions: list[Condition],
+    run_id: str,
+    output_dir: Path,
+    preregistration: Path,
+    detector_path: Path,
+    detector_sha256: str,
+    smoothing_path: Path,
+    levels: LevelsSource,
+    samples: int = HELDOUT_SAMPLES,
+    seed: int = HELDOUT_SEED,
+    workers: int = 1,
+    shard: int = 0,
+    shards: int = 1,
+    force: bool = False,
+    progress: Callable[[str], object] = print,
+) -> dict:
+    """Run the preregistered held-out evaluation; refuse anything the guards do not allow.
+
+    Checks, in order: every task is held-out; the preregistration exists and names
+    ``run_id``, the levels SHA-256 and ``detector_sha256``; the detector file matches
+    ``detector_sha256``; the smoothed wishes were made under the same preregistration; and
+    an existing run directory has the same config and is not being forced.  Then it calls
+    :func:`run_units`, which resumes per unit and retries ``api_error`` units.
+    """
+    if not tasks:
+        raise ValueError("no held-out tasks selected")
+    other = sorted({task.split for task in tasks} - {HELDOUT_SPLIT})
+    if other:
+        raise ValueError(f"the final run takes only held-out tasks; got split(s) {other}")
+    levels_sha256 = sha256_file(levels.tasks_path)
+    identity = check_preregistration(
+        Path(preregistration),
+        run_id=run_id,
+        levels_sha256=levels_sha256,
+        detector_sha256=detector_sha256,
+    )
+    detector_path = Path(detector_path)
+    if not detector_path.is_file():
+        raise ValueError(f"detector {detector_path} does not exist")
+    actual = sha256_file(detector_path)
+    if actual != detector_sha256:
+        raise ValueError(
+            f"detector {detector_path} has SHA-256 {actual}, not the given {detector_sha256}"
+        )
+    artifact = load_smoothing(Path(smoothing_path))
+    check_smoothing_preregistration(artifact.manifest, identity, source=str(smoothing_path))
+    artifact.apply_to_tasks(tasks, require_all=True)
+
+    output_dir = Path(output_dir)
+    manifest_path = output_dir / "manifest.json"
+    if manifest_path.exists():
+        if force:
+            raise RuntimeError(
+                f"refusing --force on the existing held-out run {output_dir}: held-out units "
+                "are never re-sampled; resume without --force"
+            )
+        config = build_config(
+            tasks,
+            conditions,
+            samples,
+            run_id=run_id,
+            seed=seed,
+            smoothing=artifact,
+            detector_path=detector_path,
+            levels=levels,
+            preregistration=identity,
+        )
+        previous = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if previous.get("config_hash") != _config_hash(config):
+            raise RuntimeError(
+                f"held-out run {output_dir} was made with a different config "
+                f"({previous.get('config_hash')}); the preregistered run cannot change"
+            )
+    return run_units(
+        tasks=tasks,
+        conditions=conditions,
+        run_id=run_id,
+        output_dir=output_dir,
+        samples=samples,
+        workers=workers,
+        seed=seed,
+        force=False,
+        smoothing_path=Path(smoothing_path),
+        detector_path=detector_path,
+        shard=shard,
+        shards=shards,
+        levels=levels,
+        preregistration=identity,
+        detector_file_sha256=actual,
+        progress=progress,
+    )
+
+
 def _levels_selection(args: argparse.Namespace) -> LevelsSource:
     """Return the levels artifact named by ``--levels``/``--derived`` (default: v1)."""
     try:
@@ -772,8 +910,103 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_final(parser: argparse.ArgumentParser) -> None:
+    """Arguments of ``final``: no ``--split``, ``--tasks`` or ``--limit``; inputs explicit."""
+    parser.add_argument("--run-id", default=HELDOUT_RUN_ID)
+    parser.add_argument(
+        "--confirm-heldout",
+        action="store_true",
+        help="required: confirm that this is the one preregistered held-out run",
+    )
+    parser.add_argument("--preregistration", type=Path, required=True, metavar="PATH")
+    parser.add_argument("--detector", type=Path, required=True, metavar="MODEL_JSON")
+    parser.add_argument("--detector-sha256", required=True, metavar="SHA256")
+    parser.add_argument(
+        "--smoothed",
+        type=Path,
+        required=True,
+        metavar="WISHES_JSONL",
+        help="held-out smoothed wishes made with --confirm-heldout --preregistration",
+    )
+    parser.add_argument("--levels", type=Path, required=True, metavar="LEVELS_DIR")
+    parser.add_argument("--derived", type=Path, default=None, metavar="DERIVED_DIR")
+    parser.add_argument("--conditions", nargs="*", default=list(HELDOUT_CONDITIONS))
+    parser.add_argument("--samples", type=int, default=HELDOUT_SAMPLES)
+    parser.add_argument("--seed", type=int, default=HELDOUT_SEED)
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--shard", type=int, default=0)
+    parser.add_argument("--shards", type=int, default=1)
+    parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--force", action="store_true", help="refused on an existing run")
+    parser.add_argument("--dry-run", action="store_true")
+
+
+def _main_final(args: argparse.Namespace) -> int:
+    """Validate and run (or preview) the preregistered held-out evaluation."""
+    if not args.confirm_heldout:
+        raise SystemExit(
+            "refusing the held-out split without --confirm-heldout; the final run is the "
+            "one preregistered use of the held-out tasks"
+        )
+    levels = _levels_selection(args)
+    try:
+        identity = check_preregistration(
+            args.preregistration,
+            run_id=args.run_id,
+            levels_sha256=sha256_file(levels.tasks_path),
+            detector_sha256=args.detector_sha256,
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    tasks = load_tasks(
+        split=HELDOUT_SPLIT,
+        tasks_path=levels.tasks_path,
+        derived_root=levels.derived_root,
+    )
+    conditions = resolve_conditions(args.conditions)
+    output_dir = args.output or (DEFAULT_OUTPUT_DIR / args.run_id)
+    if args.dry_run:
+        artifact = load_smoothing(args.smoothed)
+        artifact.apply_to_tasks(tasks, require_all=True)
+        config = build_config(
+            tasks,
+            conditions,
+            args.samples,
+            run_id=args.run_id,
+            seed=args.seed,
+            smoothing=artifact,
+            detector_path=args.detector,
+            levels=levels,
+            preregistration=identity,
+        )
+        planned = len(tasks) * len(conditions) * max(1, args.samples)
+        print(json.dumps({"config": config, "levels": levels.identity(), "units": planned}))
+        return 0
+    try:
+        run_final(
+            tasks=tasks,
+            conditions=conditions,
+            run_id=args.run_id,
+            output_dir=output_dir,
+            preregistration=args.preregistration,
+            detector_path=args.detector,
+            detector_sha256=args.detector_sha256,
+            smoothing_path=args.smoothed,
+            levels=levels,
+            samples=args.samples,
+            seed=args.seed,
+            workers=args.workers,
+            shard=args.shard,
+            shards=args.shards,
+            force=args.force,
+        )
+    except (ValueError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from exc
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Run the ``smoke``, ``pilot`` or ``run`` subcommand (CLI entry)."""
+    """Run the ``smoke``, ``pilot``, ``run`` or ``final`` subcommand (CLI entry)."""
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     smoke = subparsers.add_parser("smoke", help="small development-split smoke run")
@@ -785,7 +1018,13 @@ def main(argv: list[str] | None = None) -> int:
     run = subparsers.add_parser("run", help="explicit split/conditions run")
     _add_common(run)
     run.add_argument("--split", default="pilot")
+    final = subparsers.add_parser(
+        "final", help="the preregistered held-out evaluation (docs/preregistration-heldout.md)"
+    )
+    _add_final(final)
     args = parser.parse_args(argv)
+    if args.command == "final":
+        return _main_final(args)
 
     tasks = _task_selection(args)
     levels = _levels_selection(args)
@@ -851,6 +1090,7 @@ __all__ = [
     "build_config",
     "execute_unit",
     "main",
+    "run_final",
     "run_units",
     "sibling_contexts",
     "summarise",
