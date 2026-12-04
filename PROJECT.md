@@ -23,8 +23,8 @@ under [`paper/milestone/submitted/`](paper/milestone/submitted/).
   with binary cross-entropy and an L2 penalty, calibrated out of fold on the 500 train tasks.
 - **Data:** HumanEval+, MBPP+ and BigCodeBench; 1,100 kept tasks in a 500 detector-train /
   200 evolution / 300 held-out split, plus a disjoint 100-task development pilot.
-- **Pilot:** the 100 development tasks with three samples per condition, 2.902 GPU-hours on
-  one A100-SXM4-40GB and $0 paid API.
+- **Pilot:** the 100 development tasks with three samples per condition; r3 (v2, primary) took 3.65 GPU-hours on
+  one A100-SXM4-40GB and $0 paid API (R2b, v1: 2.902 GPU-hours).
 - **Conditions:** B1 (full L0 specification, ceiling), H0 (plain loop), H1 (acceptance tests
   first), H2 (generic questions), H3 (detector-targeted questions), H4 (sibling functions
   with doctests), B2 (five direct samples instead of questions), B3 (one call, wish and stub
@@ -204,7 +204,29 @@ rate. Examples are nearly constant (491/500 positive), so their AUROC uses only 
 
 ## Measured pilot
 
-One A100-SXM4-40GB Colab session served Qwen3-8B-AWQ on vLLM 0.34.0. The build did not
+### r3 pilot (v2, primary)
+
+The primary measurement is `results/runs/r3-pilot/`: the same 100 development tasks, nine
+conditions and three samples (2,700/2,700 units) on one Colab A100-40GB with Qwen3-8B-AWQ
+on vLLM 0.34.0, rerun after the v2 fixes (stub-finish handling, parser, split, levels and a
+detector refit; `results/levels-v2/`, `results/detector-smoothed-v2/`). It took 3.65 GPU-hours
+counting every timed notebook step (`gpu_time.json`; the 2.902 h of R2b counted the shards
+only), \$0 paid API, and touched no held-out task. Two BigCodeBench/1097 units hit the 16k
+context cap and count as failures via `python -m wishrec.harness.reclassify`. Pass@1: B1
+66.3%, H0 54.3%, H1 56.3%, H2 54.0%, H3 55.0%, H4 51.7%, B2 50.0%, B3 31.0%. Only B1 − H0
+(+12.0 pp, 95% CI [+4.7, +19.3]) excludes zero; H3 − H0 is +0.7 [−6.0, +7.3] and H3 − H2 is
++1.0 [−6.0, +8.0]. The v2 detector refit has macro-F1 0.819; the calibrated `examples` AUROC
+(0.189) is uninformative. Tables: `results/runs/r3-pilot/{report.md,bootstrap.md}`; analyses:
+`results/analysis-r3/`.
+
+The conclusions changed from v1 to v2. The significant v1 harms (H1, H2 and withheld
+answers) and the H3 > H2 gain do not reproduce under v2, consistent with the stub-finish and
+parser bugs that v2 fixed (see the code-review findings below). The earlier v1 measurement
+follows; it is kept for provenance, not as the headline.
+
+### R2b pilot (v1, earlier)
+
+The v1 run used one A100-SXM4-40GB Colab session serving Qwen3-8B-AWQ on vLLM 0.34.0. The build did not
 expose native tool calls, so every unit used the JSON text protocol. All 2,700 units
 completed on the 100 development tasks with no held-out task: 2.902 GPU-hours on two
 config-stable shards (1.385 h and 1.517 h), 19,356,531 tokens (18,075,167 input, 1,281,364
@@ -257,9 +279,9 @@ NoSolution (281, 19.6%), TypeError (92, 6.4%), ValueError (63, 4.4%) and Attribu
 
 ## Limitations
 
-The pilot uses the 100-task development split, one seed base, three samples per condition,
+The pilots use the 100-task development split, one seed base, three samples per condition,
 one A100-40GB session and the JSON text protocol; its intervals cover task-level variation
-only. The 300 held-out tasks remain unrun, and the second seed and H5 are future work. The
+only. The held-out tasks remain unrun: the final evaluation must use the v2 held-out split and the v2 detector, and the second seed and H5 are future work. The v2 split moved the held-out set (it shares only 58 of 300 tasks with v1), so v1 held-out membership is obsolete. The
 BigCodeBench visible suite is assertion-based, so its examples field is not fully deleted.
 The detector is a frozen encoder with a linear probe; two labels are near-constant, and the
 error-behaviour label is sparse. Recovery uses B1 and H0 on the same 100 tasks, so it is a
@@ -320,7 +342,10 @@ tests/                  unit tests, fake-endpoint integration tests and artifact
 results/levels/         committed level artifact (manifest, stats, tasks.jsonl)
 results/detector/       earlier raw-label detector artifact
 results/detector-smoothed/  final detector refit on smoothed train wishes
-results/runs/r2b-pilot/     measured GPU pilot evidence and executed notebook
+results/levels-v2/, results/detector-smoothed-v2/  v2 levels and detector (primary)
+results/runs/r3-pilot/      primary (v2) GPU pilot evidence
+results/analysis-r3/        r3 analyses
+results/runs/r2b-pilot/     earlier (v1) GPU pilot evidence and executed notebook
 notebooks/              clean R2b notebook and short Colab runbook
 paper/milestone/        accepted final milestone; submitted/ preserved byte-identically
 paper/main.tex          extended measured report
@@ -329,7 +354,7 @@ data/                   gitignored downloads, validation cache and derived hidde
 
 ## Budget and reproduction
 
-The measured pilot used 2.902 GPU-hours on one A100-SXM4-40GB and $0 paid API. Data
+The r3 pilot used 3.65 GPU-hours (R2b: 2.902) on one A100-SXM4-40GB and $0 paid API. Data
 preparation and the detector refit are CPU-only. A fresh clone reproduces everything except
 the GPU generations:
 
@@ -342,4 +367,4 @@ uv run python scripts/local_fake_dry_run.py
 ```
 
 The measured pilot details are in [`COLAB.md`](COLAB.md) and
-[`results/runs/r2b-pilot/README.md`](results/runs/r2b-pilot/README.md).
+[`results/runs/r3-pilot/`](results/runs/r3-pilot/) (earlier v1 run: [`results/runs/r2b-pilot/README.md`](results/runs/r2b-pilot/README.md)).
