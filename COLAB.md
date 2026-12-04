@@ -683,7 +683,7 @@ Total: 3.65 GPU-h in `gpu_time.json`, and 44.7 compute units by the Colab balanc
 
 r4 is the final evaluation: the 300 v2 held-out tasks, run once under
 [`docs/preregistration-heldout.md`](docs/preregistration-heldout.md) (issue #63). The owner
-approved the primary set: **B1, H0, H2, H3 and DISCARD (H3⁻) × 3 samples × 300 tasks =
+approved the primary set: **B1, H0, H2, H3 and H3⁻ × 3 samples × 300 tasks =
 4,500 units**, with seed 20261204. The notebook is
 [`notebooks/colab_a100_r4_heldout.ipynb`](notebooks/colab_a100_r4_heldout.ipynb). It is the
 r3 notebook with these changes:
@@ -691,7 +691,7 @@ r3 notebook with these changes:
 | | r3 (pilot) | r4 (held-out) |
 | --- | --- | --- |
 | Tasks | 100 pilot | 300 held-out (154 BigCodeBench, 43 HumanEval+, 103 MBPP+) |
-| Conditions | all 9 | B1, H0, H2, H3, DISCARD |
+| Conditions | all 9 | B1, H0, H2, H3, H3⁻ |
 | Seed | 20261121 | 20261204 |
 | Smoothing | 500 train + 100 pilot wishes | the 300 held-out wishes, same prompt and temperature 0, behind `--confirm-heldout --preregistration` |
 | Detector | refit into `results/detector-smoothed-v2/` | **frozen**: that file, checked by SHA-256 (`3982a38c…`), with no refit |
@@ -732,7 +732,7 @@ scaled to the held-out source mix at 3 samples:
 | H0 | 7.3 | 8,521 | 0.95 |
 | H2 | 8.0 | 9,562 | 1.03 |
 | H3 | 10.2 | 10,394 | 1.30 |
-| DISCARD | 8.7 | 9,220 | 1.12 |
+| H3⁻ | 8.7 | 9,220 | 1.12 |
 | H1 | 9.0 | 11,690 | 1.16 |
 | H4 | 9.1 | 18,443 | 1.17 |
 | B2 | 15.8 | 2,708 | 2.06 |
