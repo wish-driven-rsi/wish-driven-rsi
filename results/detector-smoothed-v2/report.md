@@ -48,5 +48,5 @@ calibrated on deployed-style OOF scores and each task is clamped to 2-3 question
 - Platt calibration is fitted on nested out-of-fold predictions of the train split;
   the 300 held-out and 100 pilot tasks are untouched.
 
-- This artifact is the R2 refit: the 500 train wishes were smoothed by the
+- This artifact is the R3 refit: the 500 train wishes were smoothed by the
   generator endpoint and the frozen encoder/training recipe are unchanged.
