@@ -20,6 +20,7 @@ uvx pre-commit install --hook-type pre-push   # mypy on push
 | `make format` | Apply safe lint fixes and reformat. |
 | `make typecheck` | `mypy` over `src/` and `scripts/`. |
 | `make check` | Lint, type-check and test, in CI order. |
+| `make figures` | Regenerate the paper figures in `paper/figures/` from committed artifacts. |
 
 CI (`.github/workflows/ci.yml`) runs the same checks on every pull request, plus the
 pre-commit hygiene hooks. Changes under `paper/` also trigger `paper.yml`, which compiles both

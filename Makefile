@@ -5,7 +5,7 @@ VISIBLE_TESTS ?= inputs_only
 # Optional: a levels-v2 manifest whose validated task keys `make levels-v2` reuses.
 VALIDATED_FROM ?=
 
-.PHONY: levels levels-v2 test detector detector-smoothed smoke analysis lint format typecheck coverage check
+.PHONY: levels levels-v2 test detector detector-smoothed smoke analysis figures lint format typecheck coverage check
 
 # Rebuild results/levels/ from the pinned datasets.  Downloads are cached in data/raw/,
 # canonical-solution checks are cached in data/cache/validation/, and hidden tests plus
@@ -74,6 +74,11 @@ detector-smoothed:
 analysis:
 	PYTHONPATH=src $(UV) run python -m wishrec.analysis.source_baseline
 	PYTHONPATH=src $(UV) run python -m wishrec.analysis.nosolution_causes
+
+# Regenerate the paper figures (vector PDFs in paper/figures/) from the committed r3 and
+# R2b pilot bootstrap artifacts and unit tables.  CPU only, no network; deterministic.
+figures:
+	PYTHONPATH=src $(UV) run python -m wishrec.analysis.figures
 
 # Small local smoke run.  Requires `make levels` for the gitignored hidden tests and a
 # running vLLM endpoint (configs/vllm.env.example).  It writes results/runs/<run-id>/.
