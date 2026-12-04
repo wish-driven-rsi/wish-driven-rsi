@@ -647,3 +647,34 @@ applies unchanged.
    Never paste the token anywhere.
 5. v1 and v2 held-out numbers are not comparable: only 58 of the 300 v2 held-out tasks were
    v1 held-out. r3 runs only the 100-task development pilot.
+
+### How the committed r3 run was executed (Colab CLI)
+
+The committed `results/runs/r3-pilot/` was not run from the browser. It was driven from a
+local terminal with the Colab CLI (`google-colab-cli` 0.8.0, `colab --auth=adc`) on
+2026-12-02/03. The cell code is the notebook's own; only these overrides differ:
+
+- `PERSIST_TO_DRIVE = False` and `PUSH_RESULTS = False`. No Drive mount, and no GitHub token
+  on the VM: the public repository is cloned anonymously, and the results were fetched with
+  `colab download` and committed from the local machine (#49).
+- Secrets come from the kernel environment instead of `getpass`, since there is no
+  interactive prompt. The last cell skips `files.download` and the token scan when no
+  token is set.
+- `colab exec` resets the working directory between calls, so each cell after the clone
+  starts with `os.chdir(REPO_DIR)`.
+- `colab exec` sometimes hangs while connecting and gives up after a silent period. Long
+  cells therefore ran in a background thread inside the kernel, each printing to its own
+  log under `/content`, and were polled with short, retried `colab exec` calls. Kernel
+  state is shared, as in the notebook.
+
+Sequence: `colab new -s r3 --gpu A100` (two "Service Unavailable" retries before an
+A100-SXM4-40GB was assigned) → cells in order → `colab download` of
+`/content/r3-artifacts.zip` → `colab stop -s r3`. Smoke passed 27/27, smoothing used 14
+fallbacks, and the refit macro-F1 was 0.819.
+
+The pilot stored 2,698 units. Two H0/H4 units on BigCodeBench/1097 overflowed the
+16,384-token context on every seeded retry. They were relabelled as context caps with
+`python -m wishrec.harness.reclassify results/runs/r3-pilot` (#50), giving 2,700/2,700.
+The report, bootstrap and analyses (cell 11's CPU steps) were then run locally.
+
+Total: 3.65 GPU-h in `gpu_time.json`, and 44.7 compute units by the Colab balance.
