@@ -361,6 +361,15 @@ the GPU generations:
 ```bash
 uv sync --frozen
 make test
+# v2 (primary): levels, then the r3 detector refit on the committed r3 smoothed wishes
+make levels-v2
+PYTHONPATH=src uv run python -m wishrec.detector.train --run-id r3 \
+    --tasks results/levels-v2/tasks.jsonl \
+    --smoothed-wishes results/runs/r3-pilot/smoothing/wishes.jsonl \
+    --output results/detector-smoothed-v2
+uv run python scripts/local_fake_dry_run.py --levels results/levels-v2 \
+    --run-id r3-local-dry-run --samples 3 --output-dir .local-dry-run-r3
+# v1 (earlier R2b measurement)
 make levels
 make detector-smoothed
 uv run python scripts/local_fake_dry_run.py
