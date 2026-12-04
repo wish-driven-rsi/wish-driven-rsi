@@ -218,7 +218,7 @@ def _gpu_time_shard_seconds(run_dir: Path) -> float:
     if not isinstance(data, dict):
         return 0.0
     hours = _finite_number(data.get("pilot_shard_hours"))
-    if hours is not None:
+    if hours is not None and math.isfinite(hours * 3600.0):
         return hours * 3600.0
     seconds = data.get("shard_seconds")
     if isinstance(seconds, dict):
@@ -234,7 +234,10 @@ def _finite_number(value: object) -> float | None:
     """``value`` as a finite float, or None if absent, non-numeric or NaN/inf."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError:  # a JSON integer too large for a float, e.g. 10**400
+        return None
     return number if math.isfinite(number) else None
 
 

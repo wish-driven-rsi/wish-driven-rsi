@@ -301,6 +301,9 @@ def test_wall_clock_prefers_gpu_time_shard_hours_over_last_manifest(tmp_path):
         b'{"shard_seconds": {"0": NaN}}',
         b'{"shard_seconds": {"0": "x"}}',
         b'{"shard_seconds": {"0": Infinity, "1": 5}}',
+        b'{"pilot_shard_hours": 1' + b"0" * 400 + b"}",  # int too large for a float
+        b'{"shard_seconds": {"0": 1' + b"0" * 400 + b"}}",
+        b'{"pilot_shard_hours": 1e308}',  # finite, but overflows when converted to seconds
     ],
 )
 def test_wall_clock_ignores_unusable_gpu_time(tmp_path, raw):
