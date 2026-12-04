@@ -122,11 +122,15 @@ produce an implementation that passes a hidden unit-test suite. A unit is one fu
 shared stub, three visible tests and one hidden suite. We use HumanEval+ and MBPP+
 \citep{liu2023evalplus}, which pair a docstring with one function, and BigCodeBench
 \citep{zhuo2025bigcodebench}, which composes several library calls and is the stress case.
-The source pool is 1{,}682 records; 133 were excluded (31 parse, 86 visible-test, 16
-hidden-test failures), leaving 1{,}549 valid tasks, and the split keeps 1{,}100 (132
-HumanEval+, 377 MBPP+, 591 BigCodeBench) as 500 detector-train / 200 evolution / 300
-held-out plus a disjoint 100-task development pilot. The pilot's source mix is 12 HumanEval+, 34 MBPP+ and 54
-BigCodeBench tasks. The 300 held-out tasks were never used for training, calibration,
+The source pool is 1{,}682 records. Under the v2 data build used for the main results, 100
+are excluded (7 parse, 80 visible-test, 13 hidden-test failures), leaving 1{,}582 valid
+tasks, and the split keeps 1{,}100 (156 HumanEval+, 378 MBPP+, 566 BigCodeBench) as 500
+detector-train / 200 evolution / 300 held-out plus a disjoint 100-task development pilot.
+Split version 2 orders each source's tasks by a SHA-256 hash of the seed, source, split and
+task key, so a task's assignment no longer depends on which other tasks parse, and it pins the
+pilot to the same 100 tasks as the earlier v1 run (12 HumanEval+, 34 MBPP+, 54
+BigCodeBench); the v1 build kept 132 HumanEval+, 377 MBPP+ and 591 BigCodeBench tasks from
+1{,}549 valid ones. The 300 held-out tasks were never used for training, calibration,
 threshold selection or the pilot.
 
 Every specification is parsed mechanically into five fields: intent, signature and types,
@@ -136,40 +140,49 @@ drops constraints and error behaviour; L3 keeps only the intent prose. A field i
 invented, and an empty field stays empty. The hidden suite is byte-identical across levels, so
 an L0--L3 difference is information loss rather than test variation. The labels for the
 detector are field presence in L0: a positive means the category has separately rendered
-content that the level construction deletes, though the whole-prose intent can still mention
-some of it. Single-field drops L2$_c$ would attribute recovery to a category, but the
+content that the level construction deletes. Single-field drops L2$_c$ would attribute recovery to a category, but the
 nine-condition pilot does not run them, so the per-category analysis below groups tasks by the
 L0 field whose separately rendered content the wish omits rather than by an L2$_c$ contrast.
 
-For HumanEval+ the corrected parser keeps the whole prose block before the examples as the intent;
-MBPP+ still takes only the first sentence (Section~\ref{sec:limitations}). For HumanEval+, later
-unlabelled sentences are part of that request, not hidden constraints; explicit
-\emph{Constraints}/\emph{Raises} labels and sentences carrying an error cue are additionally
-classified into the constraint and error-behaviour fields, while the prose itself remains the
-intent. This matters at L3: the corrected wish is a natural request rather than the first
-sentence with later requirements deleted. The earlier levels used only the first sentence and
-therefore attenuated both H0 and any asking effect; the corrected protocol fixes that.
+Parser protocol v2 makes the intent the whole prose request for both HumanEval+ and MBPP+
+(for MBPP+, the whole prompt with trailing reference links removed), and sends each prose
+sentence to exactly one field. Labelled \emph{Note}/\emph{Constraints} and
+\emph{Raises}/\emph{Exceptions} blocks, and later sentences carrying an error cue, are
+\emph{moved} into the constraint and error-behaviour fields rather than copied, and literal
+input/output lines are moved into the examples field. The intent check accepts a broader set
+of requirement verbs, so prose that starts with ``Check\ldots'' or ``Filter\ldots'' is no
+longer rejected. Protocol v1, used by the earlier run, had three defects that v2 removes:
+MBPP+ intent was only the first sentence, so later requirements were filed as constraints and
+deleted at L3; HumanEval+ Note/Raises sentences were copied into their fields but also left in
+the intent, so L3 still stated content its labels marked deleted; and a seven-verb allow-list
+rejected HumanEval+ tasks. BigCodeBench parsing, whose intent is the structured
+\texttt{description} field, is the same in both protocols. One consequence of v2 is that MBPP+
+prose is all request: none of the 378 kept MBPP+ tasks has a constraints field, so in v2 the
+constraints label is carried almost entirely by BigCodeBench (566 of 566) and HumanEval+ (21 of
+156).
 
 L3 is smoothed by the generator before the pilot: 500 train and 100 pilot wishes were
-rewritten into natural one-paragraph wishes with the same endpoint, and 12 of 600 fell back to
-the raw intent. The detector is refit on the 500 smoothed train wishes. This keeps the wish
-natural without changing the mechanical deletion protocol.
+rewritten into natural one-paragraph wishes with the same endpoint, and 14 of 600 fell back to
+the raw intent (12 in v1). The detector is refit on the 500 smoothed v2 train wishes; because
+split version 2 draws a different train set (193 of the 500 v2 train tasks were v1 train
+tasks), the v1 and v2 detectors are fit on different tasks. Smoothing keeps the wish natural without changing the mechanical deletion protocol.
 
 \subsection{Corrected visible tests}
 
-Under the corrected protocol, HumanEval+ and MBPP+ visible tests exercise the same first three
-inputs but print the observed output; expected values are removed from the source. The agent
+In both the v1 and v2 runs, HumanEval+ and MBPP+ visible tests exercise the same first three
+inputs as the source examples but print the observed output; expected values are removed. The agent
 therefore cannot recover the examples field from the visible suite, which is what the levels
 protocol assumes. BigCodeBench's visible suite is a selection of \texttt{unittest} methods
 whose expectations are assertions rather than literal \texttt{(inputs, results)} pairs, so it
-remains assertion-based and still exposes worked examples in both protocols. This is a
-residual: the examples field is not fully deleted for the BigCodeBench subset, and the
-per-category examples row below is confounded by it. The same correction makes H1 weak by
-construction: writing acceptance tests first is much less informative when the visible tests
-contain no expected outputs, so H1's result is reported as measured with that caveat rather
-than as evidence about acceptance-test practice in general.
+remains assertion-based and still exposes worked examples. This is a residual: the examples
+field is not fully deleted for the BigCodeBench subset, and the per-category examples row
+below is confounded by it. Inputs-only visible tests also shape H1: its acceptance tests can
+check only behaviour the agent infers, not expected outputs it was given, and a visible run
+that prints outputs without asserting ``passes'' on the unchanged stub. The v2 harness guards
+against the second effect (Section~\ref{sec:harness}).
 
 \subsection{Harness and conditions}
+\label{sec:harness}
 
 The agent is a ReAct loop with exactly four tools: write the file, run the visible tests, read
 the traceback of the last failed visible run, and ask the stakeholder one question. The loop
@@ -179,41 +192,51 @@ L0 specification and answers ``That is not specified.'' when the answer is absen
 follows the ClarifyGPT protocol of answering only from the specification
 \citep{mu2023clarifygpt}.
 
+The v2 run uses two loop fixes that the v1 run lacked. First, a reply with no parseable tool
+call (malformed tool JSON, output truncated at the token limit, or prose) gets corrective
+feedback and consumes a turn; the v1 harness ended the episode on it. Second, a
+\texttt{finish} while \texttt{solution.py} is still the unchanged stub is refused with
+feedback that the inputs-only visible tests do not check outputs, and the refusal consumes a
+turn; the v1 harness accepted it. The generator's context is 16{,}384 tokens; a unit whose
+prompt outgrows it ends as a budget cap, like the turn cap, and is scored on its final
+workspace.
+
 All conditions share the tasks, tools, visible tests and turn cap. B1 gives the full L0
 specification with no dialogue and serves as the ceiling. H0 is the plain wish loop. H1 may
-write acceptance tests first, but only from the visible tests; under inputs-only tests it
-receives no new information and very little expected behaviour. H2 asks generic stakeholder
+write acceptance tests first, but only from the visible tests, which give it no new
+information and no expected outputs for HumanEval+/MBPP+. H2 asks generic stakeholder
 questions through the tool within a five-question budget. H3 asks the detector-selected 2--3
 questions up front, compiles the answers into a \emph{Requirements} block that conditions the
 code prompt, and then runs one self-check-and-repair call. H4 adds five sibling functions with
 doctests to the workspace. B2 draws five direct samples instead of asking. B3 calls the
 endpoint once with only the wish and stub; with no separate frontier endpoint configured, it
-uses the same Qwen3-8B at temperature 0.7. H3$^-$ asks H3's questions but withholds the
-answers, separating asking from knowing. H5, offline harness evolution, remains a plan item
+uses the same Qwen3-8B at temperature 0.7. H3$^-$ asks
+H3's questions but withholds the answers, separating asking from knowing. H5, offline harness evolution, remains a plan item
 and is not in this pilot.
 
 \subsection{Detector and question policy}
 
 The detector is the frozen \texttt{Qwen/Qwen3-Embedding-0.6B} encoder (1024-dimensional, CPU)
 plus a five-label linear head trained with binary cross-entropy and an L2 penalty. The
-committed implementation uses 600 full-batch AdamW steps at learning rate 0.01 with L2 0.3;
-inner folds select the penalty from $\{0.03, 0.1, 0.3\}$ and fit Platt calibration. The
-deployed threshold is 0.5 for the reported detection metrics, while the H3 policy uses a
-separately calibrated threshold of 0.1974 over calibrated presence times utility. Training
+committed implementation uses 600 full-batch AdamW steps at learning rate 0.01; inner folds
+select the penalty from $\{0.03, 0.1, 0.3\}$ and fit Platt calibration, and the deployed v2
+head uses L2 0.1 (0.3 in v1). The deployed threshold is 0.5 for the reported detection
+metrics, while the H3 policy uses a separately calibrated threshold of 0.1993 over calibrated
+presence times utility. Training
 uses only the 500 train tasks; the 200 evolution, 300 held-out and 100 pilot tasks are
 excluded from fitting, calibration, threshold selection and model selection. Intent and
-signature/types are positive on all 500 train tasks, so their AUROC is undefined and the
-detector is effectively a three-label head with 293 constraints, 491 examples and 85
-error-behaviour positives.
+signature/types are positive on all 500 train tasks, so their AUROC is undefined, and examples
+is positive on 499; the detector is effectively a head over constraints (265 positives) and
+error behaviour (71), with a nearly constant examples label.
 
 The H3 policy assigns utilities (intent 0, examples 0.2, signature and types 0.5, constraints
 1.0, error behaviour 1.0), ranks categories by calibrated presence times utility, and clamps
 each task to two or three questions. Intent is never asked because it is already the wish. On
-the deployed-style out-of-fold scores the policy asks 2.48 questions per task on average (260
-tasks get two, 240 get three); informative-pair precision is 0.835, recall 0.554 and utility
-recall 0.856. Selection rates are 0.70 for constraints, 0.37 for error behaviour, 0.42 for
-examples, 1.00 for signature/types and 0 for intent. The pilot's H3 units average 2.48
-questions, matching the policy.
+the deployed-style out-of-fold train scores the policy asks 2.47 questions per task on average
+(265 tasks get two, 235 get three); informative-pair precision is 0.900, recall 0.605 and
+utility recall 0.899. Selection rates are 0.58 for constraints, 0.28 for error behaviour, 0.61
+for examples, 1.00 for signature/types and 0 for intent. On the 100 pilot tasks the H3 units
+average 2.57 questions.
 
 \subsection{Metrics and paired bootstrap}
 
@@ -233,7 +256,7 @@ the 2.5th and 97.5th percentiles. The same resample matrix is reused for every c
 interval describes uncertainty about the average difference over tasks; it does not capture
 variation across model seeds or sessions. The bootstrap uses \texttt{pass\_at\_1}, so B2's
 contrast is defined on its first direct sample; B2's five-sample pass rate is reported
-separately and its difference from H0 under that definition is $+2.7$ pp, which is not the
+separately and its difference from H0 under that definition is $+1.3$ pp, which is not the
 contrast in Table~\ref{tab:bootstrap}.
 
 \section{Experiments}
