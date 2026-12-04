@@ -107,6 +107,21 @@ def test_load_bootstrap_requires_the_used_fields(tmp_path: Path) -> None:
         figures.load_bootstrap(path)
 
 
+def test_load_bootstrap_rejects_a_non_95_percent_interval(tmp_path: Path) -> None:
+    """The figures label every interval 95%, so another alpha must not render."""
+    payload = {
+        "bootstrap": {"resamples": 2000, "seed": 1, "alpha": 0.10},
+        "conditions": {},
+        "contrasts": {},
+        "results": "results.jsonl",
+        "results_sha256": "",
+    }
+    path = tmp_path / "bootstrap.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="alpha"):
+        figures.load_bootstrap(path)
+
+
 def test_contrast_estimates_follow_the_figure_order(tmp_path: Path) -> None:
     path = _write_run(tmp_path / "run")
     estimates = figures.contrast_estimates(path)

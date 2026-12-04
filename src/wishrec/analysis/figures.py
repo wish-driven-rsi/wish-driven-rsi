@@ -58,6 +58,8 @@ DEFAULT_OUTPUT_DIR = Path("paper/figures")
 #: Output file names.
 CONDITIONS_FIGURE = "pass_at_1_r3.pdf"
 CONTRASTS_FIGURE = "contrasts_v1_v2.pdf"
+# The figures label every interval "95%"; artifacts must use this two-sided alpha.
+FIGURE_ALPHA = 0.05
 
 #: Paper names for internal condition ids (matplotlib mathtext); others are used verbatim.
 PAPER_NAMES: Mapping[str, str] = {"DISCARD": "H3$^{-}$"}
@@ -217,6 +219,12 @@ def load_bootstrap(path: Path) -> dict[str, Any]:
     for key in ("resamples", "seed", "alpha"):
         if key not in settings:
             raise ValueError(f"{path}: bootstrap settings lack {key!r}")
+    # Both figures label their intervals 95%; refuse an artifact computed at another level.
+    if not math.isclose(float(settings["alpha"]), FIGURE_ALPHA):
+        raise ValueError(
+            f"{path}: bootstrap alpha {settings['alpha']} != {FIGURE_ALPHA}; "
+            "the figures label 95% intervals"
+        )
     return payload
 
 
