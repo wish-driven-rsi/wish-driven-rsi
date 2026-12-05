@@ -1,0 +1,98 @@
+% Pipeline overview (Figure~\ref{fig:overview}), drawn with TikZ so it builds from source.
+%
+% Three rows read as a snake: (top, left to right) how a benchmark task becomes an L0
+% specification and an L3 wish; (middle, right to left) how H3 turns the detector's
+% prediction into stakeholder answers; (bottom, left to right) how every condition is run
+% and scored.  Circled numbers mark the H3 steps referenced in Section~\ref{sec:detector-policy}.
+\begin{figure}[!t]
+  \centering
+  \begin{tikzpicture}[
+      font=\scriptsize,
+      >={Stealth[length=1.6mm]},
+      box/.style={draw, rounded corners=1.5pt, align=center, inner sep=2.5pt,
+                  minimum height=10mm, fill=white},
+      data/.style={box, fill=gray!8},
+      h3/.style={box, fill=blue!6, draw=blue!50!black},
+      eval/.style={box, fill=green!6, draw=green!35!black},
+      stepnum/.style={circle, draw=blue!50!black, fill=blue!50!black, text=white,
+                   inner sep=0.6pt, font=\tiny\bfseries},
+      flow/.style={->, thick},
+      lab/.style={font=\tiny, inner sep=1pt, align=center},
+    ]
+    % ---- Row 1: data and levels (left to right) -------------------------------------
+    \node[data, text width=22mm] (bench) at (1.25,0)
+      {\textbf{Benchmark task}\\HumanEval+, MBPP+\\or BigCodeBench};
+    \node[data, text width=22mm] (parse) at (4.15,0)
+      {\textbf{Deterministic parser}\\benchmark's own spec;\\no LLM, no human};
+    \node[data, text width=24mm] (l0) at (7.15,0)
+      {\textbf{L0: five fields}\\intent, signature/types,\\examples, constraints,\\error behaviour};
+    \node[data, text width=22mm] (del) at (10.15,0)
+      {\textbf{Field deletion}\\L1, L2 built, not run;\\L3 = intent prose};
+    \node[data, text width=19mm] (wish) at (12.95,0)
+      {\textbf{Smoothed L3 wish}\\the generator\\rewrites the intent};
+    \draw[flow] (bench) -- (parse);
+    \draw[flow] (parse) -- (l0);
+    \draw[flow] (l0) -- (del);
+    \draw[flow] (del) -- (wish);
+
+    % ---- Row 2: the H3 mechanism (right to left) ------------------------------------
+    \node[h3, text width=22mm] (det) at (12.6,-2.05)
+      {\textbf{Silence detector}\\predicts categories\\the wish omits};
+    \node[h3, text width=21mm] (ask) at (9.9,-2.05)
+      {\textbf{2--3 questions}\\one template\\per category};
+    \node[h3, text width=22mm] (stake) at (7.15,-2.05)
+      {\textbf{Stakeholder}\\answers from L0 only,\\temperature 0};
+    \node[h3, text width=25mm] (req) at (4.15,-2.05)
+      {\textbf{Requirements block}\\answers put in the\\generator's first prompt};
+    \node[box, text width=19mm, dashed] (disc) at (1.25,-2.05)
+      {\textbf{H3$^-$}: same\\questions, answers\\withheld};
+    \draw[flow] (wish) -- (det);
+    \draw[flow] (det) -- (ask);
+    \draw[flow] (ask) -- (stake);
+    \draw[flow] (stake) -- (req);
+    \draw[flow, dashed] (ask.north) |- ++(0,0.42) -| (disc.north);
+    \draw[flow, gray] (l0) -- (stake);
+    \node[stepnum] at (det.north west) {1};
+    \node[stepnum] at (ask.north west) {2};
+    \node[stepnum] at (stake.north west) {3};
+    \node[stepnum] at (req.north west) {4};
+
+    % ---- Row 3: conditions, harness and scoring (left to right) ---------------------
+    \node[box, text width=25mm, align=left] (cond) at (1.4,-4.55)
+      {\textbf{Conditions}\\
+       B1: L0 spec (ceiling)\\
+       H0: plain wish loop\\
+       H1: tests first\\
+       H2: agent may ask\\
+       H3: requirements\\
+       H3$^-$: no answers\\
+       H4: sibling functions\\
+       B2, B3: direct samples};
+    \node[box, text width=36mm, align=left] (loop) at (5.45,-4.55)
+      {\textbf{Harness loop} ($\le$12 turns)\\
+       workspace: \texttt{solution.py} stub;\\
+       3 visible tests shown in the prompt\\
+       tools: \texttt{write\_file}, \texttt{read\_error},\\
+       \texttt{run\_visible\_tests},\\
+       \texttt{ask\_stakeholder} (H2 only)};
+    \node[h3, text width=17mm] (check) at (8.75,-4.55)
+      {\textbf{Self-check}\\and repair\\(H3 only)};
+    \node[eval, text width=17mm] (hidden) at (11.0,-4.55)
+      {\textbf{Hidden tests}\\fresh directory,\\after the loop};
+    \node[eval, text width=13mm] (score) at (13.25,-4.55)
+      {\textbf{pass@1}\\paired task\\bootstrap};
+    \draw[flow] (req.south) -- ++(0,-0.6) -| node[lab, pos=0.25, above] {H3} (loop.north);
+    \draw[flow] (cond) -- (loop);
+    \draw[flow] (loop) -- (check);
+    \draw[flow] (check) -- (hidden);
+    \draw[flow] (hidden) -- (score);
+    \node[stepnum] at (check.north west) {5};
+  \end{tikzpicture}
+  \caption{Pipeline. Top: a benchmark task is parsed mechanically into the five-field L0
+  specification; deleting fields gives the levels, and only L0 and the smoothed L3 wish are
+  run. Middle: how H3 uses the detector (steps 1--5, Section~\ref{sec:detector-policy}); H3$^-$
+  asks the same questions but never sees the answers. Bottom: every condition runs in the
+  same single-function harness and is scored once, on the hidden suite; non-H3 conditions
+  skip the self-check.}
+  \label{fig:overview}
+\end{figure}
