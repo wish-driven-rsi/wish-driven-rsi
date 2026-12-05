@@ -19,16 +19,16 @@ Three vector PDFs are written for ``paper/main.tex``:
     as a forest plot in percentage points: per contrast, the v1 interval above the v2
     interval, plus each run's difference and 95% interval printed in value columns (the
     figure replaces the paper's former contrast table).  Filled markers and bold values
-    mean the interval excludes zero.
+    mean the interval excludes zero.  The answers contrast is drawn in the preregistered
+    direction ``H3-DISCARD``; both runs recorded ``DISCARD-H3``, which
+    :func:`contrast_estimates` negates (difference and both interval limits), exactly, for
+    percentile intervals over a shared resample matrix.
 
 ``contrasts_heldout.pdf`` (Figure 3)
     the four preregistered primary contrasts P1-P4 (``B1-H0``, ``H3-H0``, ``H2-H0`` and
     ``H3-DISCARD``) on the 100 development-pilot tasks (r3 ``bootstrap.json``) above the same
     contrasts on the 300 held-out tasks (r4 ``confirmatory.json``, preregistered cap rule),
-    in the same forest-plot layout.  The pilot recorded the answers contrast as
-    ``DISCARD-H3``; it is negated (difference and both interval limits) into the
-    preregistered direction ``H3-DISCARD``, which is exact for percentile intervals over a
-    shared resample matrix.
+    in the same forest-plot layout, with the pilot's answers contrast negated as in Figure 2.
 
 Every plotted number is read from (or recomputed and checked against) a committed artifact;
 nothing is typed by hand.  Fonts are STIX (a Times clone that ships with matplotlib, so the
@@ -107,7 +107,7 @@ CONTRAST_ORDER: tuple[str, ...] = (
     "B2-H0",
     "H3-H2",
     "H3-H4",
-    "DISCARD-H3",
+    "H3-DISCARD",
 )
 
 #: Figure 3 rows: the preregistered primary family in its P1-P4 order.
@@ -314,24 +314,40 @@ def contrast_estimates(
     *,
     order: Sequence[str] = CONTRAST_ORDER,
 ) -> list[ContrastEstimate]:
-    """Read the recorded paired contrasts of one run in ``order``."""
+    """Read the recorded paired contrasts of one run in ``order``.
+
+    A contrast recorded only in the opposite direction (both pilots record ``DISCARD-H3``)
+    is negated with :func:`negate_contrast`; a name recorded in neither direction raises.
+    """
     payload = load_bootstrap(bootstrap_path)
     by_name = {str(item["name"]): item for item in payload["contrasts"]}
-    missing = [name for name in order if name not in by_name]
+    estimates: list[ContrastEstimate] = []
+    missing: list[str] = []
+    for name in order:
+        a, _, b = name.partition("-")
+        reverse = f"{b}-{a}"
+        if name in by_name:
+            estimates.append(_recorded_contrast(by_name[name]))
+        elif reverse in by_name:
+            estimates.append(negate_contrast(_recorded_contrast(by_name[reverse])))
+        else:
+            missing.append(name)
     if missing:
         raise ValueError(f"{bootstrap_path}: contrasts {missing} are not recorded")
-    return [
-        ContrastEstimate(
-            name=name,
-            a=str(by_name[name]["a"]),
-            b=str(by_name[name]["b"]),
-            difference=float(by_name[name]["difference"]),
-            ci_low=float(by_name[name]["ci_low"]),
-            ci_high=float(by_name[name]["ci_high"]),
-            excludes_zero=bool(by_name[name]["excludes_zero"]),
-        )
-        for name in order
-    ]
+    return estimates
+
+
+def _recorded_contrast(item: Mapping[str, Any]) -> ContrastEstimate:
+    """Build a :class:`ContrastEstimate` from one ``bootstrap.json`` contrast record."""
+    return ContrastEstimate(
+        name=str(item["name"]),
+        a=str(item["a"]),
+        b=str(item["b"]),
+        difference=float(item["difference"]),
+        ci_low=float(item["ci_low"]),
+        ci_high=float(item["ci_high"]),
+        excludes_zero=bool(item["excludes_zero"]),
+    )
 
 
 def negate_contrast(contrast: ContrastEstimate) -> ContrastEstimate:
@@ -348,26 +364,8 @@ def negate_contrast(contrast: ContrastEstimate) -> ContrastEstimate:
 
 
 def pilot_primary_contrasts(bootstrap_path: Path) -> list[ContrastEstimate]:
-    """Read the pilot's estimates of the P1-P4 contrasts in :data:`PRIMARY_ORDER`.
-
-    A contrast recorded only in the opposite direction (the pilot's ``DISCARD-H3``) is
-    negated with :func:`negate_contrast`.
-    """
-    payload = load_bootstrap(bootstrap_path)
-    recorded = {str(item["name"]) for item in payload["contrasts"]}
-    estimates: list[ContrastEstimate] = []
-    for name in PRIMARY_ORDER:
-        a, b = name.split("-")
-        if name in recorded:
-            estimates.extend(contrast_estimates(bootstrap_path, order=(name,)))
-        elif f"{b}-{a}" in recorded:
-            reverse = contrast_estimates(bootstrap_path, order=(f"{b}-{a}",))[0]
-            estimates.append(negate_contrast(reverse))
-        else:
-            raise ValueError(
-                f"{bootstrap_path}: contrast {name} is not recorded in either direction"
-            )
-    return estimates
+    """Read the pilot's estimates of the P1-P4 contrasts in :data:`PRIMARY_ORDER`."""
+    return contrast_estimates(bootstrap_path, order=PRIMARY_ORDER)
 
 
 def heldout_primary_contrasts(confirmatory_path: Path) -> list[ContrastEstimate]:
