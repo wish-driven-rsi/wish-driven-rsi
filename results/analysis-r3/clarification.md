@@ -23,7 +23,7 @@ Novel = present in the L0 field but absent from the agent's H0 prompt (wish, stu
 | H3 examples | 201 | 15 (7.5%) | 15/201 | 0/0 | 0.27 / 0.46 | 51/96 | 105 (56.5% of substantive) | 41 (14 tasks) | 0 |
 | H3 constraints | 183 | 42 (23.0%) | 36/159 | 18/24 | 0.35 / 0.14 | 3/6 | 18 (12.8% of substantive) | 3 (1 tasks) | 0 |
 | H3 error_behaviour | 87 | 72 (82.8%) | 9/21 | 3/66 | 0.82 / 0.84 | 6/6 | 9 (60.0% of substantive) | 0 (0 tasks) | 0 |
-| H2 all | 888 | 537 (60.5%) | n/a | n/a | 0.07 / 0.07 | 27/243 | 62 (17.7% of substantive) | 8 (5 tasks) | 0 |
+| H2 all | 888 | 537 (60.5%) | n/a | n/a | 0.07 / 0.07 | 27/252 | 62 (17.7% of substantive) | 8 (5 tasks) | 0 |
 
 Informative H3 answers at recall thresholds 0.1: 288, 0.2: 265, 0.3: 234. H3 answers repeat across samples (stakeholder at temperature 0): 271 distinct (task, category, answer) triples among 771 answers. For H2, novelty is measured against all deleted fields together.
 
@@ -34,9 +34,9 @@ What the deleted fields contain (pilot tasks with the field; novel = absent from
 | signature_types | 100 | 5.1 | 45 | 9 |
 | examples | 100 | 3.5 | 7 | 59 |
 | constraints | 54 | 2.9 | 40 | 4 |
-| error_behaviour | 10 | 3.9 | 1 | 5 |
+| error_behaviour | 10 | 3.9 | 1 | 6 |
 
-40 of 54 constraints fields are only a `Requirements:` module list (the stub already imports these modules); 27 of the 36 H3 constraints refusals with the field present are on such tasks. Substantive H3 answers to a category whose L0 field is empty: 21, of which 3 carry a literal absent from L0 (the rest restate L0 content filed under another field).
+40 of 54 constraints fields are only a `Requirements:` module list (the stub already imports these modules); 27 of the 36 H3 constraints refusals with the field present are on such tasks. Substantive H3 answers to a category whose L0 field is empty: 21, of which 3 carry a literal that is not found in L0 (the others have no unsupported literal; this does not establish where their content comes from).
 
 ## 3. Uptake (H3 vs DISCARD, same task and sample)
 
@@ -47,11 +47,11 @@ Answer literals absent from the H0 prompt, found in the final solution:
 
 | literals | n | in H3 solution | in DISCARD solution | in H0 solution |
 | --- | --- | --- | --- | --- |
-| all | 212 | 27 (12.7%) | 18 (8.5%) | 13 (6.1%) |
-| exception | 9 | 9 (100.0%) | 6 (66.7%) | 3 (33.3%) |
+| all | 215 | 30 (14.0%) | 18 (8.4%) | 13 (6.0%) |
+| exception | 12 | 12 (100.0%) | 6 (50.0%) | 3 (25.0%) |
 | number | 84 | 6 (7.1%) | 3 (3.6%) | 3 (3.6%) |
 | string | 119 | 12 (10.1%) | 9 (7.6%) | 7 (5.9%) |
-| in_l0 | 111 | 24 (21.6%) | 18 (16.2%) | 13 (11.7%) |
+| in_l0 | 114 | 27 (23.7%) | 18 (15.8%) | 13 (11.4%) |
 | not_in_l0 | 101 | 3 (3.0%) | 0 (0.0%) | 0 (0.0%) |
 
 Pass@1 difference by whether the task's H3 answers were informative (majority of samples), pp with 95% paired bootstrap CI:
@@ -133,9 +133,9 @@ Tasks whose L0 has the field (rows reproduce `summary.json` by_category), split 
 - Answer: `That is not specified.`
 - L0 field: `- ValueError ⏎ - This error is raised in several scenarios: ⏎ - 1. If the URL is invalid or the XML file cannot be fetched from the URL. ⏎ - 2. If the XML file has invalid syntax. ⏎ - 3. If the XML structure does not conform to the expected format.`
 
-**answer literal used by H3 but not by DISCARD on the same sample** — `H3/0/bigcodebench/BigCodeBench/506`
+**answer literal used by H3 but not by DISCARD on the same sample** — `H3/0/bigcodebench/BigCodeBench/344`
 
-- Answer: `string literal 'Precipitation'`
+- Answer: `exception literal 'Exception'`
 
 ## Limitations
 
