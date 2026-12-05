@@ -281,7 +281,8 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines = [
         "# Why loop units ended without a solution",
         "",
-        f"{report['units']} completed units of run `{report['run']}`. A NoSolution unit never wrote `solution.py`; "
+        f"{report['units']} completed units of run `{report['run']}`. A NoSolution unit "
+        "never wrote `solution.py`; "
         "the cause is how its last generator turn ended. Harness-terminated causes are "
         + ", ".join(f"`{cause}`" for cause in report["harness_termination_causes"])
         + ".",
