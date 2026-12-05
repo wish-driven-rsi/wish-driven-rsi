@@ -1,6 +1,8 @@
 """Paper figures generated from the committed pilot bootstrap artifacts.
 
-Three vector PDFs are written for ``paper/main.tex``:
+Three vector PDFs are written for ``paper/main.tex``.  The figure numbers below are this
+module's own: the paper shows the held-out plot first, then the v1/v2 plot, and puts the
+per-condition pass@1 plot in its appendix.
 
 ``pass_at_1_r3.pdf`` (Figure 1)
     pass@1 for each of the nine conditions of the v2 run (``results/runs/r3-pilot``) with a
