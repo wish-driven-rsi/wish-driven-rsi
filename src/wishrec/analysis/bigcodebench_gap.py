@@ -305,7 +305,9 @@ _INEQUALITY = re.compile(r"^(?:[A-Z][a-z]+ differ: )?(?P<first>.*?) != (?P<secon
 _TOLERANCE = re.compile(r" within \S+ (?:places|delta) \(.*\)$")
 #: A mock report's line with the calls the code under test actually made.
 #: First line of an ``assert_called_with``-family failure message.
-_MOCK_REPORT = re.compile(r"^(?:expected call not found|Expected: |Expected '.*' to be called)")
+_MOCK_REPORT = re.compile(
+    r"^(?:expected call not found|Calls not found|Expected: |Expected '.*' to be called)"
+)
 _MOCK_ACTUAL = re.compile(r"^\s*Actual(?: call)?:")
 
 

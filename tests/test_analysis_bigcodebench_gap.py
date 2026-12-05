@@ -290,6 +290,18 @@ def test_evidence_literals_exclude_actual_mock_calls():
     assert ("number", "400") not in literals  # H0 produced it too
 
 
+def test_evidence_literals_exclude_actual_calls_of_assert_has_calls():
+    # Mock.assert_has_calls reports start with "Calls not found." and list the actual calls.
+    test = _failed(
+        source_lines=("handler.write.assert_has_calls([call('header'), call('body')])",),
+        message="Calls not found.\nExpected: [call('header'), call('body')]\n"
+        "  Actual: [call('head'), call('payload')]",
+    )
+    literals = test.evidence_literals()
+    assert ("string", "header") in literals
+    assert ("string", "payload") not in literals
+
+
 def test_solution_crash_with_an_actual_line_keeps_its_literals():
     test = _failed(
         kind="ERROR",
