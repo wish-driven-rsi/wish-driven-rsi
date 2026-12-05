@@ -206,7 +206,7 @@ def _load_units(results_path: Path) -> Units:
 
 
 def completed_sample_indices(
-    units: Units, conditions: Sequence[str]
+    units: Units, conditions: Sequence[str], planned_tasks: Sequence[str] | None = None
 ) -> tuple[list[str], list[int]]:
     """Return the run's tasks and the sample indices every (condition, task) completed.
 
@@ -214,6 +214,10 @@ def completed_sample_indices(
     the compute cap after k shards holds the same k complete sample indices for every
     condition and task.  Anything else (a condition missing tasks, or a task with a
     different set of sample indices) is a partial shard and is refused.
+
+    ``planned_tasks`` (the manifest's task keys) closes the remaining gap: a task whose units
+    all errored has no stored result, so uniformity among stored tasks cannot see it.  Every
+    planned task must then hold every completed sample index under every condition.
     """
     tasks = sorted(units[conditions[0]])
     for name in conditions:
@@ -237,6 +241,14 @@ def completed_sample_indices(
             f"uneven sample coverage in the run: sample-index sets {distinct} "
             f"(e.g. {examples}); only complete sample-index shards can be compared"
         )
+    if planned_tasks is not None:
+        absent = sorted(set(planned_tasks) - set(tasks))
+        if absent:
+            raise ValueError(
+                f"{len(absent)} planned task(s) have no stored result for the completed "
+                f"sample indices {list(distinct[0])} (e.g. {absent[:3]}); retry the errored "
+                "units on resume before analysing"
+            )
     return tasks, list(distinct[0])
 
 
@@ -294,7 +306,10 @@ def analyse(
         if absent:
             raise ValueError(f"{label} results lack condition(s) {absent}")
 
-    tasks, sample_indices = completed_sample_indices(run_units, conditions)
+    planned = run_config.get("task_keys") if check_manifests else None
+    tasks, sample_indices = completed_sample_indices(
+        run_units, conditions, [str(key) for key in planned] if planned else None
+    )
     if expected_tasks is not None and len(tasks) != expected_tasks:
         raise ValueError(f"expected {expected_tasks} tasks in the run, found {len(tasks)}")
     outside = sorted(set(tasks) - set(base_units[conditions[0]]))

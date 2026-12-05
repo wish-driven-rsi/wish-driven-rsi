@@ -845,7 +845,19 @@ five-condition rate times `max(1.5, smoke slowdown)` (2.0 if the smoke gave no m
 assigned by `index % SHARDS`, so each shard is exactly one sample index for every task and
 condition. If the cap stops the run after one or two shards, every task has the same number
 of complete samples, and `model_swap` can analyse it (with wider intervals): it compares r5 with
-r3 restricted to the same sample indices, and the report states which indices ran. Raising the cap, or finishing in another session, is the owner's
+r3 restricted to the same sample indices, and the report states which indices ran. A capped
+run is analysable only if every unit of its completed shards has a stored result: units that
+ended in an API error have none, so retry them on resume first, otherwise `model_swap` refuses
+(a planned task with no stored result). After a cap stop, cell 9 skips `model_swap` because
+`PILOT_COMPLETE` is false, so run it by hand from the repository root:
+
+```bash
+python -m wishrec.analysis.model_swap results/runs/r5-qwen14b/results.jsonl \
+  --baseline results/runs/r3-pilot/results.jsonl --expected-tasks 100 \
+  --output-dir results/analysis-r5
+```
+
+Raising the cap, or finishing in another session, is the owner's
 decision. Update `COMPUTE_UNITS_PER_GPU_HOUR` to the rate Colab shows
 before starting.
 

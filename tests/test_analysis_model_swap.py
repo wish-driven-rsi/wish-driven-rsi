@@ -332,6 +332,16 @@ def test_uneven_sample_coverage_in_the_run_is_refused(tmp_path):
         ms.analyse(run, baseline, resamples=50)
 
 
+def test_a_planned_task_with_no_stored_result_is_refused(tmp_path):
+    """A task whose every unit errored is absent from results.jsonl but was planned."""
+    run, baseline = _fixture(tmp_path)
+    rows = [json.loads(line) for line in run.read_text(encoding="utf-8").splitlines()]
+    rows = [row for row in rows if row["task_key"] != "pilot/005"]
+    run.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"planned.*pilot/005"):
+        ms.analyse(run, baseline, resamples=50)
+
+
 def test_a_condition_missing_tasks_in_the_run_is_refused(tmp_path):
     run, baseline = _fixture(tmp_path)
     rows = [json.loads(line) for line in run.read_text(encoding="utf-8").splitlines()]
