@@ -78,7 +78,8 @@ analysis:
 	PYTHONPATH=src $(UV) run python -m wishrec.analysis.clarification
 
 # Regenerate the paper figures (vector PDFs in paper/figures/) from the committed r3 and
-# R2b pilot bootstrap artifacts and unit tables.  CPU only, no network; deterministic.
+# R2b pilot bootstrap artifacts, the r4 held-out confirmatory analysis and unit tables.
+# CPU only, no network; deterministic.
 figures:
 	PYTHONPATH=src $(UV) run python -m wishrec.analysis.figures
 
