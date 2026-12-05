@@ -387,3 +387,37 @@ main text reports only B1, H0, H2, H3 and H4; the other columns are new here. Fo
   endpoint at temperature 0.7 (\protect\path{manifest.json}, \protect\texttt{frontier}).}
   \label{tab:persource}
 \end{table}
+
+\section{Clarification audit: a possible invented requirement}
+\label{app:why-example}
+
+From the exploratory audit of Section~\ref{sec:why}
+(\path{results/analysis-r3/clarification.json}, \texttt{examples}); unit
+\path{results/runs/r3-pilot/units/H3/0/bigcodebench__BigCodeBench__1095.json}. The L0 intent asks
+for the words that begin with \texttt{\$}, ``excluding any words that are solely composed of
+punctuation characters''. Asked for an example, the stakeholder does not quote the L0 doctest
+but invents a new input; five of its six string literals and the number 123 occur neither in L0
+nor in the question (only \texttt{\$valid} is in L0). Its expected output keeps
+\texttt{\$!test}, whereas the hidden tests expect the analogous \texttt{\$!invalid} to be
+dropped. H3 failed all three samples on this task (H0 passed two, H3$^-$ one): sample 1 kept
+\texttt{\$!invalid} and failed on exactly that line, while sample 0 wrote an empty file and
+sample 2 dropped the \texttt{\$} prefix. The answer may thus have misled one sample; a single
+task is an illustration of the risk, not evidence of its size.
+\begin{lstlisting}
+Question (examples): Can you give a concrete example: an input and the exact expected output?
+
+Answer: Sure, here's a concrete example:
+
+**Input:**
+```python
+input_text = "$hello $world $!test $$ $invalid $valid $123"
+```
+
+**Expected Output:**
+The function should extract the following words: `"$hello"`, `"$world"`, `"$!test"`, `"$123"`, and `"$valid"`. These words will be saved to the specified output file, and the function will return the absolute path to that file.
+
+L0 examples field:
+>>> example_text = "$example $valid $!invalid $$ alsoInvalid"
+>>> task_func(example_text, 'extracted_dollar_words.txt')
+'/absolute/path/to/extracted_dollar_words.txt'
+\end{lstlisting}
