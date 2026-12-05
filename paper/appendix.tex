@@ -1,0 +1,389 @@
+% Reproducibility appendix. Prompts, hyper-parameters and the worked trace are extracted
+% programmatically from src/wishrec/harness/ and the committed results/runs/r3-pilot/ artefacts.
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  breakatwhitespace=false,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  framerule=0.3pt,
+  rulecolor=\color{black!40},
+  xleftmargin=0pt,
+  aboveskip=4pt,
+  belowskip=4pt,
+  upquote=true,
+}
+\section{Prompts}
+\label{app:prompts}
+
+All strings below are copied programmatically from \path{src/wishrec/harness/prompts.py} (\path{SYSTEM_TEMPLATE} and
+the other constants are quoted as stored, with their \texttt{\{placeholders\}} unexpanded). Hidden
+tests and canonical solutions never appear in any prompt. The code identifier
+\texttt{DISCARD} in \path{conditions.py} is the condition called H3$^-$ in the main text.
+\subsection{Generator system prompt (all loop conditions)}
+\label{app:system}
+Source: \path{src/wishrec/harness/prompts.py}, \texttt{SYSTEM\_TEMPLATE}. The only per-condition difference in the system prompt is the \texttt{\{dialogue\_clause\}}, filled by \texttt{dialogue\_clause()}: \texttt{NO\_DIALOGUE} for B1, H0, H1 and H4, and the sentences below for H2, H3 and H3$^-$. \texttt{\{turn\_cap\}} is 12.
+\begin{lstlisting}
+You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.
+
+Use write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. {dialogue_clause}
+
+Work in at most {turn_cap} assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.
+\end{lstlisting}
+\begin{footnotesize}\noindent\texttt{NO\_DIALOGUE} (B1, H0, H1, H4):\end{footnotesize}
+\begin{lstlisting}
+You cannot ask the stakeholder questions in this condition.
+\end{lstlisting}
+\begin{footnotesize}\noindent Clause for H2:\end{footnotesize}
+\begin{lstlisting}
+You may call ask_stakeholder with one question at a time, up to 5 questions in total.
+\end{lstlisting}
+\begin{footnotesize}\noindent Clause for H3:\end{footnotesize}
+\begin{lstlisting}
+The stakeholder's answers to the detector-selected questions are in the Requirements block below. No further stakeholder questions are available.
+\end{lstlisting}
+\begin{footnotesize}\noindent Clause for H3$^-$ (code name DISCARD):\end{footnotesize}
+\begin{lstlisting}
+The stakeholder is unavailable and no answers are available in this condition.
+\end{lstlisting}
+\subsection{Text tool protocol}
+\label{app:protocol}
+
+The r3 run used the text transport (\path{environment.json}: \texttt{"transport": "text"}). Source:
+\path{src/wishrec/harness/llm.py}, \texttt{TEXT\_PROTOCOL}; it is appended to the system prompt, with
+\texttt{\{tools\}} replaced by one line per tool (name and first description line).
+\begin{lstlisting}
+## Tool protocol (text fallback)
+
+This endpoint does not return native tool calls. On every assistant turn reply with
+exactly one JSON object and nothing else. Use the tools listed here:
+
+{tools}
+
+Format:
+{{"tool": "<tool name>", "arguments": {{...}}}}
+
+For write_file, arguments are {{"path": "solution.py", "content": "<complete file>"}}.
+For run_visible_tests and read_error, arguments are {{}}.
+For ask_stakeholder, arguments are {{"question": "<one question>"}}.
+When you are finished, reply with {{"tool": "finish"}}.
+\end{lstlisting}
+\subsection{User prompt and per-condition differences}
+\label{app:user}
+
+The first user message is assembled by \texttt{initial\_messages()} in \path{src/wishrec/harness/prompts.py} from, in order: the
+\texttt{\#\# Task} header; the specification block (\texttt{spec\_block()}: ``\texttt{\#\# Specification
+(complete)}'' with the L0 text for B1, otherwise ``\texttt{\#\# Wish}'' with the smoothed L3 wish);
+for H3 and H3$^-$ the stakeholder-answer or withheld-question block; for H4 the sibling block; the
+starting stub; the visible-test block (\texttt{visible\_block()}); and a closing
+\texttt{condition\_instruction()}. The closing instructions, verbatim:
+\begin{lstlisting}
+[B1]
+Implement `solution.py` from the complete specification.
+
+[H0]
+Implement `solution.py` from the wish, then run the visible tests.
+
+[H1]
+Before implementing, write your acceptance tests to `acceptance_tests.py` with write_file. Then implement `solution.py` and run the visible tests.
+
+[H2]
+Before implementing, ask the stakeholder at least one generic clarifying question, and at most 5 in total, one ask_stakeholder call per turn. Use the answers while implementing.
+
+[H3]
+Use the Requirements above as acceptance criteria. Implement `solution.py`, run the visible tests, and stop when done. No further questions are available.
+
+[DISCARD = H3^-]
+The questions above were asked, but the answers are unavailable. Implement `solution.py`, coding defensively for those categories.
+
+[H4]
+Implement `solution.py` from the wish, then run the visible tests.
+\end{lstlisting}
+(H4 falls through to the same default instruction as H0.) The H3 and H3$^-$ blocks are:
+\begin{lstlisting}
+[H3: answers_block]
+## Requirements (from stakeholder answers)
+- **<category>**: <stakeholder answer>
+
+## Categories with no answer
+
+No stakeholder answer was available for: <unanswered category>. Code defensively for these categories.
+
+[H3^-: withheld_block]
+## Questions asked to the stakeholder
+
+The stakeholder was asked the following questions, but the answers are unavailable. Code defensively for these categories:
+
+- **<category>**: <question>
+\end{lstlisting}
+\begin{lstlisting}
+[H4: sibling_block header]
+## Nearby functions in the codebase (context, not your task)
+
+### `<name>`
+
+```python
+<code, first 2500 chars>
+```
+
+```python
+<doctests, first 800 chars>
+```
+\end{lstlisting}
+\begin{lstlisting}
+[visible_block]
+## Visible tests
+
+These are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:
+
+```python
+<three visible tests>
+```
+\end{lstlisting}
+\subsection{Stakeholder (simulated user) prompt}
+\label{app:stakeholder}
+
+Source: \path{src/wishrec/harness/prompts.py}, \texttt{STAKEHOLDER\_SYSTEM} with \texttt{\{l0\}} replaced by the full L0
+specification; the user message is the single question. \path{src/wishrec/harness/loop.py} calls
+it with temperature 0, top-$p$ 1.0, seed 0 and a 256-token limit. An empty reply becomes
+\texttt{NOT\_SPECIFIED}.
+\begin{lstlisting}
+You are the stakeholder who requested a Python function. You hold the complete specification below. Answer the developer's question using only this specification. If the specification does not contain the answer, reply exactly "That is not specified." Do not invent requirements, do not write code, and do not mention tests or hidden evaluation.
+
+## Complete specification
+
+{l0}
+
+[NOT_SPECIFIED]
+That is not specified.
+\end{lstlisting}
+\subsection{H3 self-check prompt}
+\label{app:selfcheck}
+
+Source: \path{src/wishrec/harness/prompts.py}, \texttt{SELF\_CHECK\_SYSTEM}. The user message (\texttt{self\_check\_messages()})
+is the answers block, the current \texttt{solution.py} and a repeat of the final instruction (the second sentence of the prompt below).
+\begin{lstlisting}
+You are reviewing an implementation against stakeholder requirements. The current solution.py and the answers are below. If the implementation violates a requirement, call write_file with the complete corrected file. Otherwise reply "OK" and do not call a tool.
+\end{lstlisting}
+\subsection{L3 smoothing prompt}
+\label{app:smooth}
+
+Source: \path{src/wishrec/harness/prompts.py}, \texttt{SMOOTH\_SYSTEM}; the user message is the raw L3 wish.
+\begin{lstlisting}
+Rewrite the following wish as one or two sentences that preserve the user's intent without adding requirements, signatures, examples, constraints or error behaviour. Return only the rewritten wish.
+\end{lstlisting}
+\subsection{Corrective feedback strings}
+\label{app:feedback}
+
+Source: \path{src/wishrec/harness/prompts.py}. \texttt{FINISH\_REFUSED\_FEEDBACK} is sent when the agent asks to finish while
+\texttt{solution.py} is still the stub (the refusal consumes a turn). The no-call feedback is sent
+after a turn without a tool call that was not an explicit finish: \texttt{NO\_CALL\_FEEDBACK\_TEXT}
+under the text transport (used in r3), \texttt{NO\_CALL\_FEEDBACK\_NATIVE} under native tool
+calling; \texttt{\{reason\}} is one of \texttt{NO\_CALL\_REASONS}.
+\begin{lstlisting}
+[FINISH_REFUSED_FEEDBACK]
+You asked to finish, but solution.py is unchanged from the stub you were given. The visible tests only check that the function runs on the example inputs; they do not check that the outputs are correct, so a passing visible run says nothing about the stub. Implement the function with write_file before finishing.
+
+[NO_CALL_FEEDBACK_TEXT]
+No tool call was found in your last reply: {reason}. Reply with exactly one JSON object, for example {{"tool": "write_file", "arguments": {{"path": "solution.py", "content": "<complete file>"}}}}. When you are finished, reply with {{"tool": "finish"}}.
+
+[NO_CALL_FEEDBACK_NATIVE]
+No tool call was found in your last reply: {reason}. Call one of the tools to continue, or reply without a tool call when you are finished.
+
+[NO_CALL_REASONS]
+truncated: it was cut off at the token limit before a complete tool call; keep the next reply shorter
+json_error: the JSON could not be parsed ({detail})
+no_call: it contained no tool call
+\end{lstlisting}
+\subsection{Direct-sampling baselines}
+\label{app:direct}
+
+B2 and B3 do not use the loop. Their system prompts are \texttt{DIRECT\_SYSTEM} (B2) and
+\texttt{FRONTIER\_SYSTEM} (B3), and the user message is the wish, the stub and, for B2 only, the
+visible tests.
+\begin{lstlisting}
+[DIRECT_SYSTEM]
+You implement one Python function. Reply with the complete contents of solution.py in exactly one ```python code block and nothing else.
+
+[FRONTIER_SYSTEM]
+You implement one Python function from a short wish. Reply with the complete contents of solution.py in exactly one ```python code block and nothing else.
+\end{lstlisting}
+
+
+\section{Hyper-parameters and compute}
+\label{app:hparams}
+
+Table~\ref{tab:hparams} lists every setting that affects the r3 numbers, with the file it is
+read from. Constants in \path{config.py} are \path{src/wishrec/harness/config.py}; \path{environment.json},
+\path{manifest.json} and \path{gpu_time.json} are in \path{results/runs/r3-pilot/}.
+
+\begingroup\footnotesize
+\begin{longtable}{@{}p{0.27\linewidth}p{0.36\linewidth}p{0.31\linewidth}@{}}
+\caption{Hyper-parameters of the r3 pilot (v2).}\label{tab:hparams}\\
+\toprule Setting & Value & Source \\ \midrule \endfirsthead
+\toprule Setting & Value & Source \\ \midrule \endhead
+\bottomrule \endlastfoot
+\multicolumn{3}{@{}l}{\textit{Generator and serving}}\\
+Generator model & Qwen/Qwen3-8B-AWQ (AWQ 4-bit weights), thinking disabled & \path{config.py} \texttt{DEFAULT\_MODEL}; \path{environment.json} \\
+Serving & vLLM 0.34.0; \texttt{vllm serve Qwen/Qwen3-8B-AWQ --max-model-len 16384 --gpu-memory-utilization 0.90 --port 8000} & \path{environment.json} \texttt{vllm\_command} \\
+Tool transport & text (JSON tool calls in the reply), no native tool-call flags & \path{environment.json} \\
+Temperature, top-$p$ & 0.7, 0.95 & \texttt{GENERATOR\_TEMPERATURE}, \texttt{GENERATOR\_TOP\_P} \\
+Max tokens per generator turn & 1600 (4096 for B2 and B3 direct samples) & \texttt{GENERATOR\_MAX\_TOKENS}; \path{loop.py} \\
+Seed & 20261121 & \texttt{GENERATOR\_SEED} \\
+Turn cap & 12 assistant turns & \texttt{TURN\_CAP} \\
+Samples per task & 3 (sample indices 0, 1, 2) & \path{manifest.json} \texttt{sample\_indices} \\
+Per-request timeout, retries & 180 s, 3 & \texttt{DEFAULT\_TIMEOUT}, \texttt{DEFAULT\_MAX\_RETRIES} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Clarification}}\\
+H2 question budget & 5 questions, one per turn, at least one asked & \texttt{QUESTION\_BUDGET}; \path{prompts.py} \\
+H3 / H3$^-$ questions & 2--3 per task, mean calibrated to 2.5 & \path{detector/constants.py} \texttt{QUESTION\_COUNT\_RANGE}, \texttt{TARGET\_MEAN\_QUESTIONS} \\
+Stakeholder sampling & same model, temperature 0, top-$p$ 1.0, seed 0, 256 tokens & \texttt{STAKEHOLDER\_*}; \path{loop.py} \\
+Question utilities & intent 0, signature 0.5, examples 0.2, constraints 1, error behaviour 1 & \texttt{UTILITY} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{L3 smoothing}}\\
+Smoothing sampling & same endpoint, temperature 0.0, top-$p$ 1.0 & \path{smoothing.py} \\
+Smoothed wishes & 500 train + 100 pilot, 14 fallbacks to the unsmoothed wish & \path{smoothing/manifest.json} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Detector (v2 refit on smoothed wishes)}}\\
+Encoder & frozen Qwen/Qwen3-Embedding-0.6B (revision 97b0c614), 1024-d, float32, L2-normalised, max 512 tokens, batch 16 & \path{detector/constants.py} \\
+Head & linear, one sigmoid per label, binary cross-entropy + L2 on weights (not bias); full-batch AdamW, 600 epochs, learning rate 0.01 & \path{detector/head.py}, \texttt{HEAD\_EPOCHS}, \texttt{HEAD\_LEARNING\_RATE} \\
+L2 coefficient & chosen from \{0.03, 0.1, 0.3\} on inner folds only & \texttt{ENCODER\_L2\_CANDIDATES} \\
+Calibration & per-label Platt scaling on inner 5-fold predictions & \path{detector/calibration.py} \\
+Evaluation & 5-fold cross-validation on the 500 train tasks, seed 20261121; held-out tasks unused & \texttt{CV\_FOLDS}, \texttt{DETECTOR\_SEED}; \path{detector-smoothed-v2/manifest.json} \\
+Question threshold & 0.1993 (calibrated for mean 2.5 questions) & \path{detector-smoothed-v2/manifest.json} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Statistics}}\\
+Bootstrap & 2000 paired task-level resamples, seed 20261121, 95\% percentile interval ($\alpha=0.05$) & \path{harness/bootstrap.py} \texttt{RESAMPLES}, \texttt{BOOTSTRAP\_SEED}, \texttt{alpha} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Hardware and compute}}\\
+GPU & NVIDIA A100-SXM4-40GB (Colab), Python 3.13.16 & \path{environment.json} \\
+GPU time & 3.654 h in total (3.503 h of condition shards; the rest is install, serving, smoke test, smoothing and detector refit) & \path{gpu_time.json} \\
+Colab compute units & 47.5 at 13 units/h & \path{gpu_time.json} \\
+\end{longtable}
+\endgroup
+
+\section{Worked example: a task where clarification matters}
+\label{app:trace}
+
+The trace is MBPP+ task 749 (\texttt{mbppplus/749}), taken from
+\path{results/runs/r3-pilot/units/H3/0/mbppplus__749.json} and \path{.../units/H0/0/mbppplus__749.json}, lightly truncated with
+\texttt{[...]}. Passes over the three samples per condition (\path{results.jsonl}): B1 3/3, H3$^-$ 0/3, H0 0/3, H1 0/3, H2 0/3, H3 3/3, H4 0/3. This is an
+example where clarification visibly \emph{matters}: the wish never says that the output should be
+integers, the visible tests only print their results (so a string-returning solution looks fine),
+and the answer to the detector's signature question supplies the missing return type. It is
+a selected example, not a typical one: H3 gains over H0 on only a few pilot tasks (Table~\ref{tab:categories}).
+
+\paragraph{L0 specification} (\path{results/levels-v2/tasks.jsonl}, \texttt{levels.L0}).
+\begin{lstlisting}
+Intent:
+Write a function to sort a given list of strings of numbers numerically.
+
+Signature and types:
+```python
+def sort_numeric_strings(nums_str):
+```
+
+Examples:
+```python
+assert sort_numeric_strings( ['4','12','45','7','0','100','200','-12','-500'])==[-500, -12, 0, 4, 7, 12, 45, 100, 200]
+assert sort_numeric_strings(['2','3','8','4','7','9','8','2','6','5','1','6','1','2','3','4','6','9','1','2'])==[1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5, 6, 6, 6, 7, 8, 8, 9, 9]
+assert sort_numeric_strings(['1','3','5','7','1', '3','13', '15', '17','5', '7 ','9','1', '11'])==[1, 1, 1, 3, 3, 5, 5, 7, 7, 9, 11, 13, 15, 17]
+```
+\end{lstlisting}
+\paragraph{L3 wish, after smoothing} (\path{results/runs/r3-pilot/smoothing/wishes.jsonl}). The raw L3 wish was ``Write a function to sort a given list of strings of numbers numerically.''; the smoothed wish shown to every L3 condition is:
+\begin{lstlisting}
+Sort a list of strings representing numbers in numerical order.
+\end{lstlisting}
+\paragraph{H3 detector questions and stakeholder answers} (\texttt{detector\_questions}; \texttt{score} is the calibrated detector probability, all three exceed the 0.199 threshold).
+\begin{lstlisting}
+[signature_types, score 0.499]
+Q: What are the exact function signature, parameter types, and return type?
+A: The exact function signature is:
+
+```python
+def sort_numeric_strings(nums_str):
+```
+
+- **Parameter type**: `list[str]` (a list of strings)
+- **Return type**: `list[int]` (a list of integers)
+
+[constraints, score 0.474]
+Q: What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?
+A: The implementation should handle the following constraints and edge cases:
+
+- Empty input: The function should handle an empty list gracefully.
+- Duplicates: The function should correctly handle and sort duplicate values.
+- Ordering: The function should sort the list in ascending numerical order.
+- Bounds: The function should correctly handle both positive and negative numbers.
+
+[examples, score 0.199]
+Q: Can you give a concrete example: an input and the exact expected output?
+A: Sure, here is a concrete example:
+
+Input: `['4','12','45','7','0','100','200','-12','-500']`
+Expected Output: `[-500, -12, 0, 4, 7, 12, 45, 100, 200]`
+\end{lstlisting}
+\paragraph{H3 agent tool calls} (\texttt{llm\_calls} with purpose \texttt{generator}, then \texttt{self\_check}).
+\begin{lstlisting}
+write_file({"path": "solution.py", "content": "def sort_numeric_strings(nums_str):\n    # Convert strings to integers\n    nums = [int(num) for num in nums_str]\n    \n    # Sort the list in ascending numerical order\n    nums.sort()\n    \n    return nums"})
+run_visible_tests({})
+(no tool call: agent finishes)
+self_check -> 'OK', wrote=False
+\end{lstlisting}
+\paragraph{H3 outcome.} Hidden test: \textbf{pass} (3 turns, 3 questions; \path{evaluation.pass} = true). Final \texttt{solution.py}:
+\begin{lstlisting}
+def sort_numeric_strings(nums_str):
+    # Convert strings to integers
+    nums = [int(num) for num in nums_str]
+
+    # Sort the list in ascending numerical order
+    nums.sort()
+
+    return nums
+\end{lstlisting}
+\paragraph{H0 (no clarification), same task, sample 0.} The user prompt contains the smoothed wish, the stub and the printing visible tests only. The agent's final \texttt{solution.py} is
+\begin{lstlisting}
+def sort_numeric_strings(nums_str):
+    # Convert strings to integers and sort numerically
+    nums = list(map(int, nums_str))
+    nums.sort()
+    # Convert back to strings and return
+    return list(map(str, nums))
+\end{lstlisting}
+Its visible run printed lists of strings without error, so the loop finished after 3 turns. Hidden test: \textbf{fail}; \texttt{hidden\_output\_tail} ends with
+\begin{lstlisting}
+AssertionError: out: ['-500', '-12', '0', '4', '7', '12', '45', '100', '200'], exp: [-500, -12, 0, 4, 7, 12, 45, 100, 200]
+\end{lstlisting}
+All three H0 samples fail with the same string-versus-integer mismatch, and all three H3 samples pass. The reverse also occurs: for BigCodeBench/172 and BigCodeBench/444, H3 passes none of three samples where H0 passes all three, so answers can mislead as well as help (Table~\ref{tab:persource}).
+
+\section{Per-condition, per-source pass@1}
+\label{app:persource}
+
+Table~\ref{tab:persource} gives pass@1 for all nine conditions on the 100 pilot tasks (300
+units per condition; BigCodeBench 54 tasks, HumanEval+ 12, MBPP+ 34), grouping
+\path{results/runs/r3-pilot/results.jsonl} by task-key prefix. Table~\ref{tab:categories} in the
+main text reports only B1, H0, H2, H3 and H4; the other columns are new here.
+
+\begin{table}[!ht]
+  \centering
+  \small
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Condition & BigCodeBench & HumanEval+ & MBPP+ & All \\
+    \midrule
+    B1 & 0.673 & 0.833 & 0.588 & 0.663 \\
+    H0 & 0.481 & 0.583 & 0.627 & 0.543 \\
+    H1 & 0.506 & 0.611 & 0.637 & 0.563 \\
+    H2 & 0.494 & 0.722 & 0.549 & 0.540 \\
+    H3 & 0.494 & 0.583 & 0.627 & 0.550 \\
+    H4 & 0.463 & 0.556 & 0.588 & 0.517 \\
+    B2 & 0.512 & 0.667 & 0.588 & 0.557 \\
+    B3 & 0.093 & 0.667 & 0.529 & 0.310 \\
+    H3$^-$ & 0.500 & 0.500 & 0.578 & 0.527 \\
+    \bottomrule
+  \end{tabular}
+  \caption{r3 (v2) pilot pass@1 by source and condition. B3 ran the same local Qwen3-8B
+  endpoint at temperature 0.7 (\protect\path{manifest.json}, \protect\texttt{frontier}).}
+  \label{tab:persource}
+\end{table}
