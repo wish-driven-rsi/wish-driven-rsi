@@ -213,28 +213,101 @@ def test_literal_provenance_funnel():
         b1_passing_solutions=["ax.set_title('Sales Report')", "pass"],
         raw_l3="Plot sales as 'Sales Report'.",
     )
+    # the actual operands H0 produced ('Histogram', 140) are not evidence
     assert set(prov.evidence) == {
         ("exception", "ValueError"),
-        ("number", "140"),
         ("number", "150"),
-        ("string", "Histogram"),
         ("string", "Sales Report"),
         ("string", "Total"),
     }
-    assert ("number", "140") not in prov.in_l0
     # 'Total' is visible; the others are L0-only
     assert ("string", "Total") not in prov.l0_only
     assert set(prov.l0_only) == {
         ("exception", "ValueError"),
         ("number", "150"),
-        ("string", "Histogram"),
         ("string", "Sales Report"),
     }
-    # H0 wrote 'Histogram' and ValueError itself
+    # H0 wrote ValueError itself
     assert set(prov.missing) == {("number", "150"), ("string", "Sales Report")}
     # only 'Sales Report' is in a passing B1 solution; it is also in the raw L3
     assert prov.decisive == (("string", "Sales Report"),)
     assert prov.smoothed_away == (("string", "Sales Report"),)
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        # literal expected argument, either order
+        ("self.assertEqual(ax.get_title(), 'Sales Report')", "'Histogram' != 'Sales Report'"),
+        ("self.assertEqual('Sales Report', ax.get_title())", "'Sales Report' != 'Histogram'"),
+        # named expected argument, either order
+        ("self.assertEqual(title, expected_title)", "'Histogram' != 'Sales Report'"),
+        ("self.assertEqual(expected, task_func(data))", "'Sales Report' != 'Histogram'"),
+        # the call under test is the actual argument
+        ("self.assertEqual(want, task_func(data).get_title())", "'Sales Report' != 'Histogram'"),
+        # no cue: the hidden tests' assertEqual(actual, expected) convention
+        ("self.assertEqual(title, want)", "'Histogram' != 'Sales Report'"),
+        # a multi-line call: the traceback shows only its first line
+        ("self.assertListEqual(names, expected_names,", "['Histogram'] != ['Sales Report']"),
+        ("self.assertAlmostEqual(", "'Histogram' != 'Sales Report' within 7 places (1 difference)"),
+        # sequence prefix, diff lines and a custom message
+        (
+            "self.assertListEqual(names, ['Sales Report'])",
+            (
+                "Lists differ: ['Histogram'] != ['Sales Report'] : 'Titles' differ\n\n"
+                "First differing element 0:\n'Histogram'\n'Sales Report'\n\n"
+                "- ['Histogram']\n+ ['Sales Report']"
+            ),
+        ),
+    ],
+)
+def test_evidence_literals_exclude_the_actual_operand(source, message):
+    test = _failed(source_lines=(source,), message=message)
+    literals = test.evidence_literals()
+    assert ("string", "Sales Report") in literals
+    assert ("string", "Histogram") not in literals
+
+
+def test_evidence_keeps_a_non_assertion_inequality_message():
+    # a crash message that happens to contain "!=" is not an assertEqual report
+    test = _failed(
+        source_lines=("result = task_func(data)",),
+        exception="ValueError",
+        message="shapes (5,4) and (5,16) not aligned: 'rows' != 'cols'",
+    )
+    assert {("string", "rows"), ("string", "cols")} <= test.evidence_literals()
+
+
+def test_evidence_literals_exclude_actual_mock_calls():
+    test = _failed(
+        source_lines=("handler.send_error.assert_called_with(400, 'Invalid JSON')",),
+        message="expected call not found.\nExpected: mock(400, 'Invalid JSON')\n"
+        "  Actual: mock(400, 'Bad request')",
+    )
+    literals = test.evidence_literals()
+    assert ("string", "Invalid JSON") in literals
+    assert ("string", "Bad request") not in literals
+    assert ("number", "400") not in literals  # H0 produced it too
+
+
+def test_literal_provenance_ignores_an_actual_value_built_at_run_time():
+    # H0 builds 'Histogram' at run time, so its source does not contain the literal; the
+    # value is what H0 produced, not information it lacked, and must not become decisive.
+    tests = [
+        _failed(
+            source_lines=("self.assertEqual(ax.get_title(), 'Sales Report')",),
+            message="'Histogram' != 'Sales Report'\n- Histogram\n+ Sales Report",
+        )
+    ]
+    prov = bg.literal_provenance(
+        tests,
+        l0="Title 'Sales Report'; the 'Histogram' bins.",
+        visible="Plot sales.",
+        h0_solution="ax.set_title('Hist' + 'ogram')",
+        b1_passing_solutions=["ax.set_title('Sales Report')  # 'Histogram' bins"],
+    )
+    assert prov.evidence == (("string", "Sales Report"),)
+    assert prov.decisive == (("string", "Sales Report"),)
 
 
 def test_carrying_fields_and_scored_pass():

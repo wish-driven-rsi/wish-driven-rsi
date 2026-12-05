@@ -21,17 +21,22 @@ committed unit traces, restricted to BigCodeBench tasks, and:
    the hidden-test source line(s) and the final exception message.  Each failing test is put
    in one category by fixed, ordered keyword rules (:data:`FAILURE_RULES`), and the unit gets
    the most frequent category of its failing tests.  The evidence text of a failing test (its
-   hidden-test source lines and exception message, without the leading exception name) is
-   searched for checkable literals with the clarification audit's
+   hidden-test source lines and the test side of its failure message, without the leading
+   exception name) is searched for checkable literals with the clarification audit's
    :func:`~wishrec.analysis.clarification.extract_literals` and
-   :func:`~wishrec.analysis.clarification.literal_in`.  A literal is *L0-only* when it occurs
-   in L0 but not in what H0 saw (the first user message of the H0 unit: smoothed wish, stub
-   and visible tests); *missing* when it is L0-only and also absent from the failing H0
-   unit's own final solution (H0 did not produce it); and *decisive* when it is missing and
-   a passing B1 solution of the same task contains it (B1 had it and wrote it).  The last
-   step also screens out literals that match the H0 unit's *actual* value in a ``!=``
-   message rather than the expected one.  Decisive literals present in the raw L3 wish are
-   counted separately: those were lost when the wish was smoothed, not by deleting a field.
+   :func:`~wishrec.analysis.clarification.literal_in`.  The test side excludes what H0
+   produced: for an ``assertEqual``-family ``first != second`` message only the expected
+   operand (chosen from the assertion's arguments, :func:`expected_operand`) and its diff
+   lines count, and a mock report's ``Actual:`` line is dropped; any literal that occurs in
+   that actual text is excluded even if the test side also contains it
+   (:meth:`FailedTest.evidence_literals`).  Crash and other non-comparison messages are
+   kept whole.  A literal is *L0-only* when it occurs in L0 but not in what H0 saw (the
+   first user message of the H0 unit: smoothed wish, stub and visible tests); *missing* when
+   it is L0-only and also absent from the failing H0 unit's own final solution (H0 did not
+   produce it); and *decisive* when it is missing and a passing B1 solution of the same
+   task contains it (B1 had it and wrote it).  Decisive literals present in the raw L3 wish
+   are counted separately: those were lost when the wish was smoothed, not by deleting a
+   field.
    The same funnel is computed on H0 failures on the other BigCodeBench tasks (ties and
    H0-advantage tasks) as a control.
 3. **L0 fields and clarification.**  Each decisive literal is mapped to the L0 field(s)
@@ -43,9 +48,10 @@ Limits (also printed in the Markdown): ``hidden_output_tail`` keeps only the las
 :data:`TAIL_CHARS` characters, so early failing tests of long outputs are cut; only literals
 the clarification audit can extract are checked (exception names, multi-digit numbers,
 quoted strings of 2-60 characters), so single digits, unquoted identifiers and structural
-expectations are invisible to the literal test; a decisive literal is information B1 had and
-H0 lacked, not proof that it caused the failure; the category rules are a transparent
-heuristic, not a validated classifier; the generator samples at temperature 0.7.
+expectations are invisible to the literal test; a decisive literal is a detected
+co-occurrence (information B1 had and H0 lacked), not proof that it caused the failure, and
+the counts can contain false positives and miss false negatives; the category rules are a
+transparent heuristic, not a validated classifier; the generator samples at temperature 0.7.
 
 Run with ``python -m wishrec.analysis.bigcodebench_gap``.
 """
@@ -53,6 +59,7 @@ Run with ``python -m wishrec.analysis.bigcodebench_gap``.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import re
 from collections import Counter
@@ -90,6 +97,8 @@ UNIT_CONDITIONS: tuple[str, ...] = ("B1", "H0", "H3")
 DEFAULT_TASKS = Path("results/levels-v2/tasks.jsonl")
 OUTPUT_DIR = Path("results/analysis-bigcodebench")
 OUTPUT_STEM = "bigcodebench_gap"
+#: A checkable literal as ``(kind, value)``, the clarification audit's convention.
+Literal = tuple[str, str]
 #: Length of the stored ``hidden_output_tail`` (the harness keeps the last 3000 characters).
 TAIL_CHARS = 3000
 #: Characters of verbatim evidence kept per example.
@@ -145,8 +154,32 @@ class FailedTest:
     raised_in_solution: bool
 
     def evidence(self) -> str:
-        """Text searched for expected literals: hidden-test source lines plus the message."""
-        return "\n".join((*self.source_lines, self.message))
+        """Text searched for expected literals: hidden-test source lines and message.
+
+        The message contributes only its test-side text: for a ``!=`` comparison, the
+        expected operand, its diff lines and any custom message; otherwise every message
+        line except a mock report's ``Actual:`` line (see :func:`split_message`).
+        """
+        expected, _ = split_message(self)
+        return "\n".join((*self.source_lines, expected))
+
+    def actual(self) -> str:
+        """Text of the value(s) the solution produced, as reported in the message."""
+        return split_message(self)[1]
+
+    def evidence_literals(self) -> frozenset[Literal]:
+        """Literals of :meth:`evidence` that do not occur in :meth:`actual`.
+
+        A literal that the solution's own output contains was produced by H0, so it is
+        not information H0 lacked; this drops it even where the solution builds the value
+        at run time and its source does not contain it.
+        """
+        actual = self.actual()
+        return frozenset(
+            lit
+            for lit in flatten_literals(extract_literals(self.evidence()))
+            if not literal_in(lit[1], lit[0], actual)
+        )
 
 
 def _parse_block(block: str) -> FailedTest | None:
@@ -247,6 +280,152 @@ def parse_hidden_tail(tail: str | None) -> list[FailedTest]:
     candidates = ([leading] if leading is not None else []) + blocks[1:]
     parsed = (_parse_block(block) for block in candidates)
     return [item for item in parsed if item is not None]
+
+
+#: ``assertEqual``-family methods whose failure message is ``first != second``.
+_EQUAL_ASSERTS = frozenset(
+    {
+        "assertEqual",
+        "assertEquals",
+        "assertListEqual",
+        "assertTupleEqual",
+        "assertDictEqual",
+        "assertSetEqual",
+        "assertSequenceEqual",
+        "assertMultiLineEqual",
+        "assertAlmostEqual",
+        "assertAlmostEquals",
+    }
+)
+#: A call of one of :data:`_EQUAL_ASSERTS` in a hidden-test source line.
+_EQUAL_CALL = re.compile(r"\.(?:" + "|".join(sorted(_EQUAL_ASSERTS)) + r")\(")
+#: First message line of an ``assertEqual``-family failure: ``[Lists differ: ]a != b``.
+_INEQUALITY = re.compile(r"^(?:[A-Z][a-z]+ differ: )?(?P<first>.*?) != (?P<second>.*)$")
+#: ``assertAlmostEqual``'s tolerance suffix, which is neither operand.
+_TOLERANCE = re.compile(r" within \S+ (?:places|delta) \(.*\)$")
+#: A mock report's line with the calls the code under test actually made.
+_MOCK_ACTUAL = re.compile(r"^\s*Actual(?: call)?:")
+
+
+def _equal_assert_args(source_lines: Sequence[str]) -> list[ast.expr] | None:
+    """Positional ``first, second`` arguments of the last ``assertEqual``-family call.
+
+    Each hidden-test source line is parsed on its own, then together with the lines after
+    it (a statement spread over several lines).  A traceback shows only the first line of
+    a multi-line call, so a line that does not parse is retried with one or two closing
+    parentheses.  ``None`` when no line parses to such a call with two positional
+    arguments.
+    """
+    for start in range(len(source_lines) - 1, -1, -1):
+        for end in range(start + 1, len(source_lines) + 1):
+            text = "\n".join(source_lines[start:end]).strip()
+            tree = None
+            for closing in ("", ")", "))"):
+                try:
+                    tree = ast.parse(text + closing)
+                except SyntaxError:
+                    continue
+                break
+            if tree is None:
+                continue
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in _EQUAL_ASSERTS
+                    and len(node.args) >= 2
+                ):
+                    return list(node.args[:2])
+            break
+    return None
+
+
+def _is_constant(node: ast.expr) -> bool:
+    """Whether ``node`` is a plain literal (``'x'``, ``3``, ``(1, 2)``, ``['a']``, ...)."""
+    try:
+        ast.literal_eval(node)
+    except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+        return False
+    return True
+
+
+def _mentions(node: ast.expr, pattern: re.Pattern[str]) -> bool:
+    """Whether any name or attribute in ``node`` matches ``pattern``."""
+    for sub in ast.walk(node):
+        name = (
+            sub.id
+            if isinstance(sub, ast.Name)
+            else sub.attr
+            if isinstance(sub, ast.Attribute)
+            else ""
+        )
+        if name and pattern.search(name):
+            return True
+    return False
+
+
+_EXPECTED_NAME = re.compile(r"expect", re.IGNORECASE)
+_UNDER_TEST = re.compile(r"^task_func$")
+
+
+def expected_operand(source_lines: Sequence[str]) -> int:
+    """Index (0 or 1) of the expected operand of the failing ``assertEqual``-family call.
+
+    unittest reports ``first != second`` in argument order, so the operand the solution
+    produced is decided by the assertion's arguments, in order: the only literal argument
+    is the expected one; else the only argument named like ``expected``; else the argument
+    that does not call ``task_func``; else the hidden tests' ``assertEqual(actual,
+    expected)`` convention (the second).
+    """
+    args = _equal_assert_args(source_lines)
+    if args is None:
+        return 1
+    for test, wanted in (
+        (_is_constant, True),
+        (lambda node: _mentions(node, _EXPECTED_NAME), True),
+        (lambda node: _mentions(node, _UNDER_TEST), False),
+    ):
+        hits = [test(node) for node in args]
+        if hits.count(wanted) == 1:
+            return hits.index(wanted)
+    return 1
+
+
+def split_message(test: FailedTest) -> tuple[str, str]:
+    """Split a failure message into test-side (expected) and solution-side (actual) text.
+
+    For an ``assertEqual``-family failure whose first line is ``first != second``, the
+    operand chosen by :func:`expected_operand` and its ``ndiff`` lines (``- `` for the first,
+    ``+ `` for the second) are expected text, a custom ``: msg`` suffix is test text, and
+    the other operand, its diff lines and the unchanged ``  `` diff lines (also produced by
+    the solution) are actual text; other summary lines (``First differing element``, element
+    reprs) repeat the operands and are dropped.  Otherwise the whole message is expected
+    text except mock reports' ``Actual:`` lines.
+    """
+    lines = test.message.splitlines()
+    expected: list[str] = []
+    actual: list[str] = []
+    match = _INEQUALITY.match(lines[0]) if lines else None
+    if match is None or not any(_EQUAL_CALL.search(line) for line in test.source_lines):
+        for line in lines:
+            (actual if _MOCK_ACTUAL.match(line) else expected).append(line)
+        return "\n".join(expected), "\n".join(actual)
+    first, second = match.group("first"), match.group("second")
+    second, _, custom = second.partition(" : ")
+    second = _TOLERANCE.sub("", second)
+    operands = (first, second)
+    want = expected_operand(test.source_lines)
+    expected.append(operands[want])
+    actual.append(operands[1 - want])
+    if custom:
+        expected.append(custom)
+    markers = ("- ", "+ ")
+    for line in lines[1:]:
+        if line.startswith(markers[want]):
+            expected.append(line[2:])
+        elif line.startswith((markers[1 - want], "  ")):
+            actual.append(line[2:])
+    return "\n".join(expected), "\n".join(actual)
 
 
 # --------------------------------------------------------------------------------------
@@ -361,8 +540,6 @@ def unit_category(tests: Sequence[FailedTest]) -> str:
 # Literal provenance
 # --------------------------------------------------------------------------------------
 
-Literal = tuple[str, str]
-
 
 @dataclass(frozen=True)
 class LiteralProvenance:
@@ -395,7 +572,7 @@ def literal_provenance(
     """Classify the literals of ``tests``' evidence by where they occur (see the module doc)."""
     found: set[Literal] = set()
     for test in tests:
-        found.update(flatten_literals(extract_literals(test.evidence())))
+        found.update(test.evidence_literals())
     evidence = tuple(sorted(found))
     in_l0 = tuple(lit for lit in evidence if literal_in(lit[1], lit[0], l0))
     l0_only = tuple(lit for lit in in_l0 if not literal_in(lit[1], lit[0], visible))
@@ -676,15 +853,11 @@ def analyse_run(run: RunSpec, tasks_path: Path) -> dict[str, Any]:
             smoothed.update((task, literal) for literal in prov.smoothed_away)
             for literal in prov.decisive:
                 literal_categories.setdefault((task, literal), set()).update(
-                    classify_failure(test)
-                    for test in tests
-                    if literal_in(literal[1], literal[0], test.evidence())
+                    classify_failure(test) for test in tests if literal in test.evidence_literals()
                 )
             # Example candidate: the first failing test carrying a decisive literal.
             test = next(
-                t
-                for t in tests
-                if any(literal_in(lit[1], lit[0], t.evidence()) for lit in prov.decisive)
+                t for t in tests if any(lit in t.evidence_literals() for lit in prov.decisive)
             )
             candidates.append(
                 {
@@ -697,7 +870,7 @@ def analyse_run(run: RunSpec, tasks_path: Path) -> dict[str, Any]:
                     "decisive_literals": [
                         _format_literal(lit)
                         for lit in prov.decisive
-                        if literal_in(lit[1], lit[0], test.evidence())
+                        if lit in test.evidence_literals()
                     ],
                 }
             )
@@ -847,8 +1020,19 @@ LIMITS = (
         "Only literals the clarification audit extracts are tested (exception names, numbers "
         "other than single digits, quoted strings of 2-60 characters; strings exact and "
         "case-sensitive). Single digits, unquoted identifiers, shapes, dtypes and values the "
-        "hidden test computes are invisible to it, so the decisive counts are a lower bound on "
-        "failures caused by missing information and say nothing about the other units."
+        "hidden test computes are invisible to it. The decisive counts are detected literal "
+        "co-occurrences, consistent with (not proof of) a failure from missing information; "
+        "they can include false positives (the literal is incidental to the failure) and miss "
+        "information-driven failures the literal test cannot see (false negatives), so a unit "
+        "without a decisive literal may still have failed for lack of information."
+    ),
+    (
+        "Evidence literals come from the failing test's hidden-test source lines and the test "
+        "side of its message: for an assertEqual-family `!=` message the expected operand (taken "
+        "from the assertion's arguments: the literal one, else one named like `expected`, else "
+        "the one not calling `task_func`, else the second), and any literal also in H0's actual "
+        "operand or a mock `Actual:` line is dropped. Source lines can carry input values "
+        "rather than checked ones, and crash messages are kept whole."
     ),
     (
         "A decisive literal is information in L0 that H0 neither saw nor wrote and that B1's "
@@ -918,7 +1102,8 @@ def render_markdown(report: Mapping[str, Any]) -> str:
         (
             "Each H0 unit scored as a failure on a B1 > H0 task gets the most frequent category of "
             "its failing hidden tests. A literal of a failing test's evidence (hidden-test source "
-            "line and exception message) is *L0-only* if it is in L0 but not in the H0 prompt "
+            "lines and the test side of the failure message, without the value H0 produced) is "
+            "*L0-only* if it is in L0 but not in the H0 prompt "
             "(smoothed wish, stub, visible tests), *missing* if it is also absent from that H0 "
             "unit's solution, and *decisive* if it is missing and a passing B1 solution of the "
             "same task contains it."
