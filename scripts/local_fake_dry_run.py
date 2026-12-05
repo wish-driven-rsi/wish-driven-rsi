@@ -35,7 +35,10 @@ detector (no refit), the ``runner pilot`` CLI with the five primary conditions, 
 the report and the r5-vs-r3 comparison of :mod:`wishrec.analysis.model_swap`:
 
     PYTHONPATH=src .venv/bin/python scripts/local_fake_dry_run.py --model-swap \
-        --levels results/levels-v2 --tasks 3 --samples 3 --output-dir .local-dry-run-r5
+        --tasks 3 --output-dir .local-dry-run-r5
+
+``--model-swap`` implies r3's ``--levels results/levels-v2`` and ``--samples 3`` and refuses
+a conflicting value, because the comparison with r3 would refuse the run.
 
 No GPU, paid API, vLLM server or Colab runtime is used, and nothing is written outside
 ``--output-dir`` (plus the gitignored encoder embedding cache).  The vLLM/Colab path itself
@@ -91,6 +94,9 @@ SWAP_BASELINE_RUN = Path("results/runs/r3-pilot")
 SWAP_SMOOTHED = SWAP_BASELINE_RUN / "smoothing" / "wishes.jsonl"
 SWAP_DETECTOR = Path("results/detector-smoothed-v2/model.json")
 SWAP_SEED = 20261121
+#: r3's levels artifact and sample count, which ``--model-swap`` implies.
+SWAP_LEVELS = Path("results/levels-v2")
+SWAP_SAMPLES = 3
 
 
 def _usage(prompt: int = 12, completion: int = 6) -> dict:
@@ -498,8 +504,14 @@ def _model_swap_dry_run(args: argparse.Namespace, levels: LevelsSource) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Run the five dry-run stages against the fake endpoint and return an exit code."""
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse the dry-run arguments.
+
+    ``--model-swap`` implies the r5 design, which is r3's: ``--levels results/levels-v2``
+    and ``--samples 3`` (the pilot split, seed 20261121 and the five primary conditions are
+    fixed by the model-swap path).  An explicit conflicting ``--levels`` or ``--samples`` is
+    refused here, because the r5-vs-r3 comparison would refuse the run after its compute.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / ".local-dry-run")
     parser.add_argument(
@@ -516,7 +528,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--run-id", default="r2-local-dry-run")
     parser.add_argument("--tasks", type=int, default=5)
-    parser.add_argument("--samples", type=int, default=1)
+    parser.add_argument(
+        "--samples",
+        type=int,
+        default=None,
+        help=f"samples per task (default 1; {SWAP_SAMPLES} with --model-swap)",
+    )
     parser.add_argument("--resamples", type=int, default=2000, help="bootstrap resamples")
     parser.add_argument("--shards", type=int, default=2)
     parser.add_argument("--workers", type=int, default=2)
@@ -556,6 +573,30 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.model_swap and args.heldout:
         parser.error("--model-swap and --heldout are separate dry runs")
+    if args.model_swap:
+        swap_levels = REPO_ROOT / SWAP_LEVELS
+        if args.levels is None:
+            args.levels = swap_levels
+        elif Path(args.levels).resolve() != swap_levels.resolve():
+            parser.error(
+                f"--model-swap repeats r3's design on {SWAP_LEVELS}; got --levels {args.levels} "
+                "(omit --levels to use it)"
+            )
+        if args.samples is None:
+            args.samples = SWAP_SAMPLES
+        elif args.samples != SWAP_SAMPLES:
+            parser.error(
+                f"--model-swap repeats r3's design with {SWAP_SAMPLES} samples; got --samples "
+                f"{args.samples} (omit --samples to use it)"
+            )
+    elif args.samples is None:
+        args.samples = 1
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the five dry-run stages against the fake endpoint and return an exit code."""
+    args = parse_args(argv)
     started = time.time()
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
