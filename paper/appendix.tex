@@ -166,6 +166,11 @@ is the answers block, the current \texttt{solution.py} and a repeat of the final
 \begin{lstlisting}
 You are reviewing an implementation against stakeholder requirements. The current solution.py and the answers are below. If the implementation violates a requirement, call write_file with the complete corrected file. Otherwise reply "OK" and do not call a tool.
 \end{lstlisting}
+The step is close to a no-op in both runs. In the 300 pilot H3 units it never called a tool
+(236 replies ``OK'', 64 empty replies); in the 900 held-out H3 units it rewrote
+\texttt{solution.py} 3 times (two samples of HumanEval/97 and one of BigCodeBench/493), and all
+three units fail the hidden tests (712 ``OK'', 185 empty replies). The empty replies suggest
+that the self-check prompt and the text tool protocol interact poorly.
 \subsection{L3 smoothing prompt}
 \label{app:smooth}
 
@@ -260,8 +265,137 @@ Bootstrap & 2000 paired task-level resamples, seed 20261121, 95\% percentile int
 GPU & NVIDIA A100-SXM4-40GB (Colab), Python 3.13.16 & \path{environment.json} \\
 GPU time & 3.654 h in total (3.503 h of condition shards; the rest is install, serving, smoke test, smoothing and detector refit) & \path{gpu_time.json} \\
 Colab compute units & 47.5 at 13 units/h & \path{gpu_time.json} \\
+Run-report wall clock & 0.06 h, a known reporting bug; \path{gpu_time.json} is the timing record & \path{report.md} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Held-out run (r4; only the differences from the pilot)}}\\
+Conditions, tasks & B1, H0, H2, H3, H3$^-$ on the 300 held-out tasks, 3 samples (4{,}500 units) & \path{results/runs/r4-heldout/manifest.json} \\
+Seed & 20261204 & \texttt{runner final} default; \path{manifest.json} \\
+Detector & frozen v2 model, not refit (file SHA-256 \texttt{3982a38c\ldots}) & \path{manifest.json} \\
+Smoothed wishes & 300 held-out, 6 fallbacks (stop rule 30), 18.5 s & \path{smoothing/manifest.json}; \path{gpu_time.json} \\
+Cap rule & capped units are failures (sensitivity: final workspace) & \path{confirmatory.json} \\
+GPU time & 4.775 h in total (4.671 h in three condition shards) & \path{gpu_time.json} \\
+Colab compute units & 47.1 by the account balance (176.69 before, 129.61 after); the 13 units/h estimate gives 62.1 & operator record; \path{gpu_time.json} \\
+Tokens & 43{,}780{,}220 (41{,}228{,}694 input, 2{,}551{,}526 output) & \path{report.md} \\
 \end{longtable}
 \endgroup
+
+\section{Data build and split details}
+\label{app:data}
+
+\textbf{Split.} Split version 2 orders each source's tasks by a SHA-256 hash of the seed,
+source, split and task key, so a task's position depends only on the tasks that sort before
+it: with unchanged quotas, removing one task moves at most one task across each split boundary
+of its source (v1's seeded shuffle reordered the whole source). It also pins the pilot to the
+same 100 tasks as the v1 run. The v1 build kept 132 HumanEval+, 377 MBPP+ and 591 BigCodeBench
+tasks from 1{,}549 valid ones. Because split version 2 draws a different train set (193 of the
+500 v2 train tasks were v1 train tasks), the v1 and v2 detectors are fit on different tasks.
+The v2 held-out set shares only 58 of its 300 tasks with the v1 held-out set, and 106 v1
+held-out tasks are v2 train tasks; Section~\ref{sec:heldout} gives the full provenance.
+
+\textbf{Parser protocol.} Protocol v2 makes the intent the whole prose request for both
+HumanEval+ and MBPP+ (for MBPP+, the whole prompt with trailing reference links removed) and
+sends each prose sentence to exactly one field. Labelled \emph{Note}/\emph{Constraints} and
+\emph{Raises}/\emph{Exceptions} blocks, and later sentences carrying an error cue, are
+\emph{moved} into the constraint and error-behaviour fields rather than copied, and literal
+input/output lines are moved into the examples field. The intent check accepts a broader set of
+requirement verbs, so prose that starts with ``Check\ldots'' or ``Filter\ldots'' is no longer
+rejected. Protocol v1, used by the earlier run, had three defects that v2 removes: MBPP+ intent
+was only the first sentence, so later requirements were filed as constraints and deleted at L3;
+HumanEval+ Note/Raises sentences were copied into their fields but also left in the intent, so
+L3 still stated content its labels marked deleted; and a seven-verb allow-list rejected
+HumanEval+ tasks. BigCodeBench parsing, whose intent is the structured \texttt{description}
+field, is the same in both protocols. Under v2 none of the 378 kept MBPP+ tasks has a
+constraints field and one has error behaviour. In the v1 pilot, three MBPP+ tasks carried
+constraints and one HumanEval+ task had no examples. The v1 smoothing fell back to the raw
+intent for 12 of 600 wishes (v2: 14).
+
+\section{Detector training and question policy}
+\label{app:detector}
+
+The head is trained with 600 full-batch AdamW steps at learning rate 0.01; inner folds select
+the L2 penalty from $\{0.03, 0.1, 0.3\}$ and fit Platt calibration, and the deployed v2 head
+uses L2 0.1 (0.3 in v1). The deployed threshold is 0.5 for the reported detection metrics,
+while the H3 policy uses a separately calibrated threshold of 0.1993 over calibrated presence
+times utility. Training uses only the 500 train tasks; the 200 evolution, 300 held-out and 100
+pilot tasks are excluded from fitting, calibration, threshold selection and model selection.
+The v1 refit reached macro-F1 0.792, on a different train set and with the v1 labels, so it is
+not a like-for-like comparison with the v2 encoder's 0.819.
+
+On the deployed-style out-of-fold train scores, the policy asks 2.47 questions per task on
+average (265 tasks get two, 235 get three). Selection rates are 0.58 for constraints, 0.28 for
+error behaviour, 0.61 for examples, 1.00 for signature/types and 0 for intent. The policy's
+\emph{informative-pair precision} (the fraction of asked categories whose L0 field is present)
+is 0.900, its recall of present categories 0.605 and its utility-weighted recall 0.899. The
+precision is inflated by signature/types, which is present on every train task and always
+asked; on the pilot, the error-behaviour questions hit a present field only 21 times in 87
+(Section~\ref{sec:detector-policy}).
+
+\section{Pilot run details and the v1 comparison}
+\label{app:v1}
+
+\textbf{Run details.} The pilot used 23{,}646{,}785 tokens (22{,}118{,}806 input, 1{,}527{,}979
+output). The timed notebook steps (install, serving, smoke test, smoothing, detector refit and
+pilot shards) took 3.654 GPU-hours, 3.503 h of it in the pilot shards; R2b's 2.902 GPU-hours
+counted its shards only. Two units, H0 sample 1 and H4 sample 0 on BigCodeBench/1097, reached
+the context limit after 10 and 8 turns without a parseable tool call and never wrote a
+solution; they count as failures (Appendix~\ref{app:bcb1097}). Figure~\ref{fig:conditions}
+plots the pilot's pass@1 per condition.
+
+\begin{figure}[!ht]
+  \begin{minipage}[c]{0.6\linewidth}
+    \includegraphics[width=\linewidth]{figures/pass_at_1_r3.pdf}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.37\linewidth}
+    \caption[The v2 (r3) pilot: pass@1 per condition]{\raggedright The development pilot:
+    pass@1 per condition with 95\% task-level bootstrap intervals; lines mark B1 and H0.
+    Marginal intervals overlap even for B1 and H0, whose \emph{paired} difference excludes
+    zero (Figure~\ref{fig:contrasts}). Generated by \texttt{make figures} from
+    \protect\path{results/runs/r3-pilot/}.}
+    \label{fig:conditions}
+  \end{minipage}
+\end{figure}
+
+\textbf{v1 against v2.} Table~\ref{tab:v1v2} compares the two runs condition by condition. Of
+the 281 v1 units without a solution, 129 ended because the harness could not parse a reply as
+a tool call and 152 on explicit \texttt{finish} calls, 125 of all 281 after the inputs-only
+visible tests had ``passed'' on the unchanged stub. The 18 v2 units without a solution all
+ended at a cap, none after a stub-passing visible run; NoSolution fell from 19.6\% of v1
+failures to 1.4\% of v2 failures. H3$-$H2 shrinks from $+9.3$ to $+1.0$ pp
+because H2 improved while H3, which had one NoSolution unit in v1, barely moved. The v1
+per-category pattern, positive H3 recovery on every subset with H2 below H0 on every subset,
+does not replicate. The comparison is not a controlled ablation: the harness, the parser (and
+hence some wishes and specifications), the split's train set, the smoothed wishes and the
+detector all changed between two independent runs, so a few points of movement, such as B1's
+$+4.0$, cannot be attributed to any one fix. Inputs-only visible tests also shape H1: its
+acceptance tests can check only behaviour the agent infers, not expected outputs it was given.
+
+\begin{table}[!ht]
+  \centering
+  \small
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    & \multicolumn{3}{c}{pass@1} & \multicolumn{2}{c}{NoSolution units} \\
+    \cmidrule(lr){2-4}\cmidrule(l){5-6}
+    Condition & v1 (R2b) & v2 (r3) & change (pp) & v1 & v2 \\
+    \midrule
+    B1 & 0.623 & 0.663 & $+4.0$ & 10 & 2 \\
+    H0 & 0.520 & 0.543 & $+2.3$ & 9 & 4 \\
+    H1 & 0.287 & 0.563 & $+27.7$ & 146 & 3 \\
+    H2 & 0.443 & 0.540 & $+9.7$ & 54 & 3 \\
+    H3 & 0.537 & 0.550 & $+1.3$ & 1 & 0 \\
+    H4 & 0.517 & 0.517 & $0.0$ & 6 & 2 \\
+    B2 & 0.513 & 0.500 & $-1.3$ & 0 & 0 \\
+    B3 & 0.310 & 0.310 & $0.0$ & 0 & 0 \\
+    H3$^-$ & 0.427 & 0.527 & $+10.0$ & 55 & 4 \\
+    \bottomrule
+  \end{tabular}
+  \caption{The same 100 pilot tasks under v1 and v2. NoSolution units never wrote
+  \texttt{solution.py}. Sources: \protect\path{summary.json} in
+  \protect\path{results/runs/r2b-pilot/} and \protect\path{results/runs/r3-pilot/}, and
+  \protect\path{nosolution_causes.json} in \protect\path{results/analysis/} and
+  \protect\path{results/analysis-r3/}.}
+  \label{tab:v1v2}
+\end{table}
 
 \section{Worked example: a task where clarification matters}
 \label{app:trace}
@@ -272,7 +406,8 @@ The trace is MBPP+ task 749 (\texttt{mbppplus/749}), taken from
 example where clarification visibly \emph{matters}: the wish never says that the output should be
 integers, the visible tests only print their results (so a string-returning solution looks fine),
 and the answer to the detector's signature question supplies the missing return type. It is
-a selected example, not a typical one: H3 gains over H0 on only a few pilot tasks (Table~\ref{tab:categories}).
+a selected example, not a typical one: by three-sample task totals, H3 beats H0 on 12 pilot
+tasks and loses on 14.
 
 \paragraph{L0 specification} (\path{results/levels-v2/tasks.jsonl}, \texttt{levels.L0}).
 \begin{lstlisting}
@@ -355,7 +490,25 @@ Its visible run printed lists of strings without error, so the loop finished aft
 \begin{lstlisting}
 AssertionError: out: ['-500', '-12', '0', '4', '7', '12', '45', '100', '200'], exp: [-500, -12, 0, 4, 7, 12, 45, 100, 200]
 \end{lstlisting}
-All three H0 samples fail with the same string-versus-integer mismatch, and all three H3 samples pass. The reverse also occurs: for BigCodeBench/172 and BigCodeBench/444, H3 passes none of three samples where H0 passes all three, so answers can mislead as well as help (Table~\ref{tab:persource}).
+All three H0 samples fail with the same string-versus-integer mismatch, and all three H3 samples pass. The reverse also occurs: on BigCodeBench/172 and BigCodeBench/444, H3 passes none of three
+samples where H0 passes all three. H3$^-$, which never sees the answers, also passes none on
+both tasks, so these failures are not caused by the answers; they are shared by the prompt that
+lists the detector's questions and asks the agent to code defensively.
+
+\section{A transport failure: BigCodeBench/1097}
+\label{app:bcb1097}
+
+One pilot task shows a failure mode the bucket counts hide. On BigCodeBench/1097 (``Clean the
+specified text by removing URLs, stopwords, and punctuation'') H0 failed all three samples
+without writing a solution. In two samples the model kept emitting a \texttt{write\_file} call
+whose JSON had an invalid \texttt{\textbackslash} escape (a regular expression inside a JSON
+string), received corrective feedback every turn and ended at the turn cap; in the third every
+reply was cut off at the token limit until the prompt outgrew the context, as in the H4
+context-cap unit. H3 passed all three samples in three turns each. That difference is
+transport robustness, not requirement recovery. The same H3 episode also shows the stakeholder
+going beyond L0: asked about constraints, it answered with an empty-input rule and handling of
+non-ASCII characters that the specification does not state, and asked for an example it
+invented one instead of quoting the L0 doctest.
 
 \section{Per-condition, per-source pass@1}
 \label{app:persource}
@@ -363,7 +516,7 @@ All three H0 samples fail with the same string-versus-integer mismatch, and all 
 Table~\ref{tab:persource} gives pass@1 for all nine conditions on the 100 pilot tasks (300
 units per condition; BigCodeBench 54 tasks, HumanEval+ 12, MBPP+ 34), grouping
 \path{results/runs/r3-pilot/results.jsonl} by task-key prefix. Table~\ref{tab:categories} in the
-main text reports only B1, H0, H2, H3 and H4; the other columns are new here. For B2, pass@1 is the first of its five direct samples (all-five-samples rate: 0.557 overall).
+main text reports only B1, H0, H2, H3 and H4; the other rows are new here. For B2, pass@1 is the first of its five direct samples (all-five-samples rate: 0.557 overall).
 
 \begin{table}[!ht]
   \centering
@@ -388,7 +541,19 @@ main text reports only B1, H0, H2, H3 and H4; the other columns are new here. Fo
   \label{tab:persource}
 \end{table}
 
-\section{Clarification audit: a possible invented requirement}
+\section{Clarification audit: robustness and an invented requirement}
+\label{app:audit}
+
+\textbf{Robustness of the audit.} The informative count for H3 is 288, 265 and 234 answers at
+recall thresholds 0.1, 0.2 and 0.3. Of the 129 H3 refusals, 69 are correct because the
+category's L0 field is empty (most of the error-behaviour refusals), while 27 of the 36
+constraints refusals with the field present fall on module-list fields. Because the
+stakeholder runs at temperature 0, its answers repeat across samples: the 771 H3 answers are
+only 271 distinct task--category--answer triples. H3 and H3$^-$ solutions differ in 290 of 300
+pairs, but two H3 samples of one task differ in 249 of 300, so text difference alone does not
+show uptake.
+
+\subsection{A possible invented requirement}
 \label{app:why-example}
 
 From the exploratory audit of Section~\ref{sec:why}
@@ -421,3 +586,58 @@ L0 examples field:
 >>> task_func(example_text, 'extracted_dollar_words.txt')
 '/absolute/path/to/extracted_dollar_words.txt'
 \end{lstlisting}
+
+\section{Artifact map}
+\label{app:reproduce}
+
+The held-out numbers come from \path{results/runs/r4-heldout/}: \path{confirmatory.json} and
+\path{confirmatory.md} (the preregistered analysis, \texttt{python -m
+wishrec.analysis.heldout\_confirmatory}), \path{confirmatory_final_workspace.md} (the
+sensitivity analysis), \path{summary.json}, \path{report.md}, \path{results.jsonl} and
+\path{units/} (4{,}500 unit records and traces), \path{smoothing/} (the 300 held-out wishes, 6
+fallbacks), \path{gpu_time.json}, \path{manifest.json} (which records the preregistration and
+detector hashes) and \path{analysis/nosolution_causes.md}. The run is
+\path{notebooks/colab_a100_r4_heldout.ipynb}, and the preregistration is
+\path{docs/preregistration-heldout.md}. All development-pilot numbers come from the v2 run under
+\path{results/runs/r3-pilot/}:
+
+\begin{itemize}
+  \item \path{summary.json}, \path{report.md} and \path{results.jsonl}: 2{,}700 unit
+        records, condition aggregates, recovery, per-category grouping and failure buckets
+        (the per-source rows of Table~\ref{tab:categories} group \path{results.jsonl} by task
+        key);
+  \item \path{bootstrap.json} and \path{bootstrap.md}: the paired contrasts, produced by
+        \path{src/wishrec/harness/bootstrap.py} and drawn with \path{results.jsonl} into
+        Figures~\ref{fig:conditions}, \ref{fig:heldout} and~\ref{fig:contrasts} by
+        \texttt{make figures};
+  \item \path{manifest.json}, \path{environment.json}, \path{endpoint.json},
+        \path{gpu_time.json}, \path{steps.jsonl} and \path{data_provenance.json}: provenance,
+        environment, transport probe, timed steps and the v2 levels hashes;
+  \item \path{smoothing/}: the 600 smoothed wishes (500 train, 100 pilot; 14 fallbacks);
+  \item \path{units/}: the per-unit traces, including the \texttt{finish\_refused},
+        \texttt{no\_call\_feedback}, \texttt{context\_cap\_hit} and \texttt{self\_check}
+        fields counted in the text;
+  \item \path{COLAB_RUN.md}: the run summary written by the notebook.
+\end{itemize}
+
+The v2 levels are built by \texttt{make levels-v2} (parser protocol v2, split version 2, pilot
+pinned to the v1 pilot) into \path{results/levels-v2/}, whose \path{stats.json} and
+\path{manifest.json} give the data counts. The pilot run is
+\path{notebooks/colab_a100_r3.ipynb}, with its runbook in \path{COLAB.md}; it smooths the
+wishes, refits the detector into \path{results/detector-smoothed-v2/} and runs the nine
+conditions. The two context-overflow units were converted into context caps with
+\texttt{python -m wishrec.harness.reclassify results/runs/r3-pilot}, which leaves their
+outcomes unchanged. The bootstrap is \texttt{python -m wishrec.harness.bootstrap} on
+\path{results.jsonl} with \texttt{--summary summary.json}. The NoSolution breakdown, the
+source-only detector baseline and the clarification audit are in \path{results/analysis-r3/},
+produced by \texttt{wishrec.analysis.nosolution\_causes} on the r3 \path{units/},
+\texttt{wishrec.analysis.source\_baseline} on the v2 detector's \path{cv_predictions.jsonl}
+and \path{metrics.json}, and \texttt{wishrec.analysis.clarification} on the r3 \path{units/},
+\path{results.jsonl} and the v2 levels.
+
+The earlier v1 measurement keeps the same layout under \path{results/runs/r2b-pilot/}, with
+its levels in \path{results/levels/} (\texttt{make levels}), its detector in
+\path{results/detector-smoothed/} and its analyses in \path{results/analysis/}
+(\texttt{make analysis}). The originally submitted milestone is preserved under
+\path{paper/milestone/submitted/}. The paper is compiled with pdf\LaTeX{} and BibTeX from
+\path{paper/main.tex}.

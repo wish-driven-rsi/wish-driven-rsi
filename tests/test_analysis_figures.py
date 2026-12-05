@@ -129,6 +129,10 @@ def test_contrast_estimates_follow_the_figure_order(tmp_path: Path) -> None:
     assert [item.name for item in estimates] == list(figures.CONTRAST_ORDER)
     with pytest.raises(ValueError, match="not recorded"):
         figures.contrast_estimates(path, order=("H5-H0",))
+    # The reverse of a recorded contrast is derived by negation.
+    (forward,) = figures.contrast_estimates(path, order=("H3-H2",))
+    (reverse,) = figures.contrast_estimates(path, order=("H2-H3",))
+    assert reverse == figures.negate_contrast(forward)
 
 
 def test_committed_artifacts_load_with_recorded_values() -> None:
@@ -142,17 +146,17 @@ def test_committed_artifacts_load_with_recorded_values() -> None:
     v2 = figures.contrast_estimates(V2)
     by_name = {item["name"]: item for item in recorded["contrasts"]}
     for item in v2:
-        assert item.difference == by_name[item.name]["difference"]
-        assert (item.ci_low, item.ci_high) == (
-            by_name[item.name]["ci_low"],
-            by_name[item.name]["ci_high"],
-        )
+        # The answers contrast is drawn as H3-DISCARD; the artifact records DISCARD-H3.
+        sign, key = (1.0, item.name) if item.name in by_name else (-1.0, f"{item.b}-{item.a}")
+        assert item.difference == sign * by_name[key]["difference"]
+        limits = (sign * by_name[key]["ci_low"], sign * by_name[key]["ci_high"])
+        assert (item.ci_low, item.ci_high) == (min(limits), max(limits))
     # The v1 harms the paper discusses exclude zero in v1 only.
     flags = {
         item.name: (a.excludes_zero, item.excludes_zero) for a, item in zip(v1, v2, strict=True)
     }
     assert flags["H1-H0"] == (True, False)
-    assert flags["DISCARD-H3"] == (True, False)
+    assert flags["H3-DISCARD"] == (True, False)
     assert flags["B1-H0"] == (True, True)
 
 
