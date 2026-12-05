@@ -103,7 +103,11 @@ CPU-only analyses of committed artifacts that write `results/analysis/` (`make a
 `nosolution_causes` classifies why pilot loop units ended without a solution.
 `clarification` audits the r3 pilot's clarification conditions with lexical measures
 (question categories, stakeholder-answer fidelity against L0, answer uptake by H3 vs DISCARD,
-and the per-category gap) and writes `results/analysis-r3/clarification.{json,md}`. `figures`
+and the per-category gap) and writes `results/analysis-r3/clarification.{json,md}`.
+`bigcodebench_gap` (exploratory, post hoc) parses the hidden-test failures of H0 on the
+BigCodeBench tasks where B1 beats H0 in the r3 pilot and the r4 held-out run, checks whether
+the failing assertion's literal was in L0 only, maps it to the L0 field and compares with
+H3's questions and answers; it writes `results/analysis-bigcodebench/bigcodebench_gap.{json,md}`. `figures`
 (`make figures`) draws the paper's figures into `paper/figures/` from the r3 and R2b
 `bootstrap.json` files, recomputing per-condition intervals from `results.jsonl` with the
 bootstrap module's own seeded resampling. `heldout_confirmatory` applies the preregistered
