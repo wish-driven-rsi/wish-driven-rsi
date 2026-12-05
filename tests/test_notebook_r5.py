@@ -2,7 +2,8 @@
 
 The notebook needs an A100 and vLLM, so these tests pin what can be checked offline: valid
 JSON with compiling, unexecuted cells; the r5 parameters (model, five conditions, r3's seed,
-two shards, the 50-unit compute cap); the frozen inputs (the committed r3 smoothing and the
+three shards, one per sample index, and the 50-unit compute cap); the frozen inputs (the
+committed r3 smoothing and the
 v2 detector, with no smoothing or refit step); the identity check that expects r3's endpoint
 with only the model swapped; and the absence of token literals.  The last test runs the
 ``runner pilot`` command the notebook issues as a ``--dry-run`` and checks the resulting
@@ -77,7 +78,7 @@ def test_parameters_are_the_r5_design():
         "SAMPLES = 3",
         "SEED = 20261121",
         "SMOKE_LIMIT = 3",
-        "SHARDS = 2",
+        "SHARDS = 3",
         "COMPUTE_UNIT_CAP = 50.0",
         "COMPUTE_UNITS_PER_GPU_HOUR = 13.0",
         'LEVELS_DIR = "results/levels-v2"',
@@ -275,3 +276,15 @@ def test_pilot_dry_run_plan_is_r3_with_the_14b_generator(tmp_path, monkeypatch, 
         assert config[field] == r3_config[field], field
     assert config["detector"]["sha256"] == r3_config["detector"]["sha256"]
     assert not (tmp_path / "r5").exists()
+
+
+def test_shards_equal_samples_so_a_cap_stop_leaves_complete_samples():
+    """Units are ordered (condition, task, sample) and sharded by index % SHARDS.
+
+    With SHARDS == SAMPLES each shard is exactly one sample index for every task and
+    condition, so stopping at the compute cap after k shards leaves k complete samples.
+    """
+    samples, shards, conditions, tasks = 3, 3, 5, 100
+    planned = [(c, t, s) for c in range(conditions) for t in range(tasks) for s in range(samples)]
+    for shard in range(shards):
+        assert {s for index, (_, _, s) in enumerate(planned) if index % shards == shard} == {shard}

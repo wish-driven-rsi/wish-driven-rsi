@@ -803,7 +803,7 @@ the five primary conditions under their CLI names; H3⁻ keeps its CLI name from
 ```bash
 python -m wishrec.harness.runner pilot --run-id r5-qwen14b --levels results/levels-v2 \
   --conditions "${CONDITIONS[@]}" --samples 3 --seed 20261121 --workers 2 \
-  --shards 2 --shard 0 \
+  --shards 3 --shard 0 \
   --smoothed results/runs/r3-pilot/smoothing/wishes.jsonl \
   --detector results/detector-smoothed-v2/model.json --output results/runs/r5-qwen14b
 ```
@@ -825,7 +825,7 @@ pulls the factor down.
 | step | ×1.5 | ×1.75 | ×2 |
 | --- | --- | --- | --- |
 | setup: clone, `uv sync`, data check, vLLM install, 14B download and start, endpoint check, 15-unit smoke | 0.4 h | 0.4 h | 0.5 h |
-| run, 2 shards (1,500 units) | 2.8 h | 3.3 h | 3.7 h |
+| run, 3 shards (1,500 units) | 2.8 h | 3.3 h | 3.7 h |
 | report, analysis, push | 0.1 h | 0.1 h | 0.1 h |
 | **total** | **≈ 3.3 h, 43 units** | **≈ 3.8 h, 49 units** | **≈ 4.3 h, 56 units** |
 
@@ -841,11 +841,12 @@ push. If the total exceeds the cap, it stops before the shard. The shard estimat
 measured hours per executed unit of an earlier shard or, before any shard, r3's
 five-condition rate times `max(1.5, smoke slowdown)` (2.0 if the smoke gave no measurement).
 
-With two shards, the cap lets the second shard start only if the slowdown is below about
-1.75×. Above that, it stops after shard 0 with about 750 of the 1,500 units. That half run
-is not analysable on its own: the round-robin shards give each task an uneven number of
-samples, and `model_swap` refuses uneven samples. Raising the cap, or finishing in another
-session, is the owner's decision. Update `COMPUTE_UNITS_PER_GPU_HOUR` to the rate Colab shows
+`SHARDS = 3` equals `SAMPLES`. Units are planned in (condition, task, sample) order and
+assigned by `index % SHARDS`, so each shard is exactly one sample index for every task and
+condition. If the cap stops the run after one or two shards, every task has the same number
+of complete samples, and `model_swap` can analyse it (with wider intervals); the report states
+how many samples ran. Raising the cap, or finishing in another session, is the owner's
+decision. Update `COMPUTE_UNITS_PER_GPU_HOUR` to the rate Colab shows
 before starting.
 
 ### Analysis
