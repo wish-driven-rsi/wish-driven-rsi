@@ -489,10 +489,14 @@ def render_report(metrics: dict, *, run_label: str | None = None) -> str:
             "",
         ]
     )
+    refit_label = str(metrics.get("run_id", "r2")).upper()
+    refit_line = (
+        f"- This artifact is the {refit_label} refit: the 500 train wishes were smoothed by the"
+    )
     if metrics["data"].get("smoothing"):
         lines.extend(
             [
-                "- This artifact is the R2 refit: the 500 train wishes were smoothed by the",
+                refit_line,
                 "  generator endpoint and the frozen encoder/training recipe are unchanged.",
             ]
         )

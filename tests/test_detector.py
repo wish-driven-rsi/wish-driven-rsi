@@ -361,3 +361,15 @@ def test_committed_report_limitations_match_its_metrics(artifact):
     prevalence = metrics["data"]["label_prevalence"]["error_behaviour"]
     assert f"F1 at the default 0.5 threshold is {error['f1']:.3f}" in report
     assert f"{prevalence:.1%} base rate" in report
+
+
+def test_smoothed_refit_description_names_the_run_id():
+    from pathlib import Path
+
+    from wishrec.detector.train import render_report
+
+    metrics = json.loads(Path("results/detector-smoothed/metrics.json").read_text(encoding="utf-8"))
+    metrics["run_id"] = "r9"
+    report = render_report(metrics)
+    assert "This artifact is the R9 refit" in report
+    assert "R2 refit" not in report
