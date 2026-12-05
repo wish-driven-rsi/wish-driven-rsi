@@ -4,30 +4,51 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
 from wishrec.analysis import heldout_confirmatory as hc
+from wishrec.harness.bootstrap import load_task_means
 
 PREREG = Path("docs/preregistration-heldout.md")
 
 
-def _write(tmp_path: Path, rates: dict[str, list[float]], *, samples: int = 3) -> Path:
-    """Write a results.jsonl where task ``t`` passes ``round(rate * samples)`` samples."""
-    rows = []
+def _write(
+    tmp_path: Path,
+    rates: dict[str, list[float]],
+    *,
+    samples: int = 3,
+    capped: dict[tuple[str, int, int], str] | None = None,
+    cap_fields: bool = True,
+) -> Path:
+    """Write a results.jsonl where task ``t`` passes ``round(rate * samples)`` samples.
+
+    ``capped`` maps ``(condition, task index, sample)`` to the cap field set on that unit
+    (``"turn_cap_hit"`` or ``"context_cap_hit"``); its pass value is left unchanged, as the
+    runner records the hidden-test outcome of the final workspace.  With ``cap_fields``
+    false the rows carry neither cap field (as some pre-r3 runs did).
+    """
+    capped = capped or {}
+    rows: list[dict[str, object]] = []
     for condition, per_task in rates.items():
         for index, rate in enumerate(per_task):
             passes = round(rate * samples)
-            rows.extend(
-                {
+            for sample in range(samples):
+                row: dict[str, object] = {
                     "condition": condition,
                     "task_key": f"heldout/{index:03d}",
                     "sample_index": sample,
                     "pass_at_1": sample < passes,
                     "pass": sample < passes,
                 }
-                for sample in range(samples)
-            )
+                if cap_fields:
+                    row["turn_cap_hit"] = False
+                    row["context_cap_hit"] = False
+                    field = capped.get((condition, index, sample))
+                    if field is not None:
+                        row[field] = True
+                rows.append(row)
     path = tmp_path / "results.jsonl"
     path.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
     return path
@@ -127,16 +148,98 @@ def test_conditions_with_different_task_sets_are_refused(tmp_path):
         hc.analyse(results, expected_tasks=300, expected_samples=3)
 
 
-def test_main_writes_json_and_markdown(tmp_path):
-    results = _write(tmp_path, _rates(300, b1=0.3, h3=0.1, h2=0.0, discard=0.0))
+def test_main_writes_primary_and_sensitivity_json_and_markdown(tmp_path):
+    rates = _rates(300, b1=0.3, h3=0.1, h2=0.0, discard=0.0)
+    # B1 on task 0 passes all three samples; sample 0 hit the turn cap.
+    results = _write(tmp_path, rates, capped={("B1", 0, 0): "turn_cap_hit"})
     levels = _levels(tmp_path)
-    code = hc.main(
-        [str(results), "--output-dir", str(tmp_path / "out"), "--levels-tasks", str(levels)]
-    )
+    out = tmp_path / "out"
+    code = hc.main([str(results), "--output-dir", str(out), "--levels-tasks", str(levels)])
     assert code == 0
-    payload = json.loads((tmp_path / "out" / "confirmatory.json").read_text(encoding="utf-8"))
-    assert [item["name"] for item in payload["primary"]] == list(hc.PRIMARY_NAMES)
-    assert "Holm" in (tmp_path / "out" / "confirmatory.md").read_text(encoding="utf-8")
+    primary = json.loads((out / "confirmatory.json").read_text(encoding="utf-8"))
+    sensitivity = json.loads((out / "confirmatory_final_workspace.json").read_text("utf-8"))
+    assert [item["name"] for item in primary["primary"]] == list(hc.PRIMARY_NAMES)
+    assert primary["cap_rule"] == "preregistered"
+    assert sensitivity["cap_rule"] == "final_workspace"
+    assert primary["capped_passes_zeroed"]["B1"] == 1
+    assert sensitivity["capped_passes_zeroed"]["B1"] == 0
+    assert primary["pass_at_1"]["B1"] < sensitivity["pass_at_1"]["B1"]
+    primary_md = (out / "confirmatory.md").read_text(encoding="utf-8")
+    sensitivity_md = (out / "confirmatory_final_workspace.md").read_text(encoding="utf-8")
+    assert "Holm" in primary_md
+    assert "Holm" in sensitivity_md
+    assert "Deviation from the committed script" in primary_md
+    assert "#63" in primary_md
+    assert "Deviation from the committed script" not in sensitivity_md
+    assert "final_workspace" in sensitivity_md
+
+
+def test_capped_passing_unit_is_a_failure_under_the_preregistered_rule(tmp_path):
+    rates = _rates(300, b1=0.3, h3=0.1, h2=0.0, discard=0.0)
+    # B1 task 0 passes every sample (index 0 is lifted); H0 task 1 passes every sample.
+    capped = {
+        ("B1", 0, 0): "turn_cap_hit",
+        ("B1", 0, 1): "context_cap_hit",
+        ("H0", 1, 2): "turn_cap_hit",
+        ("H0", 0, 0): "turn_cap_hit",  # H0 task 0 already fails: capped, nothing zeroed
+    }
+    results = _write(tmp_path, rates, capped=capped)
+    primary = hc.analyse(results, expected_tasks=300, expected_samples=3)
+    final = hc.analyse(results, expected_tasks=300, expected_samples=3, cap_rule="final_workspace")
+    assert primary["cap_rule"] == "preregistered"
+    assert final["cap_rule"] == "final_workspace"
+    assert primary["capped_units"] == final["capped_units"]
+    assert primary["capped_units"]["B1"] == 2
+    assert primary["capped_units"]["H0"] == 2
+    assert primary["capped_units"]["H2"] == 0
+    assert primary["capped_passes_zeroed"]["B1"] == 2
+    assert primary["capped_passes_zeroed"]["H0"] == 1
+    assert final["capped_passes_zeroed"] == dict.fromkeys(final["capped_units"], 0)
+    # Two of B1's 900 samples and one of H0's flip from pass to fail.
+    assert primary["pass_at_1"]["B1"] == pytest.approx(final["pass_at_1"]["B1"] - 2 / 900, abs=1e-6)
+    assert primary["pass_at_1"]["H0"] == pytest.approx(final["pass_at_1"]["H0"] - 1 / 900, abs=1e-6)
+    assert primary["pass_at_1"]["H2"] == final["pass_at_1"]["H2"]
+
+
+def test_final_workspace_rule_matches_the_bootstrap_task_means(tmp_path):
+    rates = _rates(300, b1=0.3, h3=0.1, h2=0.05, discard=0.0)
+    results = _write(tmp_path, rates, capped={("B1", 0, 0): "turn_cap_hit"})
+    expected, counts = load_task_means(results)
+    scored = hc.load_capped_task_means(results, cap_rule="final_workspace")
+    assert scored.task_means == expected
+    assert scored.sample_counts == counts
+    assert scored.capped_units["B1"] == 1
+    assert scored.capped_passes_zeroed["B1"] == 0
+
+
+def test_rows_without_cap_fields_are_refused_under_the_preregistered_rule(tmp_path):
+    rates = _rates(300, b1=0.3, h3=0.1, h2=0.0, discard=0.0)
+    results = _write(tmp_path, rates, cap_fields=False)
+    with pytest.raises(ValueError, match="turn_cap_hit"):
+        hc.analyse(results, expected_tasks=300, expected_samples=3)
+
+
+def test_a_row_missing_one_cap_field_is_refused_under_the_preregistered_rule(tmp_path):
+    rates = _rates(300, b1=0.3, h3=0.1, h2=0.0, discard=0.0)
+    results = _write(tmp_path, rates)
+    text = results.read_text(encoding="utf-8").replace(', "context_cap_hit": false}', "}", 1)
+    results.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="context_cap_hit"):
+        hc.analyse(results, expected_tasks=300, expected_samples=3)
+
+
+def test_unknown_cap_rule_is_refused(tmp_path):
+    results = _write(tmp_path, _rates(300, b1=0.3, h3=0.1, h2=0.0, discard=0.0))
+    with pytest.raises(ValueError, match="cap_rule"):
+        hc.analyse(results, expected_tasks=300, expected_samples=3, cap_rule=cast(Any, "lenient"))
+
+
+def test_preregistration_section_5_counts_cap_hits_as_failures():
+    text = " ".join(PREREG.read_text(encoding="utf-8").split())
+    assert (
+        "(`turn_cap_hit`) or the context cap (`context_cap_hit`) is a **failure** (pass = 0)"
+        in text
+    )
 
 
 def test_preregistration_names_the_frozen_settings():

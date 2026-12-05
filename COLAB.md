@@ -697,7 +697,7 @@ r3 notebook with these changes:
 | Detector | refit into `results/detector-smoothed-v2/` | **frozen**: that file, checked by SHA-256 (`3982a38c…`), with no refit |
 | Smoke gate | 3 pilot tasks × 9 conditions | 3 pilot tasks × 5 conditions, committed r3 pilot smoothing, frozen detector |
 | Run command | `runner pilot` | `runner final --confirm-heldout --preregistration … --detector … --detector-sha256 …` |
-| Analysis | `bootstrap`, `make analysis` | `wishrec.analysis.heldout_confirmatory` (Holm over the primary family) and NoSolution causes |
+| Analysis | `bootstrap`, `make analysis` | `wishrec.analysis.heldout_confirmatory` (Holm over the primary family; capped units fail per preregistration §5, with the final-workspace scoring in `confirmatory_final_workspace.md` as sensitivity) and NoSolution causes |
 | Results branch | `results/r3-pilot` | `results/r4-heldout` |
 
 Operator setup, the vLLM fallback and the hand-back follow the r3 section above. Replace

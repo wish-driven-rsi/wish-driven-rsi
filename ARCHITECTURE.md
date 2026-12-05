@@ -106,7 +106,12 @@ CPU-only analyses of committed artifacts that write `results/analysis/` (`make a
 and the per-category gap) and writes `results/analysis-r3/clarification.{json,md}`. `figures`
 (`make figures`) draws the paper's figures into `paper/figures/` from the r3 and R2b
 `bootstrap.json` files, recomputing per-condition intervals from `results.jsonl` with the
-bootstrap module's own seeded resampling.
+bootstrap module's own seeded resampling. `heldout_confirmatory` applies the preregistered
+decision rules to the held-out run (Holm over the four primary contrasts). Following
+section 5 of the preregistration, it scores a unit that hit the turn or context cap as a
+failure even when its final workspace passes; it writes that primary analysis to
+`confirmatory.{json,md}` and the final-workspace scoring, as a sensitivity analysis, to
+`confirmatory_final_workspace.{json,md}` (issue #63).
 
 ## Design principles
 
