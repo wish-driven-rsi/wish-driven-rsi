@@ -405,7 +405,10 @@ def split_message(test: FailedTest) -> tuple[str, str]:
     lines = test.message.splitlines()
     expected: list[str] = []
     actual: list[str] = []
-    match = _INEQUALITY.match(lines[0]) if lines else None
+    # Only a genuine assertion failure reports ``first != second``; a crash whose message
+    # merely contains ``!=`` (e.g. ``ValueError("'rows' != 'cols'")``) is not an equality diff.
+    genuine = test.exception == "AssertionError" and not test.raised_in_solution
+    match = _INEQUALITY.match(lines[0]) if lines and genuine else None
     if match is None or not any(_EQUAL_CALL.search(line) for line in test.source_lines):
         for line in lines:
             (actual if _MOCK_ACTUAL.match(line) else expected).append(line)
