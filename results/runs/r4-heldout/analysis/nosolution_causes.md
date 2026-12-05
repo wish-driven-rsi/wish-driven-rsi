@@ -1,6 +1,6 @@
 # Why loop units ended without a solution
 
-4500 completed pilot units. A NoSolution unit never wrote `solution.py`; the cause is how its last generator turn ended. Harness-terminated causes are `truncated_output`, `unparseable_tool_json`, `prose_reply`, `empty_reply`.
+4500 completed units of run `r4-heldout`. A NoSolution unit never wrote `solution.py`; the cause is how its last generator turn ended. Harness-terminated causes are `truncated_output`, `unparseable_tool_json`, `prose_reply`, `empty_reply`.
 
 | condition | failures | NoSolution | turn_cap | context_cap | NoSolution after stub passed visible tests |
 | --- | --- | --- | --- | --- | --- |
