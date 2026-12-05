@@ -13,7 +13,7 @@ Contribution = the summed task differences of the group divided by all BigCodeBe
 
 ## 2. Why H0 fails on the B1-advantage tasks
 
-Each H0 unit scored as a failure on a B1 > H0 task gets the most frequent category of its failing hidden tests. A literal of a failing test's evidence (hidden-test source line and exception message) is *L0-only* if it is in L0 but not in the H0 prompt (smoothed wish, stub, visible tests), *missing* if it is also absent from that H0 unit's solution, and *decisive* if it is missing and a passing B1 solution of the same task contains it.
+Each H0 unit scored as a failure on a B1 > H0 task gets the most frequent category of its failing hidden tests. A literal of a failing test's evidence (hidden-test source lines and the test side of the failure message, without the value H0 produced) is *L0-only* if it is in L0 but not in the H0 prompt (smoothed wish, stub, visible tests), *missing* if it is also absent from that H0 unit's solution, and *decisive* if it is missing and a passing B1 solution of the same task contains it.
 
 | category | r3-pilot: units (tasks) | r3-pilot: decisive | r4-heldout: units (tasks) | r4-heldout: decisive |
 | --- | --- | --- | --- | --- |
@@ -45,10 +45,10 @@ Units are failing H0 units. *Decisive* needs a passing B1 unit on the task, so i
 
 | run | H0 failures on | units (tasks) | parsed | tail cut | in L0 | L0-only | missing | on tasks where B1 passes | decisive (of those) | decisive literal also in raw L3 | decisive tasks |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| r3-pilot | B1 > H0 tasks | 40 (16) | 40 | 5 | 21 | 10 | 7 | 40 | 6 (15.0%) | 0 | 2 |
-| r3-pilot | other tasks | 44 (16) | 43 | 13 | 28 | 10 | 8 | 2 | 0 (0.0%) | 0 | 0 |
-| r4-heldout | B1 > H0 tasks | 106 (40) | 102 | 15 | 51 | 27 | 25 | 106 | 20 (18.9%) | 6 | 7 |
-| r4-heldout | other tasks | 138 (58) | 127 | 30 | 63 | 28 | 25 | 11 | 0 (0.0%) | 0 | 0 |
+| r3-pilot | B1 > H0 tasks | 40 (16) | 40 | 5 | 19 | 9 | 7 | 40 | 6 (15.0%) | 0 | 2 |
+| r3-pilot | other tasks | 44 (16) | 43 | 13 | 27 | 10 | 8 | 2 | 0 (0.0%) | 0 | 0 |
+| r4-heldout | B1 > H0 tasks | 106 (40) | 102 | 15 | 46 | 25 | 23 | 106 | 20 (18.9%) | 6 | 7 |
+| r4-heldout | other tasks | 138 (58) | 127 | 30 | 58 | 28 | 25 | 11 | 0 (0.0%) | 0 | 0 |
 
 ## 3. Which L0 field carried it, and what H3 asked
 
@@ -57,7 +57,7 @@ Unique (task, decisive literal) pairs on the B1-advantage tasks. A literal can s
 | run | tasks | literals | kinds | by L0 field | also in raw L3 | field asked | field answered | literal in an answer | literal in an H3 solution | pass@1 B1 / H0 / H3 on these tasks | gap contribution, pp (tasks with a missing literal) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | r3-pilot | 2 | 2 | exception 1, number 1 | constraints 1, error_behaviour 1 | 0 | 2 | 1 | 1 | 1 | 66.7% / 0.0% / 0.0% | +2.5 of +19.1 (+3.7, 3 tasks) |
-| r4-heldout | 7 | 7 | exception 3, string 4 | constraints 1, error_behaviour 3, examples 2, intent 2, signature_types 2 | 2 | 4 | 2 | 4 | 4 | 85.7% / 0.0% / 42.9% | +3.9 of +9.1 (+5.0, 10 tasks) |
+| r4-heldout | 7 | 7 | exception 3, string 4 | constraints 1, error_behaviour 3, examples 2, intent 2, signature_types 2 | 2 | 4 | 2 | 4 | 4 | 85.7% / 0.0% / 42.9% | +3.9 of +9.1 (+4.3, 8 tasks) |
 
 ## 4. Examples (verbatim, clipped)
 
@@ -71,7 +71,8 @@ Unique (task, decisive literal) pairs on the B1-advantage tasks. A literal can s
 
 - Exploratory and post hoc: written after the confirmatory analysis; no decision depends on it. The B1-advantage tasks are selected on the outcome (B1 > H0), so their pass rates overstate the gap there and would regress towards the mean in a new sample.
 - `hidden_output_tail` keeps only the last 3000 characters: early failing tests of long outputs are cut, and a unit with no complete block counts as no parsed failure.
-- Only literals the clarification audit extracts are tested (exception names, numbers other than single digits, quoted strings of 2-60 characters; strings exact and case-sensitive). Single digits, unquoted identifiers, shapes, dtypes and values the hidden test computes are invisible to it, so the decisive counts are a lower bound on failures caused by missing information and say nothing about the other units.
+- Only literals the clarification audit extracts are tested (exception names, numbers other than single digits, quoted strings of 2-60 characters; strings exact and case-sensitive). Single digits, unquoted identifiers, shapes, dtypes and values the hidden test computes are invisible to it. The decisive counts are detected literal co-occurrences, consistent with (not proof of) a failure from missing information; they can include false positives (the literal is incidental to the failure) and miss information-driven failures the literal test cannot see (false negatives), so a unit without a decisive literal may still have failed for lack of information.
+- Evidence literals come from the failing test's hidden-test source lines and the test side of its message: for an assertEqual-family `!=` message the expected operand (taken from the assertion's arguments: the literal one, else one named like `expected`, else the one not calling `task_func`, else the second), and any literal also in H0's actual operand or a mock `Actual:` line is dropped. Source lines can carry input values rather than checked ones, and crash messages are kept whole.
 - A decisive literal is information in L0 that H0 neither saw nor wrote and that B1's passing code wrote; it is not proof that the literal caused the failure (a unit can fail other tests too). Requiring it in a passing B1 solution also drops genuine cases that B1 handled without writing the literal.
 - The failure categories are fixed keyword rules on the hidden-test source line, message and test name, not a validated classifier; a unit takes its most frequent category.
 - Samples are drawn at temperature 0.7, so a single unit's failure is noisy; per-task counts are over three samples, and the subsets are small.
