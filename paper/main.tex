@@ -202,7 +202,7 @@ tasks), the v1 and v2 detectors are fit on different tasks. Smoothing keeps the 
 Building the levels needs no hand rewriting and no paid model. The parser derives the five
 fields from each benchmark's own docstring, prompt or structured description, and L0--L3 and
 the L2$_c$ drops follow by deletion, so the levels of all 1{,}100 tasks come from one
-deterministic CPU build (\texttt{make levels}) whose main work is running each canonical
+deterministic CPU build (\texttt{make levels-v2}) whose main work is running each canonical
 solution against its derived visible and hidden tests. The only model-written text is the L3
 smoothing: one temperature-0 call per wish to the Qwen3-8B generator for the 600 wishes the
 experiments use, which took 33.6\,s of the r3 session (the \texttt{smoothing} step in
@@ -268,7 +268,7 @@ This harness is deliberately narrower than a repository-level agent. SWE-bench-s
 explore a whole codebase with a shell, read neighbouring code, tests and examples, and can
 often infer a missing requirement from that context. Here the only sources of a deleted
 requirement are the wish, the stub's signature, three visible tests and, where a condition
-allows it, the stakeholder, so a pass-rate difference measures the information gap the levels
+allows it, the stakeholder (H4 instead adds five sibling functions, canonical code with doctests, to the workspace), so a pass-rate difference measures the information gap the levels
 create rather than the agent's search skill; hidden tests make scoring exact, and
 function-level units are cheap enough to run 2{,}700 of them on one GPU in under four hours.
 The price is scope: the results say nothing about how much of the gap a codebase-exploring
@@ -293,7 +293,7 @@ code prompt, and then runs one self-check-and-repair call. H4 adds five sibling 
 doctests to the workspace. B2 draws five direct samples instead of asking. B3 calls the
 endpoint once with only the wish and stub; with no separate frontier endpoint configured, it
 uses the same Qwen3-8B at temperature 0.7. H3$^-$ asks
-H3's questions but withholds the answers, separating asking from knowing. H5, offline harness evolution, remains a plan item
+H3's questions but withholds the answers; it also skips H3's self-check-and-repair call, so H3 against H3$^-$ changes both answer availability and repair. H5, offline harness evolution, remains a plan item
 and is not in this pilot.
 
 \subsection{Detector and question policy}
@@ -336,8 +336,8 @@ categories are listed with an instruction to code defensively. (5) After the loo
 temperature-0 self-check call shows the generator the final \texttt{solution.py} with the
 answers and lets it rewrite the file if a requirement is violated. H3$^-$ runs steps 1--3 and
 the same loop, but its prompt lists only the questions, never the answers, and it skips the
-self-check, so H3 against H3$^-$ separates knowing the answers from being prompted about the
-categories, and H3 against H2 separates detector-chosen from agent-chosen questions. On the
+self-check, so H3 against H3$^-$ changes two things at once, the availability of the answers and the repair call (only H3 gets it), and cannot cleanly separate knowing the answers from being prompted about the
+categories. H3 against H2 likewise changes question selection, timing (up front versus through a tool) and repair together, so it is only a rough comparison of detector-chosen with agent-chosen questions. On the
 pilot the mechanism does not measurably improve generation: H3 is $+0.7$ pp over H0
 [$-6.0$, $+7.3$] and $+1.0$ pp over H2 [$-6.0$, $+8.0$], and withholding its answers costs
 $-2.3$ pp [$-9.3$, $+4.7$] (Section~\ref{sec:experiments}).
@@ -651,6 +651,8 @@ intervals describe task-level uncertainty only, not model-seed or session varian
 gap is detectable, but the loop contrasts have intervals 9--15 pp wide, so the clarification
 null is a statement about resolution, not evidence of no effect. The HumanEval+ (12 tasks) and
 error-behaviour (10 tasks) subsets are exploratory.
+
+\textbf{Confounded H3 contrasts.} Only H3 receives the self-check-and-repair call, so H3 against H3$^-$ and H3 against H2 each differ in more than the factor named, and the preregistered held-out contrast H3$-$H3$^-$ (P4) inherits the same confound; this is a caveat on interpretation, not a change to the plan.
 
 \textbf{v1 versus v2.} The comparison between the runs is not an ablation: the harness, the
 parser, the train split, the smoothed wishes and the detector changed together, and the runs
