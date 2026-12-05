@@ -1,9 +1,9 @@
-# R2b paired task-level bootstrap
+# r3-pilot paired task-level bootstrap
 
-- Generated: 2026-12-03T21:45:33+00:00
+- Generated: 2026-12-04T11:57:54+00:00
 - Source: `results/runs/r3-pilot/results.jsonl` (sha256 `3ab5da3135468ddfb7c9424d53fac6e01f54e5672b426fbe5b4360477a4ca587`)
 - 100 tasks; samples per task [3]; 2000 resamples; seed 20261121
-- Per-category grouping: `results/runs/r3-pilot/summary.json` (sha256 `d662900cccb0771c709ddc4350785306c3dd4bac54ac9878d2f20dd22d018f2d`)
+- Per-category grouping: `results/runs/r3-pilot/summary.json` (sha256 `c3e04b04eb3fc0cf120a5cfcc3a5f5ebcd20a8c12b0e38c757575318cd39c510`)
 
 | condition | pass@1 | tasks | units |
 | --- | --- | --- | --- |

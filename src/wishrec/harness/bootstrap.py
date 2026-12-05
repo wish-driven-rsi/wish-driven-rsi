@@ -1,4 +1,4 @@
-"""Paired task-level bootstrap for the R2b pilot condition contrasts.
+"""Paired task-level bootstrap for a pilot run condition contrasts.
 
 The pilot has three samples per (condition, task).  A task contributes one number per
 condition---the mean of its sample-level pass@1 indicators---and conditions are paired
@@ -234,7 +234,10 @@ def build_bootstrap(
     alpha: float = 0.05,
     summary_path: Path | None = None,
 ) -> dict:
-    """Compute condition means, paired task-level contrasts and category grouping."""
+    """Compute condition means, paired task-level contrasts and category grouping.
+
+    ``run_id`` in the summary is the results file's run-directory name (e.g. ``r3-pilot``).
+    """
     results_path = Path(results_path)
     task_means, sample_counts = load_task_means(results_path)
     conditions = sorted(task_means)
@@ -275,6 +278,7 @@ def build_bootstrap(
     summary: dict[str, Any] = {
         "format_version": 1,
         "generated_at": utc_now_iso(),
+        "run_id": results_path.resolve().parent.name,
         "results": str(results_path),
         "results_sha256": sha256_file(results_path),
         "tasks": len(tasks),
@@ -317,7 +321,7 @@ def build_bootstrap(
 def render_markdown(summary: dict) -> str:
     """Render the bootstrap artifact as a short Markdown report."""
     lines = [
-        "# R2b paired task-level bootstrap",
+        f"# {summary['run_id']} paired task-level bootstrap",
         "",
         f"- Generated: {summary['generated_at']}",
         f"- Source: `{summary['results']}` (sha256 `{summary['results_sha256']}`)",

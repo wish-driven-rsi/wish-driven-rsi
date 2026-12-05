@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 from ..config import FIELD_LABELS, LEVELS_DIR, REPO_ROOT
@@ -202,8 +203,50 @@ def _recovery(pass_at_1: float | None, baseline: dict) -> float | None:
     return round((pass_at_1 - h0) / (b1 - h0), 4)
 
 
+def _gpu_time_shard_seconds(run_dir: Path) -> float:
+    """Total runner-shard seconds recorded in ``gpu_time.json`` (0.0 if absent/unreadable).
+
+    Accepts ``pilot_shard_hours`` (R3+), else the sum of ``shard_seconds`` (R2b).
+    """
+    path = run_dir / "gpu_time.json"
+    if not path.is_file():
+        return 0.0
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return 0.0
+    if not isinstance(data, dict):
+        return 0.0
+    hours = _finite_number(data.get("pilot_shard_hours"))
+    if hours is not None and math.isfinite(hours * 3600.0):
+        return hours * 3600.0
+    seconds = data.get("shard_seconds")
+    if isinstance(seconds, dict):
+        values = [_finite_number(value) for value in seconds.values()]
+        if values and all(v is not None for v in values):
+            total = sum(v for v in values if v is not None)
+            if math.isfinite(total):
+                return total
+    return 0.0
+
+
+def _finite_number(value: object) -> float | None:
+    """``value`` as a finite float, or None if absent, non-numeric or NaN/inf."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:  # a JSON integer too large for a float, e.g. 10**400
+        return None
+    return number if math.isfinite(number) else None
+
+
 def build_report(run_dirs: list[Path], *, tasks_path: Path | None = None) -> dict:
     """Summarise one or more run directories into pass rates, recovery, cost and time.
+
+    Wall clock is the larger of the manifest's summed shard ``duration_s`` and the shard
+    time in ``gpu_time.json``, so resumed/sharded runs (whose manifest keeps only the last
+    invocation) are not under-counted.
 
     Held-out or unknown task units are counted and reported rather than silently dropped.
     """
@@ -257,6 +300,7 @@ def build_report(run_dirs: list[Path], *, tasks_path: Path | None = None) -> dic
 
     manifests = []
     wall_clock = 0.0
+    run_ids: list[str] = []
     for run_dir in run_dirs:
         path = Path(run_dir) / "manifest.json"
         if not path.is_file():
@@ -269,6 +313,12 @@ def build_report(run_dirs: list[Path], *, tasks_path: Path | None = None) -> dic
         shard_seconds = sum(
             float(entry.get("duration_s") or 0.0) for entry in shards if isinstance(entry, dict)
         )
+        # A resumed run overwrites the manifest, so it only lists the last invocation's
+        # shards; gpu_time.json (written by the notebook) covers every invocation.
+        shard_seconds = max(shard_seconds, _gpu_time_shard_seconds(Path(run_dir)))
+        run_id = manifest.get("run_id") or Path(run_dir).name
+        if run_id not in run_ids:
+            run_ids.append(str(run_id))
         manifests.append(
             {
                 "run_dir": str(run_dir),
@@ -303,6 +353,7 @@ def build_report(run_dirs: list[Path], *, tasks_path: Path | None = None) -> dic
         "format_version": 1,
         "generated_at": utc_now_iso(),
         "run_dirs": [str(path) for path in run_dirs],
+        "run_id": " + ".join(run_ids) or "pilot",
         "tasks": len(task_keys),
         "conditions": conditions,
         "samples": config["samples"],
@@ -361,7 +412,7 @@ def _fmt(value: float | None, digits: int = 3) -> str:
 def render_report(summary: dict) -> str:
     """Render a :func:`build_report` summary as the Markdown pilot report."""
     lines = [
-        "# R2 GPU pilot report",
+        f"# {summary.get('run_id') or 'GPU'} pilot report",
         "",
         f"- Generated: {summary['generated_at']}",
         (

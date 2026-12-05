@@ -1,11 +1,11 @@
-# R2 GPU pilot report
+# r3-pilot pilot report
 
-- Generated: 2026-12-03T21:45:19+00:00
+- Generated: 2026-12-04T11:06:29+00:00
 - Tasks: 100; conditions: 9; samples per condition: 3
 - Units: 2700/2700 (complete)
 - Held-out tasks used: 0
 - Tokens: 23,646,785 (input 22,118,806, output 1,527,979); paid API cost: $0.00
-- Wall clock: 0.06 h (0.06 GPU-h estimate); unit time 6.65 h
+- Wall clock: 3.5 h (3.5 GPU-h estimate); unit time 6.65 h
 
 | condition | pass@1 | pass rate | recovery | questions | turns | cap hits | context caps |
 | --- | --- | --- | --- | --- | --- | --- | --- |

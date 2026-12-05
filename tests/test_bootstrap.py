@@ -229,3 +229,13 @@ def test_bootstrap_requires_the_same_sample_count_for_every_task(tmp_path):
     results = _write_results(tmp_path, rows)
     with pytest.raises(ValueError, match="sample count"):
         load_task_means(results)
+
+
+def test_markdown_title_uses_the_run_directory_name(tmp_path):
+    run = tmp_path / "r9-pilot"
+    run.mkdir()
+    results = _write_results(run, _rows())
+    summary = build_bootstrap(results, resamples=50, seed=1, contrasts=(("B1", "H0"),))
+    assert summary["run_id"] == "r9-pilot"
+    first = render_markdown(summary).splitlines()[0]
+    assert first == "# r9-pilot paired task-level bootstrap"
