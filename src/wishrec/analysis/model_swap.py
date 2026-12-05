@@ -20,11 +20,13 @@ Every interval is a percentile interval from one shared task-index matrix
 the statistics resample the same tasks together.  No multiplicity correction is applied.
 
 Before any statistic is computed, the two run manifests are compared: the seed, the sample
-indices, the levels SHA-256, the turn cap, the question budget, the smoothing artifact and
-the detector identity must be equal, and the swapped run's tasks must be a subset of the
-baseline's.  A mismatch is refused, because the comparison would no longer be a paired
-model swap.  The generator model and the harness source hash are recorded as changed or
-informational fields.
+indices, the levels SHA-256, the turn cap, the question budget, the smoothing artifact, the
+detector identity and the generator settings (every recorded ``generator`` field except the
+model name and the endpoint address: temperature, top_p, enable_thinking, the tool
+transport) must be equal, and the swapped run's tasks must be a subset of the baseline's.
+A mismatch is refused, because the comparison would no longer be a paired model swap.  The
+generator model and the harness source hash are recorded as changed or informational
+fields.
 
 Run from the repository root after the r5 run is complete:
 
@@ -77,6 +79,10 @@ HELD_FIXED_IDENTITIES: dict[str, tuple[str, ...]] = {
     "smoothing": ("sha256", "model", "records"),
     "detector": ("sha256",),
 }
+#: Generator fields allowed to differ: the swapped model and the address that serves it.
+#: Every other recorded generator setting (temperature, top_p, enable_thinking, the tool
+#: transport, a token limit if one is recorded) must equal the baseline's.
+GENERATOR_MAY_DIFFER: tuple[str, ...] = ("model", "base_url")
 DEFAULT_OUTPUT_DIR = Path("results/analysis-r5")
 OUTPUT_STEM = "model_swap"
 
@@ -92,8 +98,25 @@ def _load_config(results_path: Path) -> dict[str, Any]:
     return config
 
 
+def _generator_settings(config: dict[str, Any]) -> dict[str, Any] | None:
+    """Return the recorded generator settings other than :data:`GENERATOR_MAY_DIFFER`.
+
+    Returns ``None`` when the config has no ``generator`` block, so the settings cannot be
+    shown to be equal.
+    """
+    generator = config.get("generator")
+    if not isinstance(generator, dict):
+        return None
+    return {key: value for key, value in generator.items() if key not in GENERATOR_MAY_DIFFER}
+
+
 def check_held_fixed(run_config: dict[str, Any], baseline_config: dict[str, Any]) -> dict:
     """Compare the held-fixed inputs of two run configs; raise on any difference.
+
+    Besides the scalars and identities above, the generator settings (every recorded
+    ``generator`` field except the model name and the endpoint address) must be equal, so the
+    comparison changes only the served model.  A field recorded by one run and not the other
+    counts as a difference.
 
     Returns the per-field record written to the analysis under ``held_fixed``.
     """
@@ -112,6 +135,17 @@ def check_held_fixed(run_config: dict[str, Any], baseline_config: dict[str, Any]
         held[field] = {"run": run_identity, "baseline": baseline_identity, "equal": equal}
         if not equal:
             problems.append(f"{field}: {run_identity} != {baseline_identity}")
+    run_settings = _generator_settings(run_config)
+    baseline_settings = _generator_settings(baseline_config)
+    equal = run_settings is not None and run_settings == baseline_settings
+    held["generator_settings"] = {
+        "run": run_settings,
+        "baseline": baseline_settings,
+        "equal": equal,
+        "may_differ": list(GENERATOR_MAY_DIFFER),
+    }
+    if not equal:
+        problems.append(f"generator settings: {run_settings} != {baseline_settings}")
     run_keys = set(run_config.get("task_keys") or [])
     baseline_keys = set(baseline_config.get("task_keys") or [])
     subset = bool(run_keys) and run_keys <= baseline_keys
@@ -403,6 +437,7 @@ if __name__ == "__main__":
 
 __all__ = [
     "DEFAULT_OUTPUT_DIR",
+    "GENERATOR_MAY_DIFFER",
     "HELD_FIXED_IDENTITIES",
     "HELD_FIXED_SCALARS",
     "SWAP_CONDITIONS",

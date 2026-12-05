@@ -180,6 +180,43 @@ def test_held_fixed_inputs_are_checked_and_recorded(tmp_path):
         ("detector", {"path": "results/detector-smoothed-v2/model.json", "sha256": "refit"}),
         ("levels_tasks_sha256", "v1-levels"),
         ("sample_indices", [0]),
+        (
+            "generator",
+            {"model": "Qwen/Qwen3-14B-AWQ", "temperature": 0.6, "top_p": 0.95, "tool_mode": "text"},
+        ),
+        (
+            "generator",
+            {"model": "Qwen/Qwen3-14B-AWQ", "temperature": 0.7, "top_p": 0.8, "tool_mode": "text"},
+        ),
+        (
+            "generator",
+            {
+                "model": "Qwen/Qwen3-14B-AWQ",
+                "temperature": 0.7,
+                "top_p": 0.95,
+                "tool_mode": "native",
+            },
+        ),
+        (
+            "generator",
+            {
+                "model": "Qwen/Qwen3-14B-AWQ",
+                "temperature": 0.7,
+                "top_p": 0.95,
+                "tool_mode": "text",
+                "enable_thinking": True,
+            },
+        ),
+        (
+            "generator",
+            {
+                "model": "Qwen/Qwen3-14B-AWQ",
+                "temperature": 0.7,
+                "top_p": 0.95,
+                "tool_mode": "text",
+                "max_tokens": 4096,
+            },
+        ),
     ],
 )
 def test_a_changed_held_fixed_input_is_refused(tmp_path, field, value):
@@ -209,6 +246,27 @@ def test_missing_condition_is_refused(tmp_path):
     ]
     run.write_text("\n".join(rows) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="DISCARD"):
+        ms.analyse(run, baseline, resamples=50)
+
+
+def test_only_model_and_endpoint_address_may_differ_in_the_generator(tmp_path):
+    generator = {
+        "model": "Qwen/Qwen3-14B-AWQ",
+        "base_url": "http://127.0.0.1:8001/v1",
+        "temperature": 0.7,
+        "top_p": 0.95,
+        "tool_mode": "text",
+    }
+    run, baseline = _fixture(tmp_path, generator=generator)
+    analysis = ms.analyse(run, baseline, resamples=50)
+    held = analysis["held_fixed"]["generator_settings"]
+    assert held["equal"] is True
+    assert held["run"] == {"temperature": 0.7, "top_p": 0.95, "tool_mode": "text"}
+
+
+def test_a_missing_generator_block_is_refused(tmp_path):
+    run, baseline = _fixture(tmp_path, generator=None)
+    with pytest.raises(ValueError, match="generator"):
         ms.analyse(run, baseline, resamples=50)
 
 
