@@ -7,8 +7,14 @@ detector are reused, so the questions H3/DISCARD ask are the same.  The generato
 also serves the stakeholder simulator and the H3 self-check, so those roles change model
 with it.  This comparison is **exploratory and not preregistered**.
 
-Statistics (all on task-level means: each task's samples averaged first, ``pass_at_1`` as
-recorded, the pilot convention of :mod:`wishrec.harness.bootstrap`):
+r5 is sharded by sample index (one shard per sample), so a run stopped at the compute cap
+after k shards holds the same k complete sample indices for every condition and task.  The
+analysis finds those indices, refuses uneven or partial coverage, and restricts r3 to the
+same tasks and sample indices, so both runs are paired by task and sample index.  The
+indices used are reported.
+
+Statistics (all on task-level means over those sample indices, ``pass_at_1`` as recorded,
+the pilot convention of :mod:`wishrec.harness.bootstrap`):
 
 * per-condition pass@1 of both runs over the paired tasks;
 * the per-condition model difference ``run - baseline`` paired by task;
@@ -52,9 +58,9 @@ from ..harness.bootstrap import (
     BOOTSTRAP_SEED,
     RESAMPLES,
     bootstrap_indices,
-    load_task_means,
     paired_interval,
 )
+from ..harness.config import read_jsonl
 from . import dumps_deterministic, fmt, round_or_none, sha256_file
 
 #: The five primary conditions run in r5, in report order.
@@ -173,8 +179,82 @@ def _interval(differences: np.ndarray, indices: np.ndarray, alpha: float) -> dic
     }
 
 
-def _samples(counts: dict[str, dict[str, int]], conditions: Sequence[str]) -> list[int]:
-    return sorted({count for name in conditions for count in counts[name].values()})
+#: ``units[condition][task][sample_index]`` is that unit's recorded pass@1 (0.0 or 1.0).
+Units = dict[str, dict[str, dict[int, float]]]
+
+
+def _load_units(results_path: Path) -> Units:
+    """Read ``results.jsonl`` into per-unit pass@1 values, refusing duplicate units."""
+    units: Units = {}
+    for row in read_jsonl(results_path):
+        try:
+            condition = str(row["condition"])
+            task = str(row["task_key"])
+            sample = int(row["sample_index"])
+            passed = row.get("pass_at_1", row.get("pass"))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"{results_path}: malformed result row") from exc
+        if passed is None:
+            raise ValueError(f"{results_path}: row without pass/pass_at_1")
+        per_task = units.setdefault(condition, {}).setdefault(task, {})
+        if sample in per_task:
+            raise ValueError(f"{results_path}: duplicate unit {(condition, task, sample)}")
+        per_task[sample] = float(bool(passed))
+    if not units:
+        raise ValueError(f"{results_path}: no result rows")
+    return units
+
+
+def completed_sample_indices(
+    units: Units, conditions: Sequence[str]
+) -> tuple[list[str], list[int]]:
+    """Return the run's tasks and the sample indices every (condition, task) completed.
+
+    r5 is sharded by sample index (``--shards`` equal to ``--samples``), so a run stopped at
+    the compute cap after k shards holds the same k complete sample indices for every
+    condition and task.  Anything else (a condition missing tasks, or a task with a
+    different set of sample indices) is a partial shard and is refused.
+    """
+    tasks = sorted(units[conditions[0]])
+    for name in conditions:
+        if sorted(units[name]) != tasks:
+            missing = sorted(set(tasks) - set(units[name]))
+            extra = sorted(set(units[name]) - set(tasks))
+            raise ValueError(
+                f"run condition {name} covers different tasks than {conditions[0]} "
+                f"(missing {missing[:3]}, extra {extra[:3]}); a shard is incomplete"
+            )
+    coverage = {
+        (name, task): tuple(sorted(units[name][task])) for name in conditions for task in tasks
+    }
+    distinct = sorted(set(coverage.values()))
+    if len(distinct) != 1:
+        examples = {
+            indices: next(unit for unit, seen in coverage.items() if seen == indices)
+            for indices in distinct[:3]
+        }
+        raise ValueError(
+            f"uneven sample coverage in the run: sample-index sets {distinct} "
+            f"(e.g. {examples}); only complete sample-index shards can be compared"
+        )
+    return tasks, list(distinct[0])
+
+
+def _task_means(
+    units: Units, name: str, tasks: Sequence[str], indices: Sequence[int], label: str
+) -> np.ndarray:
+    """Task-level means of ``name`` over exactly ``indices``; refuse a missing unit."""
+    means = []
+    for task in tasks:
+        per_task = units[name].get(task, {})
+        missing = [index for index in indices if index not in per_task]
+        if missing:
+            raise ValueError(
+                f"{label} lacks sample index(es) {missing} of {name} {task}; the comparison "
+                "is paired by task and sample index"
+            )
+        means.append(float(np.mean([per_task[index] for index in indices])))
+    return np.array(means, dtype=float)
 
 
 def analyse(
@@ -207,35 +287,42 @@ def analyse(
         baseline_config = _load_config(baseline)
         held_fixed = check_held_fixed(run_config, baseline_config)
 
-    run_means, run_counts = load_task_means(results)
-    base_means, base_counts = load_task_means(baseline)
-    for label, means in (("run", run_means), ("baseline", base_means)):
-        absent = [name for name in conditions if name not in means]
+    run_units = _load_units(results)
+    base_units = _load_units(baseline)
+    for label, units in (("run", run_units), ("baseline", base_units)):
+        absent = [name for name in conditions if name not in units]
         if absent:
             raise ValueError(f"{label} results lack condition(s) {absent}")
 
-    tasks = sorted(run_means[conditions[0]])
+    tasks, sample_indices = completed_sample_indices(run_units, conditions)
     if expected_tasks is not None and len(tasks) != expected_tasks:
         raise ValueError(f"expected {expected_tasks} tasks in the run, found {len(tasks)}")
-    outside = sorted(set(tasks) - set(base_means[conditions[0]]))
+    outside = sorted(set(tasks) - set(base_units[conditions[0]]))
     if outside:
         raise ValueError(
             f"{len(outside)} run task(s) are absent from the baseline results "
             f"(e.g. {outside[:3]}); the comparison is paired by task"
         )
-    run_samples = _samples(run_counts, conditions)
-    base_samples = _samples(base_counts, conditions)
-    if run_samples != base_samples:
-        raise ValueError(f"sample counts differ: run {run_samples} vs baseline {base_samples}")
+    if check_manifests:
+        declared = run_config.get("sample_indices") or []
+        undeclared = sorted(set(sample_indices) - set(declared))
+        if undeclared:
+            raise ValueError(
+                f"run sample indices {undeclared} are not in the manifest's sample_indices "
+                f"{declared}"
+            )
 
     indices = bootstrap_indices(len(tasks), resamples, seed)
-
-    def vector(means: dict[str, dict[str, float]], name: str) -> np.ndarray:
-        return np.array([means[name][task] for task in tasks], dtype=float)
-
+    run_vectors = {
+        name: _task_means(run_units, name, tasks, sample_indices, "run") for name in conditions
+    }
+    base_vectors = {
+        name: _task_means(base_units, name, tasks, sample_indices, "baseline")
+        for name in conditions
+    }
     pass_at_1: dict[str, Any] = {}
     for name in conditions:
-        run_vector, base_vector = vector(run_means, name), vector(base_means, name)
+        run_vector, base_vector = run_vectors[name], base_vectors[name]
         pass_at_1[name] = {
             "run": round_or_none(float(run_vector.mean())),
             "baseline": round_or_none(float(base_vector.mean())),
@@ -244,8 +331,8 @@ def analyse(
 
     contrast_items = []
     for a, b in contrasts:
-        run_diff = vector(run_means, a) - vector(run_means, b)
-        base_diff = vector(base_means, a) - vector(base_means, b)
+        run_diff = run_vectors[a] - run_vectors[b]
+        base_diff = base_vectors[a] - base_vectors[b]
         contrast_items.append(
             {
                 "name": f"{a}-{b}",
@@ -276,17 +363,18 @@ def analyse(
             "results": str(results),
             "results_sha256": sha256_file(results),
             "model": run_model,
-            "samples": run_samples,
+            "samples": len(sample_indices),
         },
         "baseline": {
             "label": baseline_config.get("run_id") or baseline.parent.name,
             "results": str(baseline),
             "results_sha256": sha256_file(baseline),
             "model": base_model,
-            "samples": base_samples,
-            "tasks_available": len(base_means[conditions[0]]),
+            "samples": len(sample_indices),
+            "tasks_available": len(base_units[conditions[0]]),
         },
         "tasks": len(tasks),
+        "sample_indices": sample_indices,
         "conditions": list(conditions),
         "pass_at_1": pass_at_1,
         "contrasts": contrast_items,
@@ -314,7 +402,11 @@ def analyse(
                 "self-check, so the swap changes those roles too; the smoothed wishes and the "
                 "detector are held fixed."
             ),
-            "The baseline is restricted to the run's tasks before any statistic is computed.",
+            (
+                "Both runs are restricted to the run's tasks and to the sample indices the run "
+                "completed for every condition and task (paired by task and sample index) "
+                "before any statistic is computed."
+            ),
         ],
     }
 
@@ -346,7 +438,8 @@ def render_markdown(analysis: dict[str, Any]) -> str:
         (
             "Exploratory, not preregistered. "
             f"Run model: `{run['model']}`; baseline model: `{baseline['model']}`. "
-            f"{analysis['tasks']} paired tasks, samples {run['samples']}; paired task-level "
+            f"{analysis['tasks']} paired tasks, sample indices {analysis['sample_indices']} "
+            f"({run['samples']} per task in both runs); paired task-level "
             f"bootstrap ({analysis['bootstrap']['resamples']} resamples, seed "
             f"{analysis['bootstrap']['seed']}, shared indices, {level} percentile intervals, no "
             "multiplicity correction)."
@@ -453,6 +546,7 @@ __all__ = [
     "SWAP_CONTRASTS",
     "analyse",
     "check_held_fixed",
+    "completed_sample_indices",
     "main",
     "render_markdown",
 ]

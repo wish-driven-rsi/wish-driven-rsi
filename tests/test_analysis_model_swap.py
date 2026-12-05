@@ -10,6 +10,7 @@ comparisons whose held-fixed inputs (seed, smoothing, detector, levels) differ.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -27,8 +28,13 @@ def _write_results(
     *,
     samples: int = 3,
     prefix: str = "pilot",
+    sample_indices: Sequence[int] | None = None,
 ) -> Path:
-    """Write a results.jsonl where task ``t`` passes ``round(rate * samples)`` samples."""
+    """Write a results.jsonl where task ``t`` passes ``round(rate * samples)`` samples.
+
+    ``sample_indices`` keeps only those sample indices (a run stopped after some shards).
+    """
+    keep = set(range(samples)) if sample_indices is None else set(sample_indices)
     rows = [
         {
             "condition": condition,
@@ -40,6 +46,7 @@ def _write_results(
         for condition, per_task in rates.items()
         for index, rate in enumerate(per_task)
         for sample in range(samples)
+        if sample in keep
     ]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
@@ -119,7 +126,9 @@ def test_pairs_on_the_run_tasks_and_reports_both_models(tmp_path):
     assert analysis["baseline"]["tasks_available"] == 40
     assert analysis["run"]["model"] == "Qwen/Qwen3-14B-AWQ"
     assert analysis["baseline"]["model"] == "Qwen/Qwen3-8B-AWQ"
-    assert analysis["run"]["samples"] == [3]
+    assert analysis["sample_indices"] == [0, 1, 2]
+    assert analysis["run"]["samples"] == 3
+    assert analysis["baseline"]["samples"] == 3
     assert analysis["exploratory"] is True
     assert set(analysis["pass_at_1"]) == set(ms.SWAP_CONDITIONS)
 
@@ -270,11 +279,96 @@ def test_a_missing_generator_block_is_refused(tmp_path):
         ms.analyse(run, baseline, resamples=50)
 
 
-def test_different_sample_counts_are_refused(tmp_path):
+def _restrict(path: Path, indices: set[int]) -> list[dict]:
+    """The rows of ``path`` whose sample index is in ``indices``."""
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    return [row for row in rows if row["sample_index"] in indices]
+
+
+@pytest.mark.parametrize("completed", [[0, 1, 2], [0], [0, 1], [1]])
+def test_completed_sample_shards_are_compared_on_the_same_indices(tmp_path, completed):
+    """A run stopped after k sample-index shards is compared with r3 on those indices only."""
     run, baseline = _fixture(tmp_path)
-    _write_results(run, _swap_rates(20), samples=1)
+    _write_results(run, _swap_rates(20), sample_indices=completed)
+    analysis = ms.analyse(run, baseline, resamples=200)
+    assert analysis["sample_indices"] == completed
+    assert analysis["run"]["samples"] == len(completed)
+    assert analysis["baseline"]["samples"] == len(completed)
+
+    # Reference: task means of both runs restricted to the same sample indices.
+    def task_means(path: Path, condition: str) -> np.ndarray:
+        per_task: dict[str, list[float]] = {}
+        for row in _restrict(path, set(completed)):
+            if row["condition"] == condition and row["task_key"] < "pilot/020":
+                per_task.setdefault(row["task_key"], []).append(float(row["pass_at_1"]))
+        return np.array([np.mean(per_task[key]) for key in sorted(per_task)])
+
+    for name in ms.SWAP_CONDITIONS:
+        run_vector, base_vector = task_means(run, name), task_means(baseline, name)
+        item = analysis["pass_at_1"][name]
+        assert item["run"] == pytest.approx(run_vector.mean(), abs=1e-6), name
+        assert item["baseline"] == pytest.approx(base_vector.mean(), abs=1e-6), name
+        low, high = paired_interval(
+            run_vector - base_vector, bootstrap_indices(20, 200, BOOTSTRAP_SEED)
+        )
+        assert item["ci_low"] == pytest.approx(low, abs=1e-6), name
+        assert item["ci_high"] == pytest.approx(high, abs=1e-6), name
+    markdown = ms.render_markdown(analysis)
+    assert f"sample indices {completed}" in markdown
+
+
+def test_uneven_sample_coverage_in_the_run_is_refused(tmp_path):
+    run, baseline = _fixture(tmp_path)
+    _write_results(run, _swap_rates(20), sample_indices=[0, 1])
+    rows = [json.loads(line) for line in run.read_text(encoding="utf-8").splitlines()]
+    # One task of one condition lost its second sample: a partial shard.
+    rows = [
+        row
+        for row in rows
+        if not (row["condition"] == "H3" and row["task_key"] == "pilot/007" and row["sample_index"])
+    ]
+    run.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="uneven sample"):
+        ms.analyse(run, baseline, resamples=50)
+
+
+def test_a_condition_missing_tasks_in_the_run_is_refused(tmp_path):
+    run, baseline = _fixture(tmp_path)
+    rows = [json.loads(line) for line in run.read_text(encoding="utf-8").splitlines()]
+    rows = [
+        row for row in rows if not (row["condition"] == "H2" and row["task_key"] == "pilot/003")
+    ]
+    run.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="H2"):
+        ms.analyse(run, baseline, resamples=50)
+
+
+def test_baseline_lacking_a_completed_sample_index_is_refused(tmp_path):
+    run, baseline = _fixture(tmp_path)
+    _write_results(baseline, _baseline_rates(40), sample_indices=[0, 1])
+    _write_results(run, _swap_rates(20), sample_indices=[2])
     with pytest.raises(ValueError, match="sample"):
         ms.analyse(run, baseline, resamples=50, check_manifests=False)
+
+
+def test_run_sample_indices_outside_the_manifest_are_refused(tmp_path):
+    run, baseline = _fixture(tmp_path)
+    _write_results(run, _swap_rates(20), samples=4, sample_indices=[3])
+    _write_results(baseline, _baseline_rates(40), samples=4)
+    with pytest.raises(ValueError, match="sample"):
+        ms.analyse(run, baseline, resamples=50)
+
+
+@pytest.mark.parametrize(("alpha", "label"), [(0.05, "95%"), (0.10, "90%"), (0.01, "99%")])
+def test_interval_labels_follow_alpha(tmp_path, alpha, label):
+    run, baseline = _fixture(tmp_path)
+    analysis = ms.analyse(run, baseline, resamples=50, alpha=alpha)
+    markdown = ms.render_markdown(analysis)
+    assert f"{label} percentile intervals" in markdown
+    assert f"{label} CI (pp)" in markdown
+    others = {"95%", "90%", "99%"} - {label}
+    for other in others:
+        assert other not in markdown, other
 
 
 def test_missing_manifest_is_refused_unless_the_check_is_disabled(tmp_path):
@@ -307,15 +401,3 @@ def test_main_writes_deterministic_json_and_markdown(tmp_path):
     payload = json.loads(first)
     assert payload["bootstrap"]["resamples"] == 200
     assert payload["tasks"] == 20
-
-
-@pytest.mark.parametrize(("alpha", "label"), [(0.05, "95%"), (0.10, "90%"), (0.01, "99%")])
-def test_interval_labels_follow_alpha(tmp_path, alpha, label):
-    run, baseline = _fixture(tmp_path)
-    analysis = ms.analyse(run, baseline, resamples=50, alpha=alpha)
-    markdown = ms.render_markdown(analysis)
-    assert f"{label} percentile intervals" in markdown
-    assert f"{label} CI (pp)" in markdown
-    others = {"95%", "90%", "99%"} - {label}
-    for other in others:
-        assert other not in markdown, other

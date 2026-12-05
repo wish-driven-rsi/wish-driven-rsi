@@ -844,8 +844,8 @@ five-condition rate times `max(1.5, smoke slowdown)` (2.0 if the smoke gave no m
 `SHARDS = 3` equals `SAMPLES`. Units are planned in (condition, task, sample) order and
 assigned by `index % SHARDS`, so each shard is exactly one sample index for every task and
 condition. If the cap stops the run after one or two shards, every task has the same number
-of complete samples, and `model_swap` can analyse it (with wider intervals); the report states
-how many samples ran. Raising the cap, or finishing in another session, is the owner's
+of complete samples, and `model_swap` can analyse it (with wider intervals): it compares r5 with
+r3 restricted to the same sample indices, and the report states which indices ran. Raising the cap, or finishing in another session, is the owner's
 decision. Update `COMPUTE_UNITS_PER_GPU_HOUR` to the rate Colab shows
 before starting.
 
@@ -864,9 +864,12 @@ r5−r3 difference paired by task; and B1−H0, H2−H0, H3−H0 and H3−H3⁻ 
 with their change. Every interval is a paired task-level percentile bootstrap from one
 shared index matrix (2,000 resamples, seed 20261121, reusing `wishrec.harness.bootstrap`),
 with no multiplicity correction. It refuses the comparison when the seed, the sample
-indices, the levels, the turn cap, the question budget, the smoothing or the detector differ
-from r3's, or when an r5 task is not in r3. `pass_at_1` is used as recorded, the pilot
-convention.
+indices, the levels, the turn cap, the question budget, the smoothing, the detector or the
+generator settings (everything recorded except the model name and the endpoint address)
+differ from r3's, or when an r5 task is not in r3. Both runs are restricted to the sample
+indices r5 completed for every condition and task, so a run stopped after one or two
+sample-index shards is paired with r3 on the same task and sample indices; uneven or partial
+coverage is refused. `pass_at_1` is used as recorded, the pilot convention.
 
 ### Operator notes and CPU dry run
 
