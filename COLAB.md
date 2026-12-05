@@ -755,3 +755,124 @@ against an in-process fake endpoint. It covers the guarded smoothing, the frozen
 `run_final` with the real preregistration, the refusal of `--force`, the report and the
 confirmatory analysis. The fake endpoint writes a constant stub, so every pass rate is 0. See
 [`results/runs/r4-local-dry-run/README.md`](results/runs/r4-local-dry-run/README.md).
+
+## Exploratory model swap (r5)
+
+r5 (`r5-qwen14b`) asks whether the pilot's pattern holds with a larger generator. It is
+**exploratory and not preregistered**. The notebook is
+[`notebooks/colab_a100_r5_model_swap.ipynb`](notebooks/colab_a100_r5_model_swap.ipynb). It is
+the r3 notebook with only the served model changed, restricted to the five primary
+conditions, and with no smoothing or refit step.
+
+**Status: ready, not yet run.** The CPU path was checked against a fake endpoint; see
+[`results/runs/r5-local-dry-run/README.md`](results/runs/r5-local-dry-run/README.md).
+
+| | r3 (pilot) | r5 (model swap) |
+| --- | --- | --- |
+| Tasks | 100 pinned pilot tasks, v2 levels | the same |
+| Conditions | all 9 | B1, H0, H2, H3, H3⁻ |
+| Samples / seed | 3 / 20261121 | the same, so every unit is paired with its r3 unit |
+| Units | 2,700 | 1,500 |
+| Model | `Qwen/Qwen3-8B-AWQ` | **`Qwen/Qwen3-14B-AWQ`** |
+| vLLM / flags / transport | 0.34.0, `--max-model-len 16384 --gpu-memory-utilization 0.90`, `text` | the same |
+| Sampling | temperature 0.7, top_p 0.95, thinking off | the same |
+| Smoothed L3 wishes | made in r3 by Qwen3-8B | **reused**: `results/runs/r3-pilot/smoothing/wishes.jsonl`, SHA-256 checked |
+| Detector | refit in r3 into `results/detector-smoothed-v2/` | **frozen**: that `model.json`, SHA-256 checked, no refit |
+| Smoke gate | 3 tasks × 9 conditions | 3 tasks × 5 conditions, with the r3 smoothing and the frozen detector |
+| Identity check | generator and B3 equal R2b's | generator and B3 equal r3's **with only `model` replaced** |
+| Analysis | `bootstrap`, `make analysis` | `wishrec.analysis.model_swap` (r5 against r3) and NoSolution causes |
+| Results branch | `results/r3-pilot` | `results/r5-qwen14b` |
+
+### What the swap changes
+
+The runner builds one client per unit from the `VLLM_*` settings, and the loop sends every
+chat call of that unit through it. The generator, the **stakeholder simulator** (H2's
+`ask_stakeholder` and the H3/H3⁻ question pre-pass) and the **H3 self-check** therefore
+all become Qwen3-14B. B3 would too, but it is not run. Unchanged: the smoothed wishes (8B,
+from r3), the detector (the CPU `Qwen3-Embedding-0.6B` encoder and the fitted head), and so
+the questions H3 and H3⁻ ask. A change in H2−H0 or H3−H0 can come from the generator
+using answers better or from the stakeholder answering differently. H3⁻ asks the same
+questions but withholds the answers, so H3−H3⁻ isolates the use of the 14B
+stakeholder's answers.
+
+No harness change was needed. With `VLLM_MODEL` taken from `configs/vllm.env`, section 8
+of the notebook runs this command once per shard. `CONDITIONS` is the notebook's list of
+the five primary conditions under their CLI names; H3⁻ keeps its CLI name from
+`wishrec.harness.conditions`, as in r3 and r4.
+
+```bash
+python -m wishrec.harness.runner pilot --run-id r5-qwen14b --levels results/levels-v2 \
+  --conditions "${CONDITIONS[@]}" --samples 3 --seed 20261121 --workers 2 \
+  --shards 2 --shard 0 \
+  --smoothed results/runs/r3-pilot/smoothing/wishes.jsonl \
+  --detector results/detector-smoothed-v2/model.json --output results/runs/r5-qwen14b
+```
+
+The run config records the generator identity (with the model), the smoothing identity and
+the detector identity, so the model is in `manifest.json`, and a resume under another model
+is refused.
+
+### Expected time and compute units
+
+In r3, the five conditions used 53.2% of the summed unit time, which is **1.86 of the 3.503
+shard-hours** (8B). Qwen3-14B-AWQ should be **about 1.5–2× slower** per unit. Decoding is
+memory-bound, and the 14B weights are about 1.6× the 8B's (about 10 GB vs 6 GB). Prefill
+scales with the parameters (14.8B vs 8.2B, 1.8×). The KV cache per token is only about 1.1×
+larger (40 vs 36 layers, 8 KV heads each). With 2 workers, the batch stays small, so the
+cache does not limit concurrency. The 14B model may also take fewer or shorter turns, which
+pulls the factor down.
+
+| step | ×1.5 | ×1.75 | ×2 |
+| --- | --- | --- | --- |
+| setup: clone, `uv sync`, data check, vLLM install, 14B download and start, endpoint check, 15-unit smoke | 0.4 h | 0.4 h | 0.5 h |
+| run, 2 shards (1,500 units) | 2.8 h | 3.3 h | 3.7 h |
+| report, analysis, push | 0.1 h | 0.1 h | 0.1 h |
+| **total** | **≈ 3.3 h, 43 units** | **≈ 3.8 h, 49 units** | **≈ 4.3 h, 56 units** |
+
+Units assume 13 compute units per A100-hour; r3 measured 12.2. The cost is $0 in paid APIs.
+The smoke run measures the slowdown on its 15 units against the same r3 units and prints it.
+
+### Compute cap
+
+`COMPUTE_UNIT_CAP = 50` (at `COMPUTE_UNITS_PER_GPU_HOUR = 13`). Before each shard, the run
+cell adds the connected hours so far (this session's wall time plus the timed steps of
+earlier sessions), the next shard's estimate and a 0.15 h reserve for the report and the
+push. If the total exceeds the cap, it stops before the shard. The shard estimate is the
+measured hours per executed unit of an earlier shard or, before any shard, r3's
+five-condition rate times `max(1.5, smoke slowdown)` (2.0 if the smoke gave no measurement).
+
+With two shards, the cap lets the second shard start only if the slowdown is below about
+1.75×. Above that, it stops after shard 0 with about 750 of the 1,500 units. That half run
+is not analysable on its own: the round-robin shards give each task an uneven number of
+samples, and `model_swap` refuses uneven samples. Raising the cap, or finishing in another
+session, is the owner's decision. Update `COMPUTE_UNITS_PER_GPU_HOUR` to the rate Colab shows
+before starting.
+
+### Analysis
+
+After the run, cell 9 runs:
+
+```bash
+python -m wishrec.analysis.model_swap results/runs/r5-qwen14b/results.jsonl \
+  --baseline results/runs/r3-pilot/results.jsonl --expected-tasks 100 \
+  --output-dir results/analysis-r5
+```
+
+It writes `model_swap.{json,md}`: per-condition pass@1 for both runs; the per-condition
+r5−r3 difference paired by task; and B1−H0, H2−H0, H3−H0 and H3−H3⁻ within each run,
+with their change. Every interval is a paired task-level percentile bootstrap from one
+shared index matrix (2,000 resamples, seed 20261121, reusing `wishrec.harness.bootstrap`),
+with no multiplicity correction. It refuses the comparison when the seed, the sample
+indices, the levels, the turn cap, the question budget, the smoothing or the detector differ
+from r3's, or when an r5 task is not in r3. `pass_at_1` is used as recorded, the pilot
+convention.
+
+### Operator notes and CPU dry run
+
+Operator setup, the vLLM fallback and the hand-back follow the r3 section. Replace `r3` with
+`r5` in the Drive path (`MyDrive/wish-driven-r5/r5-results.zip`), in the branch
+(`results/r5-qwen14b`) and in the zip name. Label the PR as exploratory.
+`scripts/local_fake_dry_run.py --model-swap` runs this path on 3 pilot tasks against an
+in-process fake endpoint with `VLLM_MODEL=Qwen/Qwen3-14B-AWQ`. It covers the reused smoothing,
+the frozen detector, the `runner pilot` command above, the refusal to resume under another
+model, the report and the comparison with r3.

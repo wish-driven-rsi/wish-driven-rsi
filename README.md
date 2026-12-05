@@ -160,6 +160,13 @@ results are in [`results/runs/r4-heldout/`](results/runs/r4-heldout/): the prere
 analysis in `confirmatory.md` confirms the specification gap (B1 − H0 = +6.0 pp
 [+1.7, +10.6], Holm p = 0.032) but none of the other three primary contrasts.
 
+An exploratory, not preregistered model swap, `r5-qwen14b`, is prepared but not yet run. It
+repeats the r3 pilot design on the five primary conditions with `Qwen/Qwen3-14B-AWQ` as the
+generator (and so as the stakeholder simulator and H3 self-check). It reuses the r3 smoothed
+wishes and the frozen v2 detector:
+[`notebooks/colab_a100_r5_model_swap.ipynb`](notebooks/colab_a100_r5_model_swap.ipynb) and the
+[Exploratory model swap (r5)](COLAB.md#exploratory-model-swap-r5) section of `COLAB.md`.
+
 The committed primary run is [`results/runs/r3-pilot/`](results/runs/r3-pilot/) (smoke check
 in [`results/runs/r3-smoke/`](results/runs/r3-smoke/)); the earlier v1 run is
 [`results/runs/r2b-pilot/`](results/runs/r2b-pilot/). Each holds the 2,700 unit
