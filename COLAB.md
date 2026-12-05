@@ -764,7 +764,11 @@ r5 (`r5-qwen14b`) asks whether the pilot's pattern holds with a larger generator
 the r3 notebook with only the served model changed, restricted to the five primary
 conditions, and with no smoothing or refit step.
 
-**Status: ready, not yet run.** The CPU path was checked against a fake endpoint; see
+**Status: run complete (2026-12-05).** 1,500/1,500 units, 0 unit errors, 2.09 GPU-hours and
+21.5 Colab compute units on an A100-SXM4-40GB; see
+[`results/runs/r5-qwen14b/COLAB_RUN.md`](results/runs/r5-qwen14b/COLAB_RUN.md) and the comparison in
+[`results/analysis-r5/model_swap.md`](results/analysis-r5/model_swap.md). Do not rerun it. The CPU
+path was checked first against a fake endpoint; see
 [`results/runs/r5-local-dry-run/README.md`](results/runs/r5-local-dry-run/README.md).
 
 | | r3 (pilot) | r5 (model swap) |
@@ -849,10 +853,11 @@ r3 restricted to the same sample indices, and the report states which indices ra
 run is analysable only if every unit of its completed shards has a stored result: units that
 ended in an API error have none, so retry them on resume first, otherwise `model_swap` refuses
 (a planned task with no stored result). After a cap stop, cell 9 skips `model_swap` because
-`PILOT_COMPLETE` is false, so run it by hand from the repository root:
+`PILOT_COMPLETE` is false, so run it by hand from the repository root, **before** the final
+hand-back cell (or rerun that cell afterwards) so the zip and the results branch include it:
 
 ```bash
-python -m wishrec.analysis.model_swap results/runs/r5-qwen14b/results.jsonl \
+PYTHONPATH=src .venv/bin/python -m wishrec.analysis.model_swap results/runs/r5-qwen14b/results.jsonl \
   --baseline results/runs/r3-pilot/results.jsonl --expected-tasks 100 \
   --output-dir results/analysis-r5
 ```
@@ -866,7 +871,7 @@ before starting.
 After the run, cell 9 runs:
 
 ```bash
-python -m wishrec.analysis.model_swap results/runs/r5-qwen14b/results.jsonl \
+PYTHONPATH=src .venv/bin/python -m wishrec.analysis.model_swap results/runs/r5-qwen14b/results.jsonl \
   --baseline results/runs/r3-pilot/results.jsonl --expected-tasks 100 \
   --output-dir results/analysis-r5
 ```
