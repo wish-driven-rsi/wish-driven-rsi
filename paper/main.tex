@@ -277,7 +277,9 @@ and is not in this pilot.
 \subsection{Detector and question policy}
 \label{sec:detector-policy}
 
-The detector is the frozen \texttt{Qwen/Qwen3-Embedding-0.6B} encoder (1024-dimensional, CPU)
+The detector (the \emph{silence detector} of the abstract, so called because it predicts
+which requirement categories a wish is silent about) is the frozen
+\texttt{Qwen/Qwen3-Embedding-0.6B} encoder (1024-dimensional, CPU)
 plus a five-label linear head trained with binary cross-entropy and an L2 penalty. The
 committed implementation uses 600 full-batch AdamW steps at learning rate 0.01; inner folds
 select the penalty from $\{0.03, 0.1, 0.3\}$ and fit Platt calibration, and the deployed v2
@@ -298,6 +300,25 @@ the deployed-style out-of-fold train scores the policy asks 2.47 questions per t
 utility recall 0.899. Selection rates are 0.58 for constraints, 0.28 for error behaviour, 0.61
 for examples, 1.00 for signature/types and 0 for intent. On the 100 pilot tasks the H3 units
 average 2.57 questions.
+
+\textbf{How the detector reaches the generated code.} The detector never scores, ranks or
+edits code; it only decides what H3 asks, in five steps numbered as in
+Figure~\ref{fig:overview}. (1) Before the loop, it scores the smoothed wish, and the policy
+above picks the two or three categories with the highest calibrated presence times utility.
+(2) Each chosen category becomes one fixed template question; for error behaviour, for
+example, what should happen on invalid input and which exceptions should be raised. (3) The
+stakeholder answers each question from L0 alone, or replies that it is not specified. (4) The
+answers form a \emph{Requirements} block in the generator's first prompt, next to the wish,
+stub and visible tests, so the loop codes against them from its first turn; unanswered
+categories are listed with an instruction to code defensively. (5) After the loop, one
+temperature-0 self-check call shows the generator the final \texttt{solution.py} with the
+answers and lets it rewrite the file if a requirement is violated. H3$^-$ runs steps 1--3 and
+the same loop, but its prompt lists only the questions, never the answers, and it skips the
+self-check, so H3 against H3$^-$ separates knowing the answers from being prompted about the
+categories, and H3 against H2 separates detector-chosen from agent-chosen questions. On the
+pilot the mechanism does not measurably improve generation: H3 is $+0.7$ pp over H0
+[$-6.0$, $+7.3$] and $+1.0$ pp over H2 [$-6.0$, $+8.0$], and withholding its answers costs
+$-2.3$ pp [$-9.3$, $+4.7$] (Section~\ref{sec:experiments}).
 
 \subsection{Metrics and paired bootstrap}
 
