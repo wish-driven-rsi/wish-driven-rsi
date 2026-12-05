@@ -42,10 +42,10 @@ of benchmark specifications, train a small \emph{silence detector} to predict wh
 categories a wish omits, and use its predictions to choose clarification questions for a
 simulated stakeholder. After developing the design on a 100-task pilot, we tested four
 preregistered hypotheses on 300 held-out HumanEval+, MBPP+ and BigCodeBench tasks (Qwen3-8B,
-five conditions, three samples per task, 4{,}500 units, 4.78 A100-hours, \$0 paid API). The
+five conditions, three samples per task, 4{,}500 units, 4.78 GPU-hours, \$0 paid API). The
 specification gap is confirmed: the full specification passes 63.6\% against 57.6\% for the
-plain wish loop ($+6.0$ percentage points, 95\% paired bootstrap CI [$+1.7$, $+10.6$], Holm
-$p=0.032$), half the pilot's $+12.0$. Clarification does not recover it: targeted questions
+plain wish loop ($+6.0$ percentage points (pp), 95\% paired bootstrap confidence interval (CI)
+[$+1.7$, $+10.6$], Holm $p=0.032$), half the pilot's $+12.0$ pp. Clarification does not recover it: targeted questions
 are $-1.2$ pp [$-5.7$, $+3.2$] and generic questions $-0.3$ pp [$-3.3$, $+2.7$] against the
 wish loop, so gains above about half the gap are unlikely. An exploratory audit of the pilot
 dialogues points to a narrow channel: much of the deleted signature and constraint content is already visible in
@@ -99,9 +99,9 @@ Two further questions are exploratory: whether targeting beats generic questions
 and whether the detector predicts omitted categories beyond the identity of the source
 benchmark.
 
-\textbf{Findings.} On 300 held-out tasks P1 is confirmed at $+6.0$ points, about half the
+\textbf{Findings.} On 300 held-out tasks P1 is confirmed at $+6.0$ pp, about half the
 pilot's $+12.0$, and P2--P4 are not: gains from either form of clarification above about 3
-points, roughly half the held-out gap, are unlikely (Section~\ref{sec:heldout}). The
+pp, roughly half the held-out gap, are unlikely (Section~\ref{sec:heldout}). The
 development pilot, which also tried acceptance tests first, sibling functions and extra
 samples, showed the same pattern with wider intervals. The detector's ranking is mostly source
 identity. Our contributions are:
@@ -117,14 +117,14 @@ identity. Our contributions are:
     for the detector;
   \item a methodological lesson: in an earlier measurement (v1), significant differences
     between conditions coincided with harness termination artifacts and vanished once those
-    were fixed (Section~\ref{sec:v1v2}).
+    were fixed in the version used throughout (v2; Section~\ref{sec:v1v2}).
 \end{itemize}
 
 \section{Related work}
 \label{sec:related}
 
 \paragraph{Clarification in NLP and code generation.} Deciding whether and what to ask
-predates LLMs. Rao and Daum\'e~III \citep{rao2018learning} rank clarification questions by the
+predates large language models (LLMs). Rao and Daum\'e~III \citep{rao2018learning} rank clarification questions by the
 expected value of perfect information; AmbigQA shows that many open-domain questions admit
 several plausible readings \citep{min2020ambigqa}; and Qulac and ClariQ benchmark clarifying
 questions in information-seeking conversation \citep{aliannejadi2019asking,aliannejadi2020convai3}.
@@ -331,8 +331,8 @@ In the pilot, signature/types was asked on all 100 tasks, examples on 67, constr
 (21 of 87 error questions). Targeting therefore amounts to always asking about the signature,
 plus one or two of examples, constraints and error behaviour chosen largely by source. No
 condition asks about randomly chosen or fixed categories in H3's format, so the detector's
-targeting is never isolated from question timing and format, and H3$-$H2 is exploratory. To the
-question of how the detector improves generation: it conditions the first prompt on two or
+targeting is never isolated from question timing and format, and H3$-$H2 is exploratory. As for how
+the detector is meant to improve generation: it conditions the first prompt on two or
 three stakeholder answers, and on the held-out tasks this does not measurably improve pass@1
 (Section~\ref{sec:heldout}).
 
@@ -536,9 +536,9 @@ held-out interval, although the pilot's own interval [$+4.7$, $+19.3$] contains 
 \textbf{P2, P3 and P4 are not confirmed}, and none is reversed. Both clarification conditions
 sit slightly below H0: H3$-$H0 is $-1.2$ pp [$-5.7$, $+3.2$] and H2$-$H0 is $-0.3$ pp [$-3.3$,
 $+2.7$]. These intervals bound the recovery: gains above $+3.2$ pp for targeted and $+2.7$ pp
-for generic clarification are unlikely, roughly half of the 6.0-pp gap, and recovering the
+for generic clarification, roughly half of the 6.0-pp gap, are unlikely, and recovering the
 whole gap is unlikely for both; at the Holm level the upper limits are $+3.9$ and $+2.7$ pp.
-Smaller recoveries of a few points are not excluded, so this is a bound, not evidence of no
+Smaller recoveries of a few pp are not excluded, so this is a bound, not evidence of no
 effect. The answers effect is the least constrained: H3$-$H3$^-$ is $+2.4$ pp [$-1.8$,
 $+6.8$], close to the pilot's $+2.3$, and an effect of up to 6.8 pp remains possible. The
 observed half-widths, 3.0--4.4 pp, are close to the planned 3.4--4.2 pp. The descriptive
@@ -613,10 +613,11 @@ that an agent harness's stopping rules can create significant differences betwee
 \label{sec:detector}
 
 Table~\ref{tab:detector} gives five-fold out-of-fold detection on the 500 smoothed train
-wishes. The encoder reaches macro-F1 0.819 (0.699 over the three varying labels), AUROC 0.981
-on constraints and 0.790 on error behaviour, with Brier 0.0298 and ECE 0.0094. TF-IDF is close
+wishes. The encoder reaches macro-F1 0.819 (0.699 over the three varying labels), area under the ROC
+curve (AUROC) 0.981 on constraints and 0.790 on error behaviour, with Brier score 0.0298 and
+expected calibration error (ECE) 0.0094. TF-IDF is close
 on the aggregate (0.802) and on constraints (0.982), and the encoder is ahead only on error
-behaviour (0.745). A source-only baseline, fit as per-source label rates on each outer training
+behaviour (0.790 against 0.745). A source-only baseline, fit as per-source label rates on each outer training
 fold, shows how much of this is source identity. Every BigCodeBench train task has constraints,
 against 12.5\% of HumanEval+ and none of MBPP+, and the source-only predictor reaches
 constraints AUROC 0.994, above the encoder. Error behaviour is the one label where the encoder
@@ -775,18 +776,18 @@ for the null but does not show that asking cannot help.
 \section{Conclusion}
 
 The preregistered held-out evaluation supports one claim: the specification gap is real,
-$+6.0$ points [$+1.7$, $+10.6$] on 300 unseen tasks (Holm $p=0.032$), about half the
-development pilot's $+12.0$. It supports no recovery claim. Neither targeted nor generic
+$+6.0$ pp [$+1.7$, $+10.6$] on 300 unseen tasks (Holm $p=0.032$), about half the
+development pilot's $+12.0$ pp. It supports no recovery claim. Neither targeted nor generic
 clarification is confirmed, both point estimates are slightly negative, and gains above about
-3 points, roughly half the gap, are unlikely; whether the answers themselves help (P4) remains
-open, with an interval from $-1.8$ to $+6.8$ points. An exploratory audit is consistent with a
+3 pp, roughly half the gap, are unlikely; whether the answers themselves help (P4) remains
+open, with an interval from $-1.8$ to $+6.8$ pp. An exploratory audit is consistent with a
 narrow channel rather than a failure of asking as such: the deleted fields often add little
 beyond the stub and visible tests, most stakeholder answers carry no detected missing content,
 and the agent seldom carries answer literals into its code. The detector's ranking is mostly
 source identity, so per-wish silence detection remains open, and the v1 harms are best explained by
 the harness's stopping rules.
 
-Resolving recoveries of a few points would need more tasks or samples than the 300-task,
+Resolving recoveries of a few pp would need more tasks or samples than the 300-task,
 one-seed held-out run, and more seeds and sessions to cover model variance. A full study should
 add a control that asks about randomly chosen or fixed categories in H3's format, to isolate
 the detector's targeting; the L2$_c$ single-field conditions with examples removed from
