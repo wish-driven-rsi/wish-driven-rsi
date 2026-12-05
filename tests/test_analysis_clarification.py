@@ -291,3 +291,17 @@ def test_committed_report_matches_the_committed_pilot(tmp_path):
     assert (tmp_path / "clarification.md").read_text(encoding="utf-8") == COMMITTED_MD.read_text(
         encoding="utf-8"
     )
+
+
+def test_extract_literals_finds_bare_exception_and_warning_names():
+    literals = cl.extract_literals("Raise Exception or Warning, not ValueError.")
+    assert literals["exception"] == ["Exception", "ValueError", "Warning"]
+
+
+def test_literal_in_number_sign_handling():
+    assert not cl.literal_in("10", "number", "returns -10")
+    assert not cl.literal_in("1.5", "number", "(-1.5)")
+    assert cl.literal_in("-10", "number", "returns -10")
+    assert not cl.literal_in("-10", "number", "returns 10")
+    assert cl.literal_in("10", "number", "range 1-10")
+    assert cl.literal_in("10", "number", "-5 and 10")

@@ -99,7 +99,7 @@ _STOPWORD_TEXT = """
 STOPWORDS = frozenset(_STOPWORD_TEXT.split())
 
 _TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?")
-_EXCEPTION = re.compile(r"\b[A-Z][A-Za-z0-9]*(?:Error|Exception|Warning)\b")
+_EXCEPTION = re.compile(r"\b(?:[A-Z][A-Za-z0-9]*)?(?:Error|Exception|Warning)\b")
 _NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.]*\w)")
 _SINGLE_QUOTED = re.compile(r"(?<![A-Za-z0-9])'([^'\n]{1,60})'(?![A-Za-z0-9])")
 _DOUBLE_QUOTED = re.compile(r'(?<![A-Za-z0-9])"([^"\n]{1,60})"(?![A-Za-z0-9])')
@@ -193,7 +193,8 @@ def extract_literals(text: str | None) -> dict[str, list[str]]:
     """Extract checkable literals from ``text``, sorted and de-duplicated per kind.
 
     ``exception``
-        class names ending in ``Error``, ``Exception`` or ``Warning``.
+        class names ending in ``Error``, ``Exception`` or ``Warning`` (including the bare
+        names ``Exception`` and ``Warning``).
     ``number``
         integers and decimals other than single digits 0-9 (single digits are mostly list
         enumerators and small counts, which would swamp the signal).
@@ -237,7 +238,10 @@ def literal_in(literal: str, kind: str, text: str | None) -> bool:
     if kind == "exception":
         pattern = r"\b" + re.escape(literal) + r"\b"
     else:
-        pattern = r"(?<![\w.])" + re.escape(literal) + r"(?!\w|\.\d)"
+        # A "-" directly before the digits (not itself preceded by a word character, so
+        # "1-10" is a range) is a minus sign: "10" must not match inside "-10".
+        sign_guard = "" if literal.startswith("-") else r"(?<!(?<!\w)-)"
+        pattern = r"(?<![\w.])" + sign_guard + re.escape(literal) + r"(?!\w|\.\d)"
     return re.search(pattern, text) is not None
 
 
@@ -1232,7 +1236,8 @@ def render_markdown(report: Mapping[str, Any]) -> str:
             f"Substantive H3 answers to a category whose L0 field is empty: "
             f"{af['H3']['overall']['substantive_with_field_absent']}, of which "
             f"{absent_unsupported} carry a "
-            "literal absent from L0 (the rest restate L0 content filed under another field)."
+            "literal that is not found in L0 (the others have no unsupported literal; this does not "
+            "establish where their content comes from)."
         ),
         "",
         "## 3. Uptake (H3 vs DISCARD, same task and sample)",
