@@ -116,6 +116,37 @@ def test_parse_hidden_tail_handles_empty_and_unstructured_output():
     assert bg.parse_hidden_tail("SyntaxError: invalid syntax") == []
 
 
+@pytest.mark.parametrize(
+    "prefix",
+    ["", "=" * 7 + "\n"],
+    ids=["cut-at-header", "cut-in-separator"],
+)
+def test_parse_hidden_tail_reads_a_complete_leading_block(prefix):
+    # The stored tail is the last 3000 characters, not aligned to a separator: a cut that
+    # lands exactly on a header, or inside the last 19 "=" of a separator, leaves a complete
+    # block before the first full separator line.
+    head = (
+        "FAIL: test_title (hidden_test.TestCases.test_title)\n"
+        f"{DASH}\n"
+        "Traceback (most recent call last):\n"
+        '  File "/tmp/x/hidden_test.py", line 14, in test_title\n'
+        "    self.assertEqual(ax.get_title(), 'Sales Report')\n"
+        "AssertionError: 'Histogram' != 'Sales Report'\n\n"
+    )
+    tail = prefix + head + TAIL[TAIL.index(SEP) :]
+    tests = bg.parse_hidden_tail(tail)
+    assert [t.test for t in tests][:2] == ["test_title", "test_empty"]
+    assert tests[0].message == "'Histogram' != 'Sales Report'"
+    assert len(tests) == 5
+
+
+def test_parse_hidden_tail_rejects_leading_fragments():
+    # header-less traceback fragments and a cut header ("AIL: ...") are still dropped
+    assert bg.parse_hidden_tail("AIL: test_x (hidden_test.TestCases.test_x)\n" + DASH) == []
+    # a leading header line without its dashed rule is not a unittest block
+    assert bg.parse_hidden_tail("ERROR: something went wrong\nmore output") == []
+
+
 # ---- classification --------------------------------------------------------------------
 
 

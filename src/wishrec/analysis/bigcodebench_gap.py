@@ -117,6 +117,8 @@ DEFAULT_RUNS: tuple[RunSpec, ...] = (
 
 _SEPARATOR = re.compile(r"^={20,}$", re.MULTILINE)
 _HEADER = re.compile(r"^(FAIL|ERROR): (\S+)")
+#: A full unittest header, ``FAIL: test_x (module.Class.test_x)``, for a leading block.
+_LEADING_HEADER = re.compile(r"^(?:FAIL|ERROR): \S+ \([\w.]+\)$")
 _DASH = re.compile(r"^-{20,}$")
 _FRAME = re.compile(r'^\s*File "([^"]+)", line \d+, in (\S+)')
 _EXCEPTION_LINE = re.compile(r"^([A-Za-z_][\w.]*)(?::\s?(.*))?$")
@@ -213,12 +215,37 @@ def _parse_block(block: str) -> FailedTest | None:
     )
 
 
+def _leading_block(segment: str) -> str | None:
+    """Return the text before the first separator if it is a complete block, else ``None``.
+
+    The stored tail is the last :data:`TAIL_CHARS` characters of the output, cut without
+    regard to separators.  A cut exactly at a ``FAIL:``/``ERROR:`` header, or inside the
+    last few ``=`` of a separator line (too short to match :data:`_SEPARATOR`), leaves a
+    complete block in front of the first full separator.  It is kept only when its first
+    line (after such a ``=`` fragment) is a unittest header ``KIND: test (id)`` followed by
+    the dashed rule, so header-less traceback fragments and cut headers are still dropped.
+    """
+    lines = segment.splitlines()
+    if lines and lines[0] and set(lines[0]) == {"="}:
+        lines = lines[1:]
+    if not lines or not _LEADING_HEADER.match(lines[0]):
+        return None
+    rule = next((i for i, line in enumerate(lines) if _DASH.match(line)), None)
+    return "\n".join(lines) if rule is not None else None
+
+
 def parse_hidden_tail(tail: str | None) -> list[FailedTest]:
-    """Parse every complete ``FAIL:``/``ERROR:`` block of a ``unittest`` output tail."""
+    """Parse every complete ``FAIL:``/``ERROR:`` block of a ``unittest`` output tail.
+
+    Blocks follow a separator line; the text before the first separator is parsed too
+    when it is a complete block cut at its header (see :func:`_leading_block`).
+    """
     if not tail:
         return []
     blocks = _SEPARATOR.split(tail)
-    parsed = (_parse_block(block) for block in blocks[1:])
+    leading = _leading_block(blocks[0])
+    candidates = ([leading] if leading is not None else []) + blocks[1:]
+    parsed = (_parse_block(block) for block in candidates)
     return [item for item in parsed if item is not None]
 
 
