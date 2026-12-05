@@ -91,9 +91,48 @@ def test_missing_primary_condition_is_refused(tmp_path):
         hc.analyse(_write(tmp_path, rates), expected_tasks=300, expected_samples=3)
 
 
+def _levels(tmp_path: Path, n: int = 300, *, extra_pilot: int = 2) -> Path:
+    """A levels tasks.jsonl whose held-out split is ``heldout/000`` .. ``heldout/<n-1>``."""
+    records = [{"key": f"heldout/{index:03d}", "split": "heldout"} for index in range(n)]
+    records += [{"key": f"pilot/{index:03d}", "split": "pilot"} for index in range(extra_pilot)]
+    path = tmp_path / "tasks.jsonl"
+    path.write_text("\n".join(json.dumps(record) for record in records) + "\n", encoding="utf-8")
+    return path
+
+
+def test_heldout_task_keys_reads_only_the_heldout_split(tmp_path):
+    keys = hc.heldout_task_keys(_levels(tmp_path, 5))
+    assert keys == frozenset(f"heldout/{index:03d}" for index in range(5))
+
+
+def test_a_non_heldout_task_is_refused_even_at_the_right_count(tmp_path):
+    results = _write(tmp_path, _rates(300, b1=0.3, h3=0.1, h2=0.0, discard=0.0))
+    rows = results.read_text(encoding="utf-8").replace('"heldout/299"', '"pilot/000"')
+    results.write_text(rows, encoding="utf-8")
+    expected = hc.heldout_task_keys(_levels(tmp_path))
+    with pytest.raises(ValueError, match="held-out split"):
+        hc.analyse(results, expected_task_keys=expected, expected_tasks=300, expected_samples=3)
+
+
+def test_conditions_with_different_task_sets_are_refused(tmp_path):
+    rates = _rates(300, b1=0.3, h3=0.1, h2=0.0, discard=0.0)
+    results = _write(tmp_path, rates)
+    lines = results.read_text(encoding="utf-8").splitlines()
+    swapped = [
+        line.replace('"heldout/000"', '"heldout/999"') if '"condition": "H2"' in line else line
+        for line in lines
+    ]
+    results.write_text("\n".join(swapped) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="task set"):
+        hc.analyse(results, expected_tasks=300, expected_samples=3)
+
+
 def test_main_writes_json_and_markdown(tmp_path):
     results = _write(tmp_path, _rates(300, b1=0.3, h3=0.1, h2=0.0, discard=0.0))
-    code = hc.main([str(results), "--output-dir", str(tmp_path / "out")])
+    levels = _levels(tmp_path)
+    code = hc.main(
+        [str(results), "--output-dir", str(tmp_path / "out"), "--levels-tasks", str(levels)]
+    )
     assert code == 0
     payload = json.loads((tmp_path / "out" / "confirmatory.json").read_text(encoding="utf-8"))
     assert [item["name"] for item in payload["primary"]] == list(hc.PRIMARY_NAMES)

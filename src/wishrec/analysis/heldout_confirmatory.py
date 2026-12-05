@@ -38,7 +38,8 @@ Run from the repository root after the held-out run is complete:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+import json
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +68,19 @@ RECOVERY_CONDITIONS: tuple[str, ...] = ("H2", "H3", "DISCARD")
 ALPHA = 0.05
 EXPECTED_TASKS = 300
 EXPECTED_SAMPLES = 3
+#: Levels records whose ``split`` labels define the held-out task set.
+DEFAULT_LEVELS_TASKS = Path("results/levels-v2/tasks.jsonl")
+
+
+def heldout_task_keys(levels_tasks: Path) -> frozenset[str]:
+    """Task keys labelled ``heldout`` in a levels ``tasks.jsonl`` (the reference set)."""
+    keys = set()
+    for line in Path(levels_tasks).read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            record = json.loads(line)
+            if record.get("split") == "heldout":
+                keys.add(str(record["key"]))
+    return frozenset(keys)
 
 
 def bootstrap_p_value(resampled_means: Sequence[float] | np.ndarray) -> float:
@@ -104,14 +118,30 @@ def analyse(
     resamples: int = RESAMPLES,
     seed: int = BOOTSTRAP_SEED,
     alpha: float = ALPHA,
+    expected_task_keys: Collection[str] | None = None,
 ) -> dict[str, Any]:
-    """Apply the preregistered decision rules to a complete held-out ``results.jsonl``."""
+    """Apply the preregistered decision rules to a complete held-out ``results.jsonl``.
+
+    With ``expected_task_keys`` (the held-out split from the levels artifact), the unit
+    table must cover exactly those tasks; a right-sized set with a substituted task is
+    refused, not analysed.
+    """
     results_path = Path(results_path)
     task_means, sample_counts = load_task_means(results_path)
     missing = sorted({name for pair in PRIMARY_CONTRASTS for name in pair} - set(task_means))
     if missing:
         raise ValueError(f"{results_path}: primary condition(s) missing: {missing}")
     tasks = sorted(task_means["H0"])
+    for condition in sorted({name for pair in PRIMARY_CONTRASTS for name in pair}):
+        if set(task_means[condition]) != set(tasks):
+            raise ValueError(f"{results_path}: {condition} task set differs from H0's")
+    if expected_task_keys is not None and set(tasks) != set(expected_task_keys):
+        outside = sorted(set(tasks) - set(expected_task_keys))
+        absent = sorted(set(expected_task_keys) - set(tasks))
+        raise ValueError(
+            f"{results_path}: task keys do not match the held-out split "
+            f"(not held-out: {outside[:5]}, missing: {absent[:5]})"
+        )
     if len(tasks) != expected_tasks:
         raise ValueError(
             f"{results_path}: {len(tasks)} tasks, expected {expected_tasks} tasks; "
@@ -292,8 +322,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("results", type=Path, help="results.jsonl of the held-out run")
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--expected-tasks", type=int, default=EXPECTED_TASKS)
+    parser.add_argument(
+        "--levels-tasks",
+        type=Path,
+        default=DEFAULT_LEVELS_TASKS,
+        help="levels tasks.jsonl whose heldout split the results must match exactly",
+    )
     args = parser.parse_args(argv)
-    analysis = analyse(args.results, expected_tasks=args.expected_tasks)
+    analysis = analyse(
+        args.results,
+        expected_tasks=args.expected_tasks,
+        expected_task_keys=heldout_task_keys(args.levels_tasks),
+    )
     output_dir = args.output_dir or args.results.parent
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "confirmatory.json").write_text(dumps_deterministic(analysis), encoding="utf-8")
@@ -315,6 +355,7 @@ __all__ = [
     "RESAMPLES",
     "analyse",
     "bootstrap_p_value",
+    "heldout_task_keys",
     "holm_adjust",
     "main",
     "render_markdown",
