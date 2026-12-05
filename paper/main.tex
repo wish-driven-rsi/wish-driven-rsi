@@ -8,11 +8,14 @@
 \usepackage{hyperref}
 \usepackage{url}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{amsfonts}
 \usepackage{amsmath}
 \usepackage{microtype}
 \usepackage{graphicx}
 \usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
 \usepackage{listings}
 \usepackage{longtable}
 
@@ -66,6 +69,28 @@ had in mind. Requirement elicitation is therefore part of the agent's job, not a
 politeness. The design asks whether a small detector over the specification fields can make
 that elicitation targeted: if the detector knows which category a wish omits, the agent can
 ask about that category instead of spending a fixed question budget on generic prompts.
+
+The study in brief (Figure~\ref{fig:overview}):
+\begin{itemize}
+  \setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{Task.} Implement one Python function from HumanEval+, MBPP+ or BigCodeBench.
+    The agent sees a \emph{wish}: the benchmark's own specification, parsed into five fields,
+    with every field but the intent deleted and the intent smoothed into a paragraph. It is
+    scored on the benchmark's hidden tests.
+  \item \textbf{Harness.} A controlled single-function workspace, not a repository: a stub,
+    three visible tests and at most twelve turns with tools to write \texttt{solution.py}, run
+    the visible tests, read the last error and, in one condition, ask a simulated stakeholder
+    that answers only from the full specification (Table~\ref{tab:harness}).
+  \item \textbf{Conditions.} The full specification (B1, the ceiling) and the plain wish loop
+    (H0) bound the gap; seven conditions try to recover it: acceptance tests first, generic
+    questions, detector-targeted questions with and without their answers, sibling functions,
+    and two direct-sampling baselines. In the targeted condition H3, a \emph{silence detector}
+    predicts which fields the wish omits and the agent asks about those
+    (Section~\ref{sec:detector-policy}).
+  \item \textbf{Finding.} On a 100-task pilot the gap is real (B1 $-$ H0 $= +12.0$ pp
+    [$+4.7$, $+19.3$]), but no condition measurably recovers it (H3 $-$ H0 $= +0.7$ pp
+    [$-6.0$, $+7.3$]), and the detector's ranking is mostly source identity.
+\end{itemize}
 
 This report is the v2 measurement of that design. An earlier v1 run (R2b) on the same 100
 development tasks found the specification gap, a significant advantage of targeted over
@@ -153,9 +178,15 @@ step-down procedure \citep{holm1979simple}.
 \section{Approach}
 \label{sec:approach}
 
+Figure~\ref{fig:overview} summarises the pipeline: how a benchmark task becomes a wish,
+which conditions see what, how the detector reaches the generator in H3, and how every unit
+is scored.
+
+\input{figures/overview}
+
 \subsection{Task, data and levels}
 
-The agent receives a one-sentence wish and a Python file containing a function stub, and must
+The agent receives a one-paragraph wish and a Python file containing a function stub, and must
 produce an implementation that passes a hidden unit-test suite. A unit is one function with a
 shared stub, three visible tests and one hidden suite. We use HumanEval+ and MBPP+
 \citep{chen2021codex,austin2021mbpp,liu2023evalplus}, which pair a docstring with one function, and BigCodeBench
@@ -207,6 +238,18 @@ the raw intent (12 in v1). The detector is refit on the 500 smoothed v2 train wi
 split version 2 draws a different train set (193 of the 500 v2 train tasks were v1 train
 tasks), the v1 and v2 detectors are fit on different tasks. Smoothing keeps the wish natural without changing the mechanical deletion protocol.
 
+Building the levels needs no hand rewriting and no paid model. The parser derives the five
+fields from each benchmark's own docstring, prompt or structured description, and L0--L3 and
+the L2$_c$ drops follow by deletion, so the levels of all 1{,}100 tasks come from one
+deterministic CPU build (\texttt{make levels-v2}) whose main work is running each canonical
+solution against its derived visible and hidden tests. The only model-written text is the L3
+smoothing: one temperature-0 call per wish to the Qwen3-8B generator for the 600 wishes the
+experiments use, which took 33.6\,s of the r3 session (the \texttt{smoothing} step in
+\path{results/runs/r3-pilot/gpu_time.json}), with the 14 fallbacks above. The paid-API cost
+of the levels is \$0. The experiments use two levels: L0, given to B1 and to the stakeholder,
+and the smoothed L3, given to every other condition and to the detector. L1, L2 and the
+L2$_c$ drops are built and stored with every task, but no condition runs on them.
+
 \subsection{Inputs-only visible tests}
 
 In both the v1 and v2 runs, HumanEval+ and MBPP+ visible tests exercise the same first three
@@ -224,13 +267,51 @@ against the second effect (Section~\ref{sec:harness}).
 \subsection{Harness and conditions}
 \label{sec:harness}
 
-The agent is a ReAct loop \citep{yao2023react} with exactly four tools: write the file, run the visible tests, read
-the traceback of the last failed visible run, and ask the stakeholder one question. The loop
-allows at most twelve assistant turns, has no repository browsing and no shell, and starts
-from a fresh workspace per task. The stakeholder is a temperature-0 model that sees only the
+The agent is a ReAct loop \citep{yao2023react} with at most four tools: \texttt{write\_file} (only
+\texttt{solution.py}, plus \texttt{acceptance\_tests.py} in H1), \texttt{run\_visible\_tests},
+\texttt{read\_error} (the traceback of the last failed visible run) and, in H2 only,
+\texttt{ask\_stakeholder} (one question per call). The loop allows at most twelve assistant
+turns, has no repository browsing, no file reading and no shell, and starts from a fresh
+workspace per task. The stakeholder is a temperature-0 model that sees only the
 L0 specification and answers ``That is not specified.'' when the answer is absent. This
 follows the ClarifyGPT protocol of answering only from the specification
-\citep{mu2023clarifygpt}.
+\citep{mu2023clarifygpt}. Table~\ref{tab:harness} gives the task and what the agent sees in
+each dataset.
+
+\begin{table}[!ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.14\linewidth}*{3}{>{\raggedright\arraybackslash}p{0.265\linewidth}}@{}}
+    \toprule
+    Dataset & Task (v2 kept / pilot tasks) & Visible tests in the prompt & Hidden evaluation \\
+    \midrule
+    HumanEval+ & one function from a docstring (156 / 12) & three source inputs,
+      inputs-only (outputs printed, expected values removed) & the full EvalPlus
+      \texttt{check()} over all cases \\
+    MBPP+ & one function from a short prose prompt (378 / 34) & first three
+      \texttt{test\_list} inputs, inputs-only & the full EvalPlus test module \\
+    BigCodeBench & one function composing library calls (566 / 54) & three \texttt{unittest}
+      methods with their assertions (assertion-based) & the full \texttt{unittest} class \\
+    \bottomrule
+  \end{tabular}
+  \caption{Task and harness per dataset. In every dataset the workspace holds only the
+  \texttt{solution.py} stub and the visible test file, whose source is also shown in the
+  prompt; the tools are those listed above. The hidden suite never enters the workspace: after
+  the loop, \texttt{solution.py} and the hidden suite are run in a fresh directory. Sources:
+  \protect\path{src/wishrec/harness/} and \protect\path{results/levels-v2/stats.json}.}
+  \label{tab:harness}
+\end{table}
+
+This harness is deliberately narrower than a repository-level agent. SWE-bench-style agents
+explore a whole codebase with a shell, read neighbouring code, tests and examples, and can
+often infer a missing requirement from that context. Here the only sources of a deleted
+requirement are the wish, the stub's signature, three visible tests and, where a condition
+allows it, the stakeholder (H4 instead adds five sibling functions, canonical code with doctests, to the workspace), so a pass-rate difference measures the information gap the levels
+create rather than the agent's search skill; hidden tests make scoring exact, and
+function-level units are cheap enough to run 2{,}700 of them on one GPU in under four hours.
+The price is scope: the results say nothing about how much of the gap a codebase-exploring
+agent would recover from surrounding code (Section~\ref{sec:limitations}).
 
 The v2 run uses two loop fixes that the v1 run lacked. First, a reply with no parseable tool
 call (malformed tool JSON, output truncated at the token limit, or prose) gets corrective
@@ -251,13 +332,15 @@ code prompt, and then runs one self-check-and-repair call. H4 adds five sibling 
 doctests to the workspace. B2 draws five direct samples instead of asking. B3 calls the
 endpoint once with only the wish and stub; with no separate frontier endpoint configured, it
 uses the same Qwen3-8B at temperature 0.7. H3$^-$ asks
-H3's questions but withholds the answers, separating asking from knowing. H5, offline harness evolution, remains a plan item
+H3's questions but withholds the answers; it also skips H3's self-check-and-repair call, so H3 against H3$^-$ changes both answer availability and repair. H5, offline harness evolution, remains a plan item
 and is not in this pilot.
 
 \subsection{Detector and question policy}
+\label{sec:detector-policy}
 
-The detector is the frozen \texttt{Qwen/Qwen3-Embedding-0.6B} encoder \citep{zhang2025qwen3embedding}
-(1024-dimensional, CPU)
+The detector (the \emph{silence detector} of the abstract, so called because it predicts
+which requirement categories a wish is silent about) is the frozen
+\texttt{Qwen/Qwen3-Embedding-0.6B} encoder \citep{zhang2025qwen3embedding} (1024-dimensional, CPU)
 plus a five-label linear head trained with binary cross-entropy and an L2 penalty. The
 committed implementation uses 600 full-batch AdamW \citep{loshchilov2019adamw} steps at learning rate 0.01; inner folds
 select the penalty from $\{0.03, 0.1, 0.3\}$ and fit Platt calibration \citep{platt1999probabilistic}, and the deployed v2
@@ -278,6 +361,25 @@ the deployed-style out-of-fold train scores the policy asks 2.47 questions per t
 utility recall 0.899. Selection rates are 0.58 for constraints, 0.28 for error behaviour, 0.61
 for examples, 1.00 for signature/types and 0 for intent. On the 100 pilot tasks the H3 units
 average 2.57 questions.
+
+\textbf{How the detector reaches the generated code.} The detector never scores, ranks or
+edits code; it only decides what H3 asks, in five steps numbered as in
+Figure~\ref{fig:overview}. (1) Before the loop, it scores the smoothed wish, and the policy
+above picks the two or three categories with the highest calibrated presence times utility.
+(2) Each chosen category becomes one fixed template question; for error behaviour, for
+example, what should happen on invalid input and which exceptions should be raised. (3) The
+stakeholder answers each question from L0 alone, or replies that it is not specified. (4) The
+answers form a \emph{Requirements} block in the generator's first prompt, next to the wish,
+stub and visible tests, so the loop codes against them from its first turn; unanswered
+categories are listed with an instruction to code defensively. (5) After the loop, one
+temperature-0 self-check call shows the generator the final \texttt{solution.py} with the
+answers and lets it rewrite the file if a requirement is violated. H3$^-$ runs steps 1--3 and
+the same loop, but its prompt lists only the questions, never the answers, and it skips the
+self-check, so H3 against H3$^-$ changes two things at once, the availability of the answers and the repair call (only H3 gets it), and cannot cleanly separate knowing the answers from being prompted about the
+categories. H3 against H2 likewise changes question selection, timing (up front versus through a tool) and repair together, so it is only a rough comparison of detector-chosen with agent-chosen questions. On the
+pilot the mechanism does not measurably improve generation: H3 is $+0.7$ pp over H0
+[$-6.0$, $+7.3$] and $+1.0$ pp over H2 [$-6.0$, $+8.0$], and withholding its answers costs
+$-2.3$ pp [$-9.3$, $+4.7$] (Section~\ref{sec:experiments}).
 
 \subsection{Metrics and paired bootstrap}
 
@@ -590,6 +692,8 @@ gap is detectable, but the loop contrasts have intervals 9--15 pp wide, so the c
 null is a statement about resolution, not evidence of no effect. The HumanEval+ (12 tasks) and
 error-behaviour (10 tasks) subsets are exploratory.
 
+\textbf{Confounded H3 contrasts.} Only H3 receives the self-check-and-repair call, so H3 against H3$^-$ and H3 against H2 each differ in more than the factor named, and the preregistered held-out contrast H3$-$H3$^-$ (P4) inherits the same confound; this is a caveat on interpretation, not a change to the plan.
+
 \textbf{v1 versus v2.} The comparison between the runs is not an ablation: the harness, the
 parser, the train split, the smoothed wishes and the detector changed together, and the runs
 are independent samples. Reading the v1 harms as termination artifacts is an interpretation
@@ -617,7 +721,10 @@ a measured development run, not the final evaluation.
 (34) are small, and on MBPP+ the full specification does not raise the pass rate, so the gap
 is a property of BigCodeBench and HumanEval+ in this pilot rather than of all three
 benchmarks. BigCodeBench visible tests remain assertion-based, so the examples category is not
-fully deleted there and the examples row is confounded.
+fully deleted there and the examples row is confounded. All three benchmarks are
+function-level and run in a single-file workspace without browsing or a shell, so the study does
+not cover repository-scale tasks, where an agent could recover requirements from surrounding
+code.
 
 \textbf{Protocol and labels.} Parser protocol v2 removes the three v1 defects (first-sentence
 MBPP+ intent, HumanEval+ Note/Raises sentences copied into the intent, and a narrow intent verb
