@@ -100,18 +100,55 @@ that makes each number traceable (Section~\ref{sec:reproduce}).
 \section{Related work}
 \label{sec:related}
 
-ClarifyGPT shows that intention clarification improves LLM code generation
-\citep{mu2023clarifygpt}; our H2/H3 conditions are a controlled version of that idea, with the
-clarification target chosen by a detector rather than by the model's own uncertainty. EvalPlus
-supplies the rigorous hidden-test protocol we use for HumanEval+ and MBPP+
-\citep{liu2023evalplus}, and BigCodeBench supplies the library-call stress case
-\citep{zhuo2025bigcodebench}. Contemporary harnesses revise their own state online
+\paragraph{Clarification and ambiguity in NLP.} Deciding whether and what to ask predates
+LLMs. Rao and Daum\'e~III \citep{rao2018learning} rank clarification questions by the
+expected value of perfect information; AmbigQA shows that many open-domain questions admit
+several plausible readings \citep{min2020ambigqa}; and Qulac and ClariQ benchmark clarifying questions in
+information-seeking conversation \citep{aliannejadi2019asking,aliannejadi2020convai3}. With
+LLMs, CLAM prompts a model to detect ambiguity and ask selectively, and evaluates the dialogue
+against a simulated user that holds privileged information \citep{kuhn2022clam}; INTENT-SIM
+decides when to ask from the entropy over inferred user intents \citep{zhang2025clarify}; and
+GATE, STaR-GATE and future-turn modelling elicit preferences or train models to ask better
+questions \citep{li2025eliciting,andukuri2024stargate,zhang2025modeling}. Our stakeholder is
+the same kind of privileged simulated user, and our detector is a when-and-what policy, but
+one that chooses among five fixed specification categories rather than generating free-form
+questions.
+
+\paragraph{Clarification for code generation and agents.} TiCoder formalizes user intent as
+tests through lightweight user queries \citep{lahiri2022interactive,fakhoury2024ticoder}, and
+Li et al.~\citep{li2023python} ask clarification questions about missing key operations in
+Python code generation. ClarifyGPT detects an ambiguous requirement when sampled programs
+disagree on test inputs and then asks targeted questions of a simulated user \citep{mu2023clarifygpt}; our
+H2/H3 conditions are a controlled version of that idea, with the clarification target chosen
+by a detector rather than by the model's own uncertainty. HumanEvalComm makes problem
+descriptions incomplete, inconsistent or ambiguous and finds that code LLMs mostly generate
+code instead of asking \citep{wu2025humanevalcomm}, and ClarifyCoder fine-tunes a code LLM to
+ask first \citep{wu2025clarifycoder}. For agents, Tell Me More studies implicit user
+intentions \citep{qian2024tell}, and Ambig-SWE finds that agents on underspecified
+software-engineering issues rarely detect the gap but improve substantially when they do
+interact \citep{vijayvargiya2026ambigswe}. ClarifyCodeBench annotates ambiguity
+types with key questions and answers \citep{fang2026clarifycodebench}, and CONTRA keeps a
+question only if programs conditioned on different answers behave differently
+\citep{fang2026contra}. Our design differs in that the removed information is controlled by
+category (L0 to L3), the agent is a small open model in a fixed four-tool ReAct loop
+\citep{yao2023react} rather than a repository agent such as SWE-agent
+\citep{yang2024sweagent}, the target comes from a cheap embedding classifier instead of
+sampled programs, and H3$^-$ separates asking from knowing. Our pilot finds no measurable
+recovery, not a gain.
+
+\paragraph{Agent harnesses and evaluation methodology.} EvalPlus adds many hidden tests to
+HumanEval and MBPP \citep{chen2021codex,austin2021mbpp,liu2023evalplus} and supplies the
+hidden-test protocol we use for HumanEval+ and MBPP+; BigCodeBench supplies the library-call
+stress case \citep{zhuo2025bigcodebench}. Contemporary harnesses revise their own state online
 \citep{xiao2026reharness}; we hold harness state fixed so that only the conditioning varies.
 The planned H5 is offline harness evolution: RRSI regularizes recursive self-improvement
 \citep{xia2026rrsi}, Harness$^2$ evolves harnesses without ground-truth verifiers
 \citep{xu2026harness2}, and HarnessPro uses LLM-generated executable tests
 \citep{pan2026harnesspro}. Those works bound what a future evolved harness could add; this
-report is about a prompt-conditioned detector, not an evolved harness.
+report is about a prompt-conditioned detector, not an evolved harness. Statistically, we
+compare conditions with a paired, task-level percentile bootstrap \citep{efron1993bootstrap},
+and the preregistered held-out analysis controls its primary contrast family with Holm's
+step-down procedure \citep{holm1979simple}.
 
 \section{Approach}
 \label{sec:approach}
@@ -121,7 +158,7 @@ report is about a prompt-conditioned detector, not an evolved harness.
 The agent receives a one-sentence wish and a Python file containing a function stub, and must
 produce an implementation that passes a hidden unit-test suite. A unit is one function with a
 shared stub, three visible tests and one hidden suite. We use HumanEval+ and MBPP+
-\citep{liu2023evalplus}, which pair a docstring with one function, and BigCodeBench
+\citep{chen2021codex,austin2021mbpp,liu2023evalplus}, which pair a docstring with one function, and BigCodeBench
 \citep{zhuo2025bigcodebench}, which composes several library calls and is the stress case.
 The source pool is 1{,}682 records. Under the v2 data build used for the main results, 100
 are excluded (7 parse, 80 visible-test, 13 hidden-test failures), leaving 1{,}582 valid
@@ -187,7 +224,7 @@ against the second effect (Section~\ref{sec:harness}).
 \subsection{Harness and conditions}
 \label{sec:harness}
 
-The agent is a ReAct loop with exactly four tools: write the file, run the visible tests, read
+The agent is a ReAct loop \citep{yao2023react} with exactly four tools: write the file, run the visible tests, read
 the traceback of the last failed visible run, and ask the stakeholder one question. The loop
 allows at most twelve assistant turns, has no repository browsing and no shell, and starts
 from a fresh workspace per task. The stakeholder is a temperature-0 model that sees only the
@@ -219,10 +256,11 @@ and is not in this pilot.
 
 \subsection{Detector and question policy}
 
-The detector is the frozen \texttt{Qwen/Qwen3-Embedding-0.6B} encoder (1024-dimensional, CPU)
+The detector is the frozen \texttt{Qwen/Qwen3-Embedding-0.6B} encoder \citep{zhang2025qwen3embedding}
+(1024-dimensional, CPU)
 plus a five-label linear head trained with binary cross-entropy and an L2 penalty. The
-committed implementation uses 600 full-batch AdamW steps at learning rate 0.01; inner folds
-select the penalty from $\{0.03, 0.1, 0.3\}$ and fit Platt calibration, and the deployed v2
+committed implementation uses 600 full-batch AdamW \citep{loshchilov2019adamw} steps at learning rate 0.01; inner folds
+select the penalty from $\{0.03, 0.1, 0.3\}$ and fit Platt calibration \citep{platt1999probabilistic}, and the deployed v2
 head uses L2 0.1 (0.3 in v1). The deployed threshold is 0.5 for the reported detection
 metrics, while the H3 policy uses a separately calibrated threshold of 0.1993 over calibrated
 presence times utility. Training
@@ -255,7 +293,7 @@ Per-category recovery groups tasks by the L0 category that the wish omits.
 Contrasts are paired at the task level. Each task contributes one mean over its three samples
 per condition; we resample the 100 tasks with replacement 2{,}000 times (seed
 \texttt{20261121}), take the mean of the task-level differences in each resample, and report
-the 2.5th and 97.5th percentiles. The same resample matrix is reused for every contrast. This
+the 2.5th and 97.5th percentiles \citep{efron1993bootstrap}. The same resample matrix is reused for every contrast. This
 interval describes uncertainty about the average difference over tasks; it does not capture
 variation across model seeds or sessions. The bootstrap uses \texttt{pass\_at\_1}, so B2's
 contrast is defined on its first direct sample; B2's five-sample pass rate is reported
@@ -269,7 +307,8 @@ contrast in Figure~\ref{fig:contrasts}.
 
 The main results come from run \texttt{r3-pilot}: the v2 levels, harness and detector on the
 same 100 development tasks, nine conditions and three samples as the earlier v1 run (R2b). The
-operator ran one A100-SXM4-40GB Colab session serving \texttt{Qwen/Qwen3-8B-AWQ} on vLLM 0.34.0,
+operator ran one A100-SXM4-40GB Colab session serving \texttt{Qwen/Qwen3-8B-AWQ}
+\citep{yang2025qwen3,lin2024awq} on vLLM 0.34.0 \citep{kwon2023vllm},
 the same version as R2b, at temperature 0.7, top-$p$ 0.95 and a 16{,}384-token context. The
 vLLM build did not expose native tool calls, so every unit used the JSON text protocol. All
 2{,}700 units completed with no held-out task. The run used 23{,}646{,}785 tokens
