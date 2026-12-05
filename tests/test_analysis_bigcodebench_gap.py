@@ -290,6 +290,16 @@ def test_evidence_literals_exclude_actual_mock_calls():
     assert ("number", "400") not in literals  # H0 produced it too
 
 
+def test_solution_crash_with_an_actual_line_keeps_its_literals():
+    test = _failed(
+        kind="ERROR",
+        exception="ValueError",
+        raised_in_solution=True,
+        message="Actual: 'rows' != 'cols'",
+    )
+    assert {("string", "rows"), ("string", "cols")} <= test.evidence_literals()
+
+
 def test_literal_provenance_ignores_an_actual_value_built_at_run_time():
     # H0 builds 'Histogram' at run time, so its source does not contain the literal; the
     # value is what H0 produced, not information it lacked, and must not become decisive.

@@ -304,6 +304,8 @@ _INEQUALITY = re.compile(r"^(?:[A-Z][a-z]+ differ: )?(?P<first>.*?) != (?P<secon
 #: ``assertAlmostEqual``'s tolerance suffix, which is neither operand.
 _TOLERANCE = re.compile(r" within \S+ (?:places|delta) \(.*\)$")
 #: A mock report's line with the calls the code under test actually made.
+#: First line of an ``assert_called_with``-family failure message.
+_MOCK_REPORT = re.compile(r"^(?:expected call not found|Expected: |Expected '.*' to be called)")
 _MOCK_ACTUAL = re.compile(r"^\s*Actual(?: call)?:")
 
 
@@ -410,8 +412,11 @@ def split_message(test: FailedTest) -> tuple[str, str]:
     genuine = test.exception == "AssertionError" and not test.raised_in_solution
     match = _INEQUALITY.match(lines[0]) if lines and genuine else None
     if match is None or not any(_EQUAL_CALL.search(line) for line in test.source_lines):
+        # Only a genuine mock assertion report has an ``Actual:`` line the solution made; a
+        # crash message that happens to contain one is test-visible evidence.
+        mock_report = genuine and _MOCK_REPORT.match(lines[0] if lines else "") is not None
         for line in lines:
-            (actual if _MOCK_ACTUAL.match(line) else expected).append(line)
+            (actual if mock_report and _MOCK_ACTUAL.match(line) else expected).append(line)
         return "\n".join(expected), "\n".join(actual)
     first, second = match.group("first"), match.group("second")
     second, _, custom = second.partition(" : ")
