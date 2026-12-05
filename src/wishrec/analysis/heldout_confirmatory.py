@@ -29,10 +29,23 @@ Secondary, descriptive outputs: every condition's pass@1, the recovery fraction
 only when the B1-H0 gap is confirmed), and unadjusted intervals for every other contrast
 of :data:`wishrec.harness.bootstrap.CONTRASTS` whose conditions were run (exploratory).
 
+Cap rule.  Section 5 of the preregistration scores a unit that hits the turn cap
+(``turn_cap_hit``) or the context cap (``context_cap_hit``) as a failure (pass = 0), even
+when its final workspace passes the hidden tests.  The runner records the final-workspace
+outcome in ``pass_at_1``, so the primary analysis (``cap_rule="preregistered"``) zeroes
+every capped unit before the task means are computed.  The script as first committed
+reused :func:`wishrec.harness.bootstrap.load_task_means`, which takes ``pass_at_1`` as is;
+that discrepancy was fixed before any held-out statistic was computed (issue #63).  The CLI
+also writes the final-workspace scoring (``cap_rule="final_workspace"``) as a sensitivity
+analysis.
+
 Run from the repository root after the held-out run is complete:
 
     PYTHONPATH=src uv run python -m wishrec.analysis.heldout_confirmatory \
         results/runs/r4-heldout/results.jsonl --output-dir results/runs/r4-heldout
+
+It writes ``confirmatory.{json,md}`` (primary, preregistered cap rule) and
+``confirmatory_final_workspace.{json,md}`` (sensitivity, final-workspace cap rule).
 """
 
 from __future__ import annotations
@@ -40,8 +53,9 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, get_args
 
 import numpy as np
 
@@ -50,9 +64,9 @@ from ..harness.bootstrap import (
     CONTRASTS,
     RESAMPLES,
     bootstrap_indices,
-    load_task_means,
     paired_interval,
 )
+from ..harness.config import read_jsonl
 from . import dumps_deterministic, round_or_none, sha256_file
 
 #: Preregistered primary family, in report order.
@@ -70,6 +84,119 @@ EXPECTED_TASKS = 300
 EXPECTED_SAMPLES = 3
 #: Levels records whose ``split`` labels define the held-out task set.
 DEFAULT_LEVELS_TASKS = Path("results/levels-v2/tasks.jsonl")
+
+#: How a unit that hit the turn or context cap is scored.  ``preregistered`` (section 5 of
+#: the preregistration, the primary analysis) scores it 0; ``final_workspace`` keeps the
+#: hidden-test outcome of its final workspace (sensitivity analysis only).
+CapRule = Literal["preregistered", "final_workspace"]
+CAP_RULES: tuple[str, ...] = get_args(CapRule)
+#: Result-row fields whose truth marks a capped unit (written by ``runner._compact``).
+CAP_FIELDS: tuple[str, ...] = ("turn_cap_hit", "context_cap_hit")
+#: Output file stem per cap rule, as written by :func:`main`.
+OUTPUT_STEMS: dict[str, str] = {
+    "preregistered": "confirmatory",
+    "final_workspace": "confirmatory_final_workspace",
+}
+
+
+@dataclass(frozen=True)
+class CappedTaskMeans:
+    """Task-level pass@1 after a cap rule, with the per-condition rescoring counts.
+
+    ``task_means`` and ``sample_counts`` have the shapes returned by
+    :func:`wishrec.harness.bootstrap.load_task_means`.  ``capped_units[c]`` counts the units
+    of condition ``c`` with a cap field set; ``capped_passes_zeroed[c]`` counts those whose
+    recorded pass was turned into a failure by the cap rule (always 0 for
+    ``final_workspace``).
+    """
+
+    cap_rule: str
+    task_means: dict[str, dict[str, float]]
+    sample_counts: dict[str, dict[str, int]]
+    capped_units: dict[str, int]
+    capped_passes_zeroed: dict[str, int]
+
+
+def load_capped_task_means(results_path: Path, *, cap_rule: CapRule) -> CappedTaskMeans:
+    """Aggregate ``results.jsonl`` to task-level pass@1 under ``cap_rule``.
+
+    The row validation and aggregation follow :func:`wishrec.harness.bootstrap.load_task_means`
+    (malformed rows, missing pass values, duplicate units, unequal sample counts and unequal
+    task sets are refused); with ``cap_rule="final_workspace"`` the task means are identical
+    to it.  Every row must carry both :data:`CAP_FIELDS`: a row without them cannot be scored
+    under section 5, so it is refused rather than silently counted as uncapped.
+    """
+    if cap_rule not in CAP_RULES:
+        raise ValueError(f"unknown cap_rule {cap_rule!r}; expected one of {list(CAP_RULES)}")
+    results_path = Path(results_path)
+    groups: dict[str, dict[str, list[float]]] = {}
+    capped_units: dict[str, int] = {}
+    zeroed: dict[str, int] = {}
+    seen: set[tuple[str, str, int]] = set()
+    for line_number, row in enumerate(read_jsonl(results_path), start=1):
+        try:
+            condition = str(row["condition"])
+            task = str(row["task_key"])
+            sample = int(row["sample_index"])
+            passed = row.get("pass_at_1", row.get("pass"))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"{results_path}: malformed result row") from exc
+        if passed is None:
+            raise ValueError(f"{results_path}: row without pass/pass_at_1")
+        absent = [field for field in CAP_FIELDS if field not in row]
+        if absent:
+            raise ValueError(
+                f"{results_path}: row {line_number} ({condition}, {task}, sample {sample}) "
+                f"lacks cap field(s) {absent}; section 5 of the preregistration scores capped "
+                "units as failures, so every row must record turn_cap_hit and context_cap_hit"
+            )
+        key = (condition, task, sample)
+        if key in seen:
+            raise ValueError(f"{results_path}: duplicate unit {key}")
+        seen.add(key)
+        capped_units.setdefault(condition, 0)
+        zeroed.setdefault(condition, 0)
+        score = float(bool(passed))
+        if any(bool(row[field]) for field in CAP_FIELDS):
+            capped_units[condition] += 1
+            if cap_rule == "preregistered" and score > 0.0:
+                zeroed[condition] += 1
+                score = 0.0
+        groups.setdefault(condition, {}).setdefault(task, []).append(score)
+
+    if not groups:
+        raise ValueError(f"{results_path}: no result rows")
+    task_means = {
+        condition: {task: float(sum(values) / len(values)) for task, values in per_task.items()}
+        for condition, per_task in groups.items()
+    }
+    sample_counts = {
+        condition: {task: len(values) for task, values in per_task.items()}
+        for condition, per_task in groups.items()
+    }
+    observed_counts = {count for per_task in sample_counts.values() for count in per_task.values()}
+    if len(observed_counts) > 1:
+        raise ValueError(
+            f"{results_path}: every task must have the same sample count in every condition "
+            f"(found sample counts {sorted(observed_counts)})"
+        )
+    task_sets = {condition: set(per_task) for condition, per_task in task_means.items()}
+    first = next(iter(task_sets.values()))
+    for condition, task_set in task_sets.items():
+        if task_set != first:
+            missing = sorted(first - task_set)[:3]
+            extra = sorted(task_set - first)[:3]
+            raise ValueError(
+                f"{results_path}: condition {condition} has a different task set "
+                f"(missing {missing}, extra {extra})"
+            )
+    return CappedTaskMeans(
+        cap_rule=cap_rule,
+        task_means=task_means,
+        sample_counts=sample_counts,
+        capped_units=dict(sorted(capped_units.items())),
+        capped_passes_zeroed=dict(sorted(zeroed.items())),
+    )
 
 
 def heldout_task_keys(levels_tasks: Path) -> frozenset[str]:
@@ -119,15 +246,18 @@ def analyse(
     seed: int = BOOTSTRAP_SEED,
     alpha: float = ALPHA,
     expected_task_keys: Collection[str] | None = None,
+    cap_rule: CapRule = "preregistered",
 ) -> dict[str, Any]:
     """Apply the preregistered decision rules to a complete held-out ``results.jsonl``.
 
     With ``expected_task_keys`` (the held-out split from the levels artifact), the unit
     table must cover exactly those tasks; a right-sized set with a substituted task is
-    refused, not analysed.
+    refused, not analysed.  ``cap_rule`` selects how capped units are scored (see
+    :data:`CapRule`); the default is the preregistered rule, under which they fail.
     """
     results_path = Path(results_path)
-    task_means, sample_counts = load_task_means(results_path)
+    scored = load_capped_task_means(results_path, cap_rule=cap_rule)
+    task_means, sample_counts = scored.task_means, scored.sample_counts
     missing = sorted({name for pair in PRIMARY_CONTRASTS for name in pair} - set(task_means))
     if missing:
         raise ValueError(f"{results_path}: primary condition(s) missing: {missing}")
@@ -239,6 +369,9 @@ def analyse(
         "bootstrap": {"resamples": resamples, "seed": seed, "interval": "percentile"},
         "alpha": alpha,
         "multiplicity": "Holm step-down over the primary family",
+        "cap_rule": cap_rule,
+        "capped_units": scored.capped_units,
+        "capped_passes_zeroed": scored.capped_passes_zeroed,
         "pass_at_1": {name: round(value, 6) for name, value in pass_at_1.items()},
         "primary": primary,
         "claims": {
@@ -258,10 +391,41 @@ def _pp(value: float | None) -> str:
     return "n/a" if value is None else f"{value * 100:+.1f}"
 
 
+#: Primary-report note on the cap-rule fix (issue #63).
+DEVIATION_NOTE = (
+    "## Deviation from the committed script\n\n"
+    "The confirmatory script committed with the preregistration did not apply section 5: "
+    "it took each unit's recorded pass@1 as is, so a unit that hit the turn or context cap "
+    "but whose final workspace passed the hidden tests counted as a pass. Section 5 scores "
+    "such a unit as a failure. The script was fixed to follow the preregistration before any "
+    "held-out statistic was computed (issue #63). The final-workspace rule is reported as a "
+    "sensitivity analysis in `confirmatory_final_workspace.md`.\n"
+)
+
+
 def render_markdown(analysis: dict[str, Any]) -> str:
-    """Render the confirmatory analysis as Markdown."""
+    """Render the confirmatory analysis as Markdown.
+
+    The primary (``preregistered``) report carries :data:`DEVIATION_NOTE`; the
+    ``final_workspace`` report is titled as a sensitivity analysis.
+    """
+    cap_rule = analysis["cap_rule"]
+    title = (
+        "# Held-out confirmatory analysis (preregistered)"
+        if cap_rule == "preregistered"
+        else "# Held-out confirmatory analysis: final-workspace sensitivity (not preregistered)"
+    )
+    rule_text = (
+        "capped units scored as failures (preregistration section 5)"
+        if cap_rule == "preregistered"
+        else "capped units keep their final-workspace hidden-test outcome"
+    )
+    capped = ", ".join(
+        f"{name} {count} ({analysis['capped_passes_zeroed'][name]} passes zeroed)"
+        for name, count in analysis["capped_units"].items()
+    )
     lines = [
-        "# Held-out confirmatory analysis (preregistered)",
+        title,
         "",
         (
             f"- Source: `{analysis['results']}` (sha256 `{analysis['results_sha256']}`); "
@@ -272,6 +436,8 @@ def render_markdown(analysis: dict[str, Any]) -> str:
             f"seed {analysis['bootstrap']['seed']}; Holm over the "
             f"{len(analysis['primary'])} primary contrasts at alpha {analysis['alpha']}"
         ),
+        f"- Cap rule `{cap_rule}`: {rule_text}",
+        f"- Capped units per condition: {capped}",
         "",
         "| condition | pass@1 |",
         "| --- | --- |",
@@ -312,12 +478,18 @@ def render_markdown(analysis: dict[str, Any]) -> str:
             f"[{_pp(item['ci_low'])}, {_pp(item['ci_high'])}] |"
             for item in analysis["exploratory"]
         )
+    if cap_rule == "preregistered":
+        lines.extend(["", DEVIATION_NOTE.rstrip("\n")])
     lines.append("")
     return "\n".join(lines)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Write ``confirmatory.json`` and ``confirmatory.md`` (CLI entry)."""
+    """Write the primary and the final-workspace sensitivity reports (CLI entry).
+
+    The preregistered cap rule goes to ``confirmatory.{json,md}``; the final-workspace rule
+    goes to ``confirmatory_final_workspace.{json,md}``.  Only the primary report is printed.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0] if __doc__ else None)
     parser.add_argument("results", type=Path, help="results.jsonl of the held-out run")
     parser.add_argument("--output-dir", type=Path, default=None)
@@ -329,17 +501,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="levels tasks.jsonl whose heldout split the results must match exactly",
     )
     args = parser.parse_args(argv)
-    analysis = analyse(
-        args.results,
-        expected_tasks=args.expected_tasks,
-        expected_task_keys=heldout_task_keys(args.levels_tasks),
-    )
+    expected_task_keys = heldout_task_keys(args.levels_tasks)
+    rules: tuple[CapRule, ...] = ("preregistered", "final_workspace")
+    analyses = {
+        rule: analyse(
+            args.results,
+            expected_tasks=args.expected_tasks,
+            expected_task_keys=expected_task_keys,
+            cap_rule=rule,
+        )
+        for rule in rules
+    }
     output_dir = args.output_dir or args.results.parent
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "confirmatory.json").write_text(dumps_deterministic(analysis), encoding="utf-8")
-    markdown = render_markdown(analysis)
-    (output_dir / "confirmatory.md").write_text(markdown, encoding="utf-8")
-    print(markdown)
+    for rule, analysis in analyses.items():
+        stem = OUTPUT_STEMS[rule]
+        (output_dir / f"{stem}.json").write_text(dumps_deterministic(analysis), encoding="utf-8")
+        (output_dir / f"{stem}.md").write_text(render_markdown(analysis), encoding="utf-8")
+    print(render_markdown(analyses["preregistered"]))
     return 0
 
 
@@ -350,13 +529,20 @@ if __name__ == "__main__":
 __all__ = [
     "ALPHA",
     "BOOTSTRAP_SEED",
+    "CAP_FIELDS",
+    "CAP_RULES",
+    "DEVIATION_NOTE",
+    "OUTPUT_STEMS",
     "PRIMARY_CONTRASTS",
     "PRIMARY_NAMES",
     "RESAMPLES",
+    "CapRule",
+    "CappedTaskMeans",
     "analyse",
     "bootstrap_p_value",
     "heldout_task_keys",
     "holm_adjust",
+    "load_capped_task_means",
     "main",
     "render_markdown",
 ]
