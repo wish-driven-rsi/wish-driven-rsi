@@ -90,8 +90,11 @@ guards and frozen defaults: run id `r4-heldout`, five conditions, three samples,
 20261204. `final` requires the levels and the detector path plus its SHA-256, and the
 preregistration must name all three values. The preregistration's SHA-256 enters the run
 config, so a changed preregistration, a different config or `--force` on an existing run
-directory is refused. The held-out wishes are smoothed with the r3 procedure, and the v2
-detector is reused frozen.
+directory is refused. The run id must appear as the complete backtick-delimited identifier
+(`` `r4-heldout` ``), not as a substring. The held-out wishes are smoothed once with the r3
+procedure: held-out smoothing records its preregistration before the first endpoint call,
+resumes only under the same preregistration SHA-256 and refuses `--force` (as does a forced
+train/pilot run aimed at a directory of held-out wishes). The v2 detector is reused frozen.
 
 ### `src/wishrec/analysis/` — offline analyses
 

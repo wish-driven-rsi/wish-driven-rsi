@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -311,3 +312,143 @@ def test_preregistration_requires_the_complete_run_id(tmp_path):
     for partial in ("r4", "test", "r4-tes", "4-test"):
         with pytest.raises(ValueError, match="run id"):
             heldout.check_preregistration(prereg, run_id=partial, **kwargs)
+
+
+# Held-out smoothing without an endpoint: ``_smooth_one`` is replaced by a stub that writes
+# one deterministic record per task and can simulate a killed session.
+_FAKE_LLM = SimpleNamespace(
+    config=SimpleNamespace(safe_identity={"model": "fake"}, model="fake"),
+    temperature=0.0,
+    top_p=1.0,
+)
+
+
+def _stub_smoother(monkeypatch, *, kill_on: str | None = None) -> list[str]:
+    """Patch the per-task smoother; return the list of task keys it was called for."""
+    calls: list[str] = []
+
+    def fake(task, llm):
+        calls.append(task.key)
+        if task.key == kill_on:
+            raise KeyboardInterrupt  # a BaseException: aborts before the final manifest
+        raw = str(task.wish).strip()
+        return {
+            "task_key": task.key,
+            "split": task.split,
+            "source": task.source,
+            "source_task_id": task.source_task_id,
+            "raw_wish": raw,
+            "smoothed_wish": f"Please: {raw}",
+            "changed": True,
+            "fallback": False,
+            "model": "fake",
+            "created_at": "2026-12-04T00:00:00Z",
+            "duration_s": 0.0,
+        }
+
+    monkeypatch.setattr(harness_smoothing, "_smooth_one", fake)
+    return calls
+
+
+def _smooth(tmp_path: Path, tasks, identity, **kwargs):
+    return harness_smoothing.smooth_tasks(
+        tasks,
+        _FAKE_LLM,
+        tmp_path / "smoothing",
+        levels=LEVELS,
+        preregistration=identity,
+        progress=lambda message: None,
+        **kwargs,
+    )
+
+
+def _snapshot(directory: Path) -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in sorted(directory.iterdir())}
+
+
+def test_heldout_smoothing_refuses_force_and_keeps_the_existing_wishes(tmp_path, monkeypatch):
+    detector = _detector(tmp_path)
+    identity = heldout.preregistration_identity(_prereg(tmp_path, detector))
+    calls = _stub_smoother(monkeypatch)
+    _smooth(tmp_path, [_heldout_task(0), _heldout_task(1)], identity)
+    before = _snapshot(tmp_path / "smoothing")
+    calls.clear()
+    with pytest.raises(ValueError, match="--force"):
+        _smooth(tmp_path, [_heldout_task(0), _heldout_task(1)], identity, force=True)
+    assert calls == []
+    assert _snapshot(tmp_path / "smoothing") == before
+
+
+def test_heldout_smoothing_refuses_force_even_before_any_record_exists(tmp_path, monkeypatch):
+    detector = _detector(tmp_path)
+    identity = heldout.preregistration_identity(_prereg(tmp_path, detector))
+    calls = _stub_smoother(monkeypatch)
+    with pytest.raises(ValueError, match="--force"):
+        _smooth(tmp_path, [_heldout_task(0)], identity, force=True)
+    assert calls == []
+
+
+def test_forced_pilot_smoothing_refuses_to_replace_heldout_wishes(tmp_path, monkeypatch):
+    detector = _detector(tmp_path)
+    identity = heldout.preregistration_identity(_prereg(tmp_path, detector))
+    _stub_smoother(monkeypatch)
+    _smooth(tmp_path, [_heldout_task(0)], identity)
+    before = _snapshot(tmp_path / "smoothing")
+    pilot = make_task(key="test/pilot-0", source_task_id="p0", split="pilot")
+    with pytest.raises(ValueError, match="held-out"):
+        _smooth(tmp_path, [pilot], None, force=True)
+    assert _snapshot(tmp_path / "smoothing") == before
+
+
+def test_heldout_smoothing_refuses_to_relabel_wishes_under_a_new_preregistration(
+    tmp_path, monkeypatch
+):
+    detector = _detector(tmp_path)
+    prereg = _prereg(tmp_path, detector)
+    calls = _stub_smoother(monkeypatch)
+    _smooth(tmp_path, [_heldout_task(0)], heldout.preregistration_identity(prereg))
+    before = _snapshot(tmp_path / "smoothing")
+    prereg.write_text(prereg.read_text(encoding="utf-8") + "amended\n", encoding="utf-8")
+    calls.clear()
+    with pytest.raises(RuntimeError, match="preregistration"):
+        _smooth(tmp_path, [_heldout_task(0)], heldout.preregistration_identity(prereg))
+    assert calls == []
+    assert _snapshot(tmp_path / "smoothing") == before
+
+
+def test_heldout_smoothing_refuses_records_with_no_recorded_preregistration(tmp_path, monkeypatch):
+    detector = _detector(tmp_path)
+    identity = heldout.preregistration_identity(_prereg(tmp_path, detector))
+    calls = _stub_smoother(monkeypatch)
+    _smooth(tmp_path, [_heldout_task(0)], identity)
+    manifest_path = tmp_path / "smoothing" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    del manifest["preregistration"]
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    calls.clear()
+    with pytest.raises(RuntimeError, match="preregistration"):
+        _smooth(tmp_path, [_heldout_task(0), _heldout_task(1)], identity)
+    assert calls == []
+
+
+def test_interrupted_heldout_smoothing_resumes_under_the_same_preregistration(
+    tmp_path, monkeypatch
+):
+    detector = _detector(tmp_path)
+    prereg = _prereg(tmp_path, detector)
+    identity = heldout.preregistration_identity(prereg)
+    tasks = [_heldout_task(0), _heldout_task(1)]
+    _stub_smoother(monkeypatch, kill_on=tasks[1].key)
+    with pytest.raises(KeyboardInterrupt):
+        _smooth(tmp_path, tasks, identity, workers=1)
+    # The killed session still left the preregistration it ran under beside its records.
+    manifest_path = tmp_path / "smoothing" / "manifest.json"
+    assert json.loads(manifest_path.read_text(encoding="utf-8"))["preregistration"] == identity
+
+    calls = _stub_smoother(monkeypatch)
+    artifact = _smooth(tmp_path, tasks, identity)
+    assert calls == [tasks[1].key]
+    assert set(artifact.records) == {task.key for task in tasks}
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["complete"] is True
+    assert manifest["preregistration"] == identity
