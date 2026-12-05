@@ -70,10 +70,12 @@ detector-smoothed:
 		--output results/detector-smoothed
 
 # Offline analyses of committed artifacts (CPU, no network): the detector's source-only
-# baseline and the termination causes of NoSolution pilot units.  Writes results/analysis/.
+# baseline and the termination causes of NoSolution pilot units (results/analysis/), and
+# why clarification does not recover the r3 specification gap (results/analysis-r3/).
 analysis:
 	PYTHONPATH=src $(UV) run python -m wishrec.analysis.source_baseline
 	PYTHONPATH=src $(UV) run python -m wishrec.analysis.nosolution_causes
+	PYTHONPATH=src $(UV) run python -m wishrec.analysis.clarification
 
 # Regenerate the paper figures (vector PDFs in paper/figures/) from the committed r3 and
 # R2b pilot bootstrap artifacts and unit tables.  CPU only, no network; deterministic.
