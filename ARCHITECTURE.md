@@ -85,7 +85,10 @@ context cap into context-cap units.
 
 CPU-only analyses of committed artifacts that write `results/analysis/` (`make analysis`):
 `source_baseline` compares the detector with a source-only predictor on the same folds, and
-`nosolution_causes` classifies why pilot loop units ended without a solution.
+`nosolution_causes` classifies why pilot loop units ended without a solution. `figures`
+(`make figures`) draws the paper's figures into `paper/figures/` from the r3 and R2b
+`bootstrap.json` files, recomputing per-condition intervals from `results.jsonl` with the
+bootstrap module's own seeded resampling.
 
 ## Design principles
 
