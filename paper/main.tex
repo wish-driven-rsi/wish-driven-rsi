@@ -8,6 +8,7 @@
 \usepackage{hyperref}
 \usepackage{url}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{amsfonts}
 \usepackage{amsmath}
 \usepackage{microtype}
@@ -124,7 +125,7 @@ is scored.
 
 \subsection{Task, data and levels}
 
-The agent receives a one-sentence wish and a Python file containing a function stub, and must
+The agent receives a one-paragraph wish and a Python file containing a function stub, and must
 produce an implementation that passes a hidden unit-test suite. A unit is one function with a
 shared stub, three visible tests and one hidden suite. We use HumanEval+ and MBPP+
 \citep{liu2023evalplus}, which pair a docstring with one function, and BigCodeBench
@@ -193,13 +194,51 @@ against the second effect (Section~\ref{sec:harness}).
 \subsection{Harness and conditions}
 \label{sec:harness}
 
-The agent is a ReAct loop with exactly four tools: write the file, run the visible tests, read
-the traceback of the last failed visible run, and ask the stakeholder one question. The loop
-allows at most twelve assistant turns, has no repository browsing and no shell, and starts
-from a fresh workspace per task. The stakeholder is a temperature-0 model that sees only the
+The agent is a ReAct loop with at most four tools: \texttt{write\_file} (only
+\texttt{solution.py}, plus \texttt{acceptance\_tests.py} in H1), \texttt{run\_visible\_tests},
+\texttt{read\_error} (the traceback of the last failed visible run) and, in H2 only,
+\texttt{ask\_stakeholder} (one question per call). The loop allows at most twelve assistant
+turns, has no repository browsing, no file reading and no shell, and starts from a fresh
+workspace per task. The stakeholder is a temperature-0 model that sees only the
 L0 specification and answers ``That is not specified.'' when the answer is absent. This
 follows the ClarifyGPT protocol of answering only from the specification
-\citep{mu2023clarifygpt}.
+\citep{mu2023clarifygpt}. Table~\ref{tab:harness} gives the task and what the agent sees in
+each dataset.
+
+\begin{table}[!ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.14\linewidth}*{3}{>{\raggedright\arraybackslash}p{0.265\linewidth}}@{}}
+    \toprule
+    Dataset & Task (v2 kept / pilot tasks) & Visible tests in the prompt & Hidden evaluation \\
+    \midrule
+    HumanEval+ & one function from a docstring (156 / 12) & three source inputs,
+      inputs-only (outputs printed, expected values removed) & the full EvalPlus
+      \texttt{check()} over all cases \\
+    MBPP+ & one function from a short prose prompt (378 / 34) & first three
+      \texttt{test\_list} inputs, inputs-only & the full EvalPlus test module \\
+    BigCodeBench & one function composing library calls (566 / 54) & three \texttt{unittest}
+      methods with their assertions (assertion-based) & the full \texttt{unittest} class \\
+    \bottomrule
+  \end{tabular}
+  \caption{Task and harness per dataset. In every dataset the workspace holds only the
+  \texttt{solution.py} stub and the visible test file, whose source is also shown in the
+  prompt; the tools are those listed above. The hidden suite never enters the workspace: after
+  the loop, \texttt{solution.py} and the hidden suite are run in a fresh directory. Sources:
+  \protect\path{src/wishrec/harness/} and \protect\path{results/levels-v2/stats.json}.}
+  \label{tab:harness}
+\end{table}
+
+This harness is deliberately narrower than a repository-level agent. SWE-bench-style agents
+explore a whole codebase with a shell, read neighbouring code, tests and examples, and can
+often infer a missing requirement from that context. Here the only sources of a deleted
+requirement are the wish, the stub's signature, three visible tests and, where a condition
+allows it, the stakeholder, so a pass-rate difference measures the information gap the levels
+create rather than the agent's search skill; hidden tests make scoring exact, and
+function-level units are cheap enough to run 2{,}700 of them on one GPU in under four hours.
+The price is scope: the results say nothing about how much of the gap a codebase-exploring
+agent would recover from surrounding code (Section~\ref{sec:limitations}).
 
 The v2 run uses two loop fixes that the v1 run lacked. First, a reply with no parseable tool
 call (malformed tool JSON, output truncated at the token limit, or prose) gets corrective
@@ -585,7 +624,10 @@ a measured development run, not the final evaluation.
 (34) are small, and on MBPP+ the full specification does not raise the pass rate, so the gap
 is a property of BigCodeBench and HumanEval+ in this pilot rather than of all three
 benchmarks. BigCodeBench visible tests remain assertion-based, so the examples category is not
-fully deleted there and the examples row is confounded.
+fully deleted there and the examples row is confounded. All three benchmarks are
+function-level and run in a single-file workspace without browsing or a shell, so the study does
+not cover repository-scale tasks, where an agent could recover requirements from surrounding
+code.
 
 \textbf{Protocol and labels.} Parser protocol v2 removes the three v1 defects (first-sentence
 MBPP+ intent, HumanEval+ Note/Raises sentences copied into the intent, and a narrow intent verb
