@@ -307,3 +307,15 @@ def test_main_writes_deterministic_json_and_markdown(tmp_path):
     payload = json.loads(first)
     assert payload["bootstrap"]["resamples"] == 200
     assert payload["tasks"] == 20
+
+
+@pytest.mark.parametrize(("alpha", "label"), [(0.05, "95%"), (0.10, "90%"), (0.01, "99%")])
+def test_interval_labels_follow_alpha(tmp_path, alpha, label):
+    run, baseline = _fixture(tmp_path)
+    analysis = ms.analyse(run, baseline, resamples=50, alpha=alpha)
+    markdown = ms.render_markdown(analysis)
+    assert f"{label} percentile intervals" in markdown
+    assert f"{label} CI (pp)" in markdown
+    others = {"95%", "90%", "99%"} - {label}
+    for other in others:
+        assert other not in markdown, other

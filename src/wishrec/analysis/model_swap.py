@@ -327,9 +327,18 @@ def _ci(item: dict[str, Any]) -> str:
     return f"[{_pp(item['ci_low'])}, {_pp(item['ci_high'])}]"
 
 
+def _level(alpha: float) -> str:
+    """Return the confidence level of a ``1 - alpha`` interval as a label, e.g. ``95%``."""
+    return f"{round(100.0 * (1.0 - alpha), 6):g}%"
+
+
 def render_markdown(analysis: dict[str, Any]) -> str:
-    """Render the comparison as Markdown tables (percentage points for differences)."""
+    """Render the comparison as Markdown tables (percentage points for differences).
+
+    The interval labels are derived from ``analysis["bootstrap"]["alpha"]``.
+    """
     run, baseline = analysis["run"], analysis["baseline"]
+    level = _level(analysis["bootstrap"]["alpha"])
     pair = f"{run['label']} minus {baseline['label']}"
     lines = [
         f"# Exploratory model swap: {run['label']} vs {baseline['label']}",
@@ -339,13 +348,13 @@ def render_markdown(analysis: dict[str, Any]) -> str:
             f"Run model: `{run['model']}`; baseline model: `{baseline['model']}`. "
             f"{analysis['tasks']} paired tasks, samples {run['samples']}; paired task-level "
             f"bootstrap ({analysis['bootstrap']['resamples']} resamples, seed "
-            f"{analysis['bootstrap']['seed']}, shared indices, 95% percentile intervals, no "
+            f"{analysis['bootstrap']['seed']}, shared indices, {level} percentile intervals, no "
             "multiplicity correction)."
         ),
         "",
         f"## Per-condition pass@1 and the model difference ({pair})",
         "",
-        f"| condition | {baseline['label']} | {run['label']} | difference (pp) | 95% CI (pp) |",
+        f"| condition | {baseline['label']} | {run['label']} | difference (pp) | {level} CI (pp) |",
         "| --- | --- | --- | --- | --- |",
     ]
     for name in analysis["conditions"]:
@@ -359,8 +368,8 @@ def render_markdown(analysis: dict[str, Any]) -> str:
         f"## Contrasts within each run and their change ({pair})",
         "",
         (
-            f"| contrast | {baseline['label']} (pp) | 95% CI | {run['label']} (pp) | 95% CI | "
-            "change (pp) | 95% CI |"
+            f"| contrast | {baseline['label']} (pp) | {level} CI | {run['label']} (pp) | "
+            f"{level} CI | change (pp) | {level} CI |"
         ),
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
