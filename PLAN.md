@@ -56,7 +56,9 @@ final held-out evaluation, which must use the v2 held-out split and the v2 detec
 held-out set is held out from every v2 fit, but it is not fresh to the project: of its 300
 tasks, 58 were v1 held-out, 112 were v1 detector-train, 52 were v1 evolution (never used)
 and 78 were not in the v1 build; none were pilot tasks. Report this with the final numbers.
-The evaluation should use a second seed and a second session. H5, offline harness evolution,
+The evaluation should use a second seed and a second session; its design, decision rules
+and expected precision are preregistered in
+[`docs/preregistration-heldout.md`](docs/preregistration-heldout.md). H5, offline harness evolution,
 also remains. Two of the five detector labels are near-constant. The headline result
 under v2 is that the full-specification ceiling beats the plain wish loop and no clarification
 condition separates from it at 100 tasks.
