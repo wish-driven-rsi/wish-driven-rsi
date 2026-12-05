@@ -49,7 +49,10 @@ unchanged stub. The specification gap is real: the full-specification ceiling B1
 task-level bootstrap CI [$+4.7$, $+19.3$]). No clarification or loop condition measurably
 recovers it: detector-targeted clarification H3 is $+0.7$ pp over H0 [$-6.0$, $+7.3$] and
 $+1.0$ pp over generic questions [$-6.0$, $+8.0$], and every other loop contrast crosses zero;
-with intervals 9--15 pp wide, partial recovery is not ruled out. An earlier v1 measurement on
+with intervals 9--15 pp wide, partial recovery is not ruled out. An exploratory, not
+preregistered audit of the dialogues points to a narrow channel: much of the deleted content is
+already visible in the stub and visible tests, only 265 of 771 targeted answers carry missing
+specification content, and few answer literals reach the final code. An earlier v1 measurement on
 the same tasks found significant harms from generic questions, acceptance tests first and
 withheld answers, and an advantage of targeted over generic questions; all four vanish in v2,
 where the early terminations concentrated in those conditions (281 units in v1, 18 in v2) are
@@ -680,7 +683,101 @@ stakeholder answers from L0 but, as above, also paraphrases and invents, which c
 recovered information. Third, the pilot is small: intervals of 9--15 pp cannot resolve the
 partial recovery that targeted questions might plausibly deliver. The full study should
 separate these with L2$_c$ conditions, a stakeholder that quotes the specification, and the
-held-out tasks.
+held-out tasks; Section~\ref{sec:why} probes the first two offline.
+
+\subsection{Why clarification does not recover the gap}
+\label{sec:why}
+
+This subsection is exploratory: a post hoc, descriptive audit that was not preregistered and
+tests no hypothesis. It is computed offline and deterministically from the committed r3 unit
+traces by \texttt{python -m wishrec.analysis.clarification}, with output in
+\path{results/analysis-r3/clarification.md} and \path{clarification.json}. Every measure is
+deterministic word and literal matching against the deleted L0 field: an answer is
+\emph{informative} if it quotes a literal (string, number or exception name) of that field that
+is absent from the H0 prompt (wish, stub and visible tests) or recalls at least 20\% of the
+field's novel content words, which credits copying, misses faithful paraphrase and cannot see
+invented rules stated in prose. Table~\ref{tab:why} summarizes questions, refusals, fidelity
+and uptake.
+
+\begin{table}[!ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Questions & per unit & answers & refused & informative / substantive & unsupported literal \\
+    \midrule
+    H2, agent-written & 2.96 & 888 & 60.5\% & 62/351 (17.7\%) & 8 \\
+    H3, detector-chosen & 2.57 & 771 & 16.7\% & 265/642 (41.3\%) & 47 \\
+    \quad signature and types & & 300 & 0.0\% & 133/300 (44.3\%) & 3 \\
+    \quad examples & & 201 & 7.5\% & 105/186 (56.5\%) & 41 \\
+    \quad constraints & & 183 & 23.0\% & 18/141 (12.8\%) & 3 \\
+    \quad error behaviour & & 87 & 82.8\% & 9/15 (60.0\%) & 0 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.6em}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Answer literals absent from the H0 prompt & in H3 solution & in H3$^-$ solution & in H0 solution \\
+    \midrule
+    all (215) & 30 (14.0\%) & 18 (8.4\%) & 13 (6.0\%) \\
+    also in L0 (114) & 27 (23.7\%) & 18 (15.8\%) & 13 (11.4\%) \\
+    exception names (12) & 12 (100\%) & 6 (50.0\%) & 3 (25.0\%) \\
+    \bottomrule
+  \end{tabular}
+  \caption{Exploratory audit of the r3 dialogues (not preregistered). Top: stakeholder
+  questions and answers; H3$^-$ asks H3's questions verbatim. \emph{Informative}: quotes a novel
+  L0 literal or recalls $\geq$20\% of the field's novel words (H2, whose questions are
+  unlabelled, is scored against all deleted fields together); \emph{unsupported literal}:
+  answers containing a literal found neither in L0 nor in the question, a flag rather than proof
+  of invention. Bottom: uptake of H3's answer literals into the final solution of the same task
+  and sample; H3$^-$ and H0 never saw the answers and serve as the chance baseline. Source:
+  \protect\path{results/analysis-r3/clarification.json}.}
+  \label{tab:why}
+\end{table}
+
+\textbf{Much of what the wish omits is already visible.} Measured against the H0 prompt, 45 of
+the 100 signature/types fields add no novel token, and 40 of the 54 constraints fields are only
+a \texttt{Requirements:} list of modules that the stub already imports. Examples are the field
+that most often carries new content (novel literals on 59 of 100 tasks), with error behaviour
+on 6 of its 10. The gap follows the source rather than the questions: B1$-$H0 is $+19.1$ pp
+[$+10.5$, $+29.0$] on BigCodeBench, $+25.0$ [$+0.0$, $+52.8$] on the 12 HumanEval+ tasks and
+$-3.9$ [$-13.7$, $+5.9$] on MBPP+, where the stub and tests already carry what the
+specification adds. The policy asked for examples on all 34 MBPP+ tasks but on only 22 of the
+54 BigCodeBench tasks; on the 33 tasks where it did not ask (32 BigCodeBench) the gap is
+$+21.2$ pp [$+10.1$, $+33.3$] and H3$-$H0 is $-1.0$ [$-14.1$, $+14.1$]. Because this split almost
+coincides with source, it does not show that asking for examples would have helped.
+
+\textbf{The stakeholder often refuses, and only some answers carry missing information.} H3's
+stakeholder refuses 16.7\% of questions; 69 of the 129 refusals are correct, since the category's
+L0 field is empty (most of the error-behaviour refusals), while 27 of the 36 constraints
+refusals with the field present fall on module-list fields. Of the substantive H3 answers 41.3\%
+are informative (288, 265 and 234 answers at recall thresholds 0.1, 0.2 and 0.3), but only
+12.8\% for constraints, so about a third of all targeted answers carry missing L0 content. The
+agent's own H2 questions fare worse: 60.5\% are refused and 17.7\% of the rest are informative.
+Some answers add values that are not in L0: 47 H3 answers on 14 tasks (41 of them to the
+examples question) and 8 H2 answers contain an unsupported literal, none an exception name.
+Because the stakeholder runs at temperature 0, these repeat across samples (771 answers are only
+271 distinct task--category--answer triples). Appendix~\ref{app:why-example} shows one invented
+example verbatim; such answers are possible invented requirements, the concern raised in
+Section~\ref{sec:failures}.
+
+\textbf{Agents rarely carry answer content into code, and the subgroup contrast points away
+from the answers.} Of the 215 answer literals absent from the H0 prompt, H3's final solution
+contains 30 (14.0\%), against 18 (8.4\%) in H3$^-$ and 13 (6.0\%) in H0, which never saw them;
+only exception names are reliably used (all 12). H3 and H3$^-$ solutions differ in 290 of 300
+pairs, but two H3 samples of one task differ in 249 of 300, so text difference alone does not
+show uptake. Splitting tasks by whether most of their H3 answers are informative, H3$-$H3$^-$ is
+$-0.5$ pp [$-8.8$, $+7.4$] on the 72 informative tasks and $+9.5$ pp [$-1.2$, $+21.4$] on the 28
+others: the point estimate of H3's edge sits where the answers carry no detected missing
+information. Both intervals include zero and overlap, and only H3 receives the self-check-and-repair
+call (Section~\ref{sec:detector-policy}), so this pattern is at least as consistent with the
+repair call or chance as with answer content. Taken together, the channel from deleted
+specification to final code is narrow at every step (little left to recover outside
+BigCodeBench and HumanEval+, about a third of targeted answers carrying it, few of their
+literals reaching the code), which would account for the null but does not show that asking
+cannot help.
 
 \section{Limitations}
 \label{sec:limitations}
@@ -735,8 +832,11 @@ smoothing step falls back to the raw intent for 14 of 600 wishes.
 
 \textbf{Stakeholder.} The temperature-0 stakeholder sees only L0 but paraphrases it and, in the
 BigCodeBench/1097 episode, invented requirements and an example (Section~\ref{sec:failures}).
-We did not audit answer faithfulness, so H2 and H3 may receive information that is not in the
-specification.
+Answer faithfulness is now checked, but only partially and lexically
+(Section~\ref{sec:why}): 47 of 771 H3 answers (on 14 tasks) and 8 of 888 H2 answers contain a
+literal found neither in L0 nor in the question, none of them an exception name. Invented rules
+stated in prose carry no literal and escape this check, and faithful paraphrase is
+under-credited, so H2 and H3 may still receive information that is not in the specification.
 
 \textbf{Detector and levels.} The detector is a frozen encoder with a linear probe, not a
 fine-tuned model, and the committed head uses 600 full-batch AdamW steps rather than the
@@ -763,7 +863,10 @@ $+19.3$] on 100 development tasks, and concentrated in BigCodeBench and HumanEva
 supports no recovery claim. Targeted clarification, generic clarification, acceptance tests
 first, sibling-function context and extra samples all land within a few points of the plain
 wish loop, with intervals too wide to rule out either small harms or recovery of about half
-the gap. The earlier v1 measurement's significant harms and its targeted-over-generic
+the gap. An exploratory audit of the dialogues (Section~\ref{sec:why}) is consistent with a
+narrow channel rather than a failure of asking as such: the deleted fields often add little
+beyond the stub and visible tests, most stakeholder answers carry no detected missing content,
+and the agent seldom carries answer literals into its code. The earlier v1 measurement's significant harms and its targeted-over-generic
 advantage do not survive the v2 fixes; they coincided with early terminations that v2 removes,
 and we no longer claim them. The detector's ranking is mostly source identity, with weak
 within-source signal (AUROC 0.62--0.66), so per-wish silence detection remains open.
@@ -808,11 +911,12 @@ wishes, refits the detector into \path{results/detector-smoothed-v2/} and runs t
 conditions. The two context-overflow units were converted into context caps with
 \texttt{python -m wishrec.harness.reclassify results/runs/r3-pilot}, which leaves their
 outcomes unchanged. The bootstrap is \texttt{python -m wishrec.harness.bootstrap} on
-\path{results.jsonl} with \texttt{--summary summary.json}. The NoSolution breakdown and the
-source-only detector baseline are in \path{results/analysis-r3/}, produced by
-\texttt{wishrec.analysis.nosolution\_causes} on the r3 \path{units/} and
+\path{results.jsonl} with \texttt{--summary summary.json}. The NoSolution breakdown, the
+source-only detector baseline and the clarification audit are in \path{results/analysis-r3/},
+produced by \texttt{wishrec.analysis.nosolution\_causes} on the r3 \path{units/},
 \texttt{wishrec.analysis.source\_baseline} on the v2 detector's \path{cv_predictions.jsonl}
-and \path{metrics.json}.
+and \path{metrics.json}, and \texttt{wishrec.analysis.clarification} on the r3 \path{units/},
+\path{results.jsonl} and the v2 levels.
 
 The earlier v1 measurement keeps the same layout under \path{results/runs/r2b-pilot/}, with
 its levels in \path{results/levels/} (\texttt{make levels}), its detector in
