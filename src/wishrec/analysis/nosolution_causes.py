@@ -254,7 +254,7 @@ def analyse(units: Sequence[dict[str, Any]]) -> dict[str, Any]:
         total_json_errors.update(json_errors)
     return {
         "description": (
-            "Termination causes of NoSolution units in the committed pilot, and pass@1 with "
+            "Termination causes of NoSolution units in the committed run, and pass@1 with "
             "harness-terminated NoSolution units excluded (a descriptive sensitivity check, "
             "not a corrected result)."
         ),
@@ -281,7 +281,8 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines = [
         "# Why loop units ended without a solution",
         "",
-        f"{report['units']} completed pilot units. A NoSolution unit never wrote `solution.py`; "
+        f"{report['units']} completed units of run `{report['run']}`. A NoSolution unit "
+        "never wrote `solution.py`; "
         "the cause is how its last generator turn ended. Harness-terminated causes are "
         + ", ".join(f"`{cause}`" for cause in report["harness_termination_causes"])
         + ".",
@@ -343,6 +344,9 @@ def render_markdown(report: dict[str, Any]) -> str:
 def run(units_dir: Path, output_dir: Path) -> dict[str, Any]:
     """Run the analysis and write ``nosolution_causes.json`` and ``.md`` to ``output_dir``."""
     report = analyse(load_units(units_dir))
+    # Name the run after the directory holding ``units/`` so held-out output is not
+    # mislabelled as pilot output.
+    report["run"] = units_dir.resolve().parent.name
     report["inputs"] = {"units": {"path": str(units_dir), "sha256": units_digest(units_dir)}}
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "nosolution_causes.json").write_text(

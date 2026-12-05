@@ -152,3 +152,13 @@ def test_committed_analysis_reproduces_from_committed_units(tmp_path):
     assert (tmp_path / "nosolution_causes.md").read_bytes() == COMMITTED.with_suffix(
         ".md"
     ).read_bytes()
+
+
+def test_markdown_label_names_the_run_not_the_pilot(tmp_path):
+    units = tmp_path / "runs" / "r4-heldout" / "units" / "H1" / "0"
+    units.mkdir(parents=True)
+    (units / "t__1.json").write_text(json.dumps(_unit()), encoding="utf-8")
+    nc.run(tmp_path / "runs" / "r4-heldout" / "units", tmp_path / "out")
+    text = (tmp_path / "out" / "nosolution_causes.md").read_text(encoding="utf-8")
+    assert "run `r4-heldout`" in text
+    assert "pilot" not in text

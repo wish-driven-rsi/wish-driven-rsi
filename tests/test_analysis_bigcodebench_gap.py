@@ -490,3 +490,17 @@ def test_committed_report_regenerates_exactly(tmp_path):
         assert (tmp_path / name).read_text(encoding="utf-8") == (COMMITTED / name).read_text(
             encoding="utf-8"
         )
+
+
+def test_split_message_ignores_crash_messages_containing_inequality():
+    """A ``ValueError("'rows' != 'cols'")`` raised by the solution is not an equality failure."""
+    crash = _failed(
+        kind="ERROR",
+        source_lines=("self.assertEqual(task_func(data), expected)",),
+        exception="ValueError",
+        message="'rows' != 'cols'",
+        raised_in_solution=True,
+    )
+    expected, actual = bg.split_message(crash)
+    assert "'rows'" in expected
+    assert actual == ""
