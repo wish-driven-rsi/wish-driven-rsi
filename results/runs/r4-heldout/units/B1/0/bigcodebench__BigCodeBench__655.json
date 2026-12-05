@@ -1,0 +1,626 @@
+{
+  "api_error": "",
+  "bucket": "AssertionError",
+  "condition": "B1",
+  "config_hash": "3d21fdd34ef2ea94b8b5efc51c80f3c34fd413261193d9eacbc3f17d077a3a4e",
+  "context_cap_hit": false,
+  "created_at": "2026-12-05T03:47:44+00:00",
+  "detector_questions": [],
+  "duration_s": 28.229,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "AssertionError",
+    "duration_s": 3.214,
+    "exception": "AssertionError",
+    "output_tail": "ations 200 reached. Increase it to improve convergence.\n  warnings.warn(\n/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/decomposition/_nmf.py:125: RuntimeWarning: invalid value encountered in sqrt\n  return np.sqrt(res * 2)\nF\n======================================================================\nERROR: test_all_stopwords (hidden_test.TestCases.test_all_stopwords)\nTest texts containing only stopwords.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-eval-321xh4q1/hidden_test.py\", line 33, in test_all_stopwords\n    topics, ax = task_func(stopwords_text, 1)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/wish-eval-321xh4q1/solution.py\", line 30, in task_func\n    tfidf = vectorizer.fit_transform(processed_texts)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 2110, in fit_transform\n    X = super().fit_transform(raw_documents)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/base.py\", line 1403, in wrapper\n    return fit_method(estimator, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 1387, in fit_transform\n    vocabulary, X = self._count_vocab(raw_documents, self.fixed_vocabulary_)\n                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 1293, in _count_vocab\n    raise ValueError(\nValueError: empty vocabulary; perhaps the documents only contain stop words\n\n======================================================================\nFAIL: test_extract_topics (hidden_test.TestCases.test_extract_topics)\nTest extracting topics from texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-eval-321xh4q1/hidden_test.py\", line 16, in test_extract_topics\n    self.assertTrue(all(isinstance(topic, list) for topic in topics), \"Each topic should be a list of keywords.\")\nAssertionError: False is not true : Each topic should be a list of keywords.\n\n======================================================================\nFAIL: test_single_text (hidden_test.TestCases.test_single_text)\nTest with a single text document.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-eval-321xh4q1/hidden_test.py\", line 29, in test_single_text\n    self.assertEqual(len(topics), 1, \"Should handle a single text document.\")\nAssertionError: 2 != 1 : Should handle a single text document.\n\n----------------------------------------------------------------------\nRan 5 tests in 0.037s\n\nFAILED (failures=2, errors=1)",
+    "pass": false,
+    "timed_out": false
+  },
+  "final_solution": "import re\nimport nltk\nfrom sklearn.decomposition import NMF\nfrom sklearn.feature_extraction.text import TfidfVectorizer\n\nnltk.download('stopwords')\nALPHANUMERIC = re.compile('[$\\W_]+')\nSTOPWORDS = nltk.corpus.stopwords.words('english')\n\ndef task_func(texts, num_topics):\n    if num_topics <= 0:\n        raise ValueError('Number of topics must be a positive integer.')\n\n    # Preprocess texts\n    processed_texts = []\n    for text in texts:\n        # Remove non-alphanumeric characters and convert to lowercase\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\n        # Remove stopwords\n        words = processed_text.split()\n        filtered_words = [word for word in words if word not in STOPWORDS]\n        processed_texts.append(' '.join(filtered_words))\n\n    # Handle empty texts\n    if not processed_texts:\n        return [], None\n\n    # Vectorize texts using TF-IDF\n    vectorizer = TfidfVectorizer()\n    tfidf = vectorizer.fit_transform(processed_texts)\n\n    # Apply NMF to extract topics\n    model = NMF(n_components=num_topics, random_state=42)\n    topics = model.fit_transform(tfidf)\n\n    # Extract the most significant words for each topic\n    feature_names = vectorizer.get_feature_names_out()\n    topic_words = []\n    for topic_idx in range(num_topics):\n        topic_words.append(\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\n        )\n\n    return topic_words, None",
+  "finish_refused": 0,
+  "follow_up_questions": [],
+  "hidden_duration_s": 3.214,
+  "hidden_output_tail": "ations 200 reached. Increase it to improve convergence.\n  warnings.warn(\n/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/decomposition/_nmf.py:125: RuntimeWarning: invalid value encountered in sqrt\n  return np.sqrt(res * 2)\nF\n======================================================================\nERROR: test_all_stopwords (hidden_test.TestCases.test_all_stopwords)\nTest texts containing only stopwords.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-eval-321xh4q1/hidden_test.py\", line 33, in test_all_stopwords\n    topics, ax = task_func(stopwords_text, 1)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/wish-eval-321xh4q1/solution.py\", line 30, in task_func\n    tfidf = vectorizer.fit_transform(processed_texts)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 2110, in fit_transform\n    X = super().fit_transform(raw_documents)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/base.py\", line 1403, in wrapper\n    return fit_method(estimator, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 1387, in fit_transform\n    vocabulary, X = self._count_vocab(raw_documents, self.fixed_vocabulary_)\n                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 1293, in _count_vocab\n    raise ValueError(\nValueError: empty vocabulary; perhaps the documents only contain stop words\n\n======================================================================\nFAIL: test_extract_topics (hidden_test.TestCases.test_extract_topics)\nTest extracting topics from texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-eval-321xh4q1/hidden_test.py\", line 16, in test_extract_topics\n    self.assertTrue(all(isinstance(topic, list) for topic in topics), \"Each topic should be a list of keywords.\")\nAssertionError: False is not true : Each topic should be a list of keywords.\n\n======================================================================\nFAIL: test_single_text (hidden_test.TestCases.test_single_text)\nTest with a single text document.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-eval-321xh4q1/hidden_test.py\", line 29, in test_single_text\n    self.assertEqual(len(topics), 1, \"Should handle a single text document.\")\nAssertionError: 2 != 1 : Should handle a single text document.\n\n----------------------------------------------------------------------\nRan 5 tests in 0.037s\n\nFAILED (failures=2, errors=1)",
+  "llm_calls": [
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"path\": \"solution.py\", \"content\": \"import re\\nimport nltk\\nfrom sklearn.decomposition import NMF\\nfrom sklearn.feature_extraction.text import TfidfVectorizer\\n\\nnltk.download('stopwords')\\nALPHANUMERIC = re.compile('[\\\\W_]+')\\nSTOPWORDS = nltk.corpus.stopwords.words('english')\\n\\ndef task_func(texts, num_topics):\\n    if num_topics <= 0:\\n        raise ValueError('Number of topics must be a positive integer.')\\n\\n    # Preprocess texts\\n    processed_texts = []\\n    for text in texts:\\n        # Remove non-alphanumeric characters and convert to lowercase\\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\\n        # Remove stopwords\\n        words = processed_text.split()\\n        filtered_words = [word for word in words if word not in STOPWORDS]\\n        processed_texts.append(' '.join(filtered_words))\\n\\n    # Vectorize texts using TF-IDF\\n    vectorizer = TfidfVectorizer()\\n    tfidf = vectorizer.fit_transform(processed_texts)\\n\\n    # Apply NMF to extract topics\\n    model = NMF(n_components=num_topics, random_state=42)\\n    topics = model.fit_transform(tfidf)\\n\\n    # Extract the most significant words for each topic\\n    feature_names = vectorizer.get_feature_names_out()\\n    topic_words = []\\n    for topic_idx in range(num_topics):\\n        topic_words.append(\\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\\n        )\\n\\n    return topic_words\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 1060,
+        "output_tokens": 375,
+        "total_tokens": 1435
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 1453,
+        "output_tokens": 14,
+        "total_tokens": 1467
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "read_error"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 1497,
+        "output_tokens": 13,
+        "total_tokens": 1510
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"path\": \"solution.py\", \"content\": \"import re\\nimport nltk\\nfrom sklearn.decomposition import NMF\\nfrom sklearn.feature_extraction.text import TfidfVectorizer\\n\\nnltk.download('stopwords')\\nALPHANUMERIC = re.compile('[$\\\\W_]+')\\nSTOPWORDS = nltk.corpus.stopwords.words('english')\\n\\ndef task_func(texts, num_topics):\\n    if num_topics <= 0:\\n        raise ValueError('Number of topics must be a positive integer.')\\n\\n    # Preprocess texts\\n    processed_texts = []\\n    for text in texts:\\n        # Remove non-alphanumeric characters and convert to lowercase\\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\\n        # Remove stopwords\\n        words = processed_text.split()\\n        filtered_words = [word for word in words if word not in STOPWORDS]\\n        processed_texts.append(' '.join(filtered_words))\\n\\n    # Handle empty texts\\n    if not processed_texts:\\n        return []\\n\\n    # Vectorize texts using TF-IDF\\n    vectorizer = TfidfVectorizer()\\n    tfidf = vectorizer.fit_transform(processed_texts)\\n\\n    # Apply NMF to extract topics\\n    model = NMF(n_components=num_topics, random_state=42)\\n    topics = model.fit_transform(tfidf)\\n\\n    # Extract the most significant words for each topic\\n    feature_names = vectorizer.get_feature_names_out()\\n    topic_words = []\\n    for topic_idx in range(num_topics):\\n        topic_words.append(\\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\\n        )\\n\\n    return topic_words\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 2026,
+        "output_tokens": 389,
+        "total_tokens": 2415
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 2439,
+        "output_tokens": 17,
+        "total_tokens": 2456
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "read_error"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 2483,
+        "output_tokens": 16,
+        "total_tokens": 2499
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"path\": \"solution.py\", \"content\": \"import re\\nimport nltk\\nfrom sklearn.decomposition import NMF\\nfrom sklearn.feature_extraction.text import TfidfVectorizer\\n\\nnltk.download('stopwords')\\nALPHANUMERIC = re.compile('[$\\\\W_]+')\\nSTOPWORDS = nltk.corpus.stopwords.words('english')\\n\\ndef task_func(texts, num_topics):\\n    if num_topics <= 0:\\n        raise ValueError('Number of topics must be a positive integer.')\\n\\n    # Preprocess texts\\n    processed_texts = []\\n    for text in texts:\\n        # Remove non-alphanumeric characters and convert to lowercase\\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\\n        # Remove stopwords\\n        words = processed_text.split()\\n        filtered_words = [word for word in words if word not in STOPWORDS]\\n        processed_texts.append(' '.join(filtered_words))\\n\\n    # Handle empty texts\\n    if not processed_texts:\\n        return [], None\\n\\n    # Vectorize texts using TF-IDF\\n    vectorizer = TfidfVectorizer()\\n    tfidf = vectorizer.fit_transform(processed_texts)\\n\\n    # Apply NMF to extract topics\\n    model = NMF(n_components=num_topics, random_state=42)\\n    topics = model.fit_transform(tfidf)\\n\\n    # Extract the most significant words for each topic\\n    feature_names = vectorizer.get_feature_names_out()\\n    topic_words = []\\n    for topic_idx in range(num_topics):\\n        topic_words.append(\\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\\n        )\\n\\n    return topic_words, None\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 2715,
+        "output_tokens": 391,
+        "total_tokens": 3106
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 3130,
+        "output_tokens": 17,
+        "total_tokens": 3147
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "read_error"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 3174,
+        "output_tokens": 16,
+        "total_tokens": 3190
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"path\": \"solution.py\", \"content\": \"import re\\nimport nltk\\nfrom sklearn.decomposition import NMF\\nfrom sklearn.feature_extraction.text import TfidfVectorizer\\n\\nnltk.download('stopwords')\\nALPHANUMERIC = re.compile('[$\\\\W_]+')\\nSTOPWORDS = nltk.corpus.stopwords.words('english')\\n\\ndef task_func(texts, num_topics):\\n    if num_topics <= 0:\\n        raise ValueError('Number of topics must be a positive integer.')\\n\\n    # Preprocess texts\\n    processed_texts = []\\n    for text in texts:\\n        # Remove non-alphanumeric characters and convert to lowercase\\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\\n        # Remove stopwords\\n        words = processed_text.split()\\n        filtered_words = [word for word in words if word not in STOPWORDS]\\n        processed_texts.append(' '.join(filtered_words))\\n\\n    # Handle empty texts\\n    if not processed_texts:\\n        return [], None\\n\\n    # Vectorize texts using TF-IDF\\n    vectorizer = TfidfVectorizer()\\n    tfidf = vectorizer.fit_transform(processed_texts)\\n\\n    # Apply NMF to extract topics\\n    model = NMF(n_components=num_topics, random_state=42)\\n    topics = model.fit_transform(tfidf)\\n\\n    # Extract the most significant words for each topic\\n    feature_names = vectorizer.get_feature_names_out()\\n    topic_words = []\\n    for topic_idx in range(num_topics):\\n        topic_words.append(\\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\\n        )\\n\\n    return topic_words, None\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 3414,
+        "output_tokens": 391,
+        "total_tokens": 3805
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 3829,
+        "output_tokens": 17,
+        "total_tokens": 3846
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "read_error"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 3873,
+        "output_tokens": 16,
+        "total_tokens": 3889
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. You cannot ask the stakeholder questions in this condition.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Specification (complete)\n\nIntent:\nPerforms topic extraction from a collection of text documents using Non-Negative Matrix Factorization (NMF). This function first preprocesses the input texts by removing non-alphanumeric characters (excluding spaces), converting all characters to lowercase, and removing stopwords. It then vectorizes the processed texts using TF-IDF and applies NMF to extract the specified number of topics. Each topic is represented as a list of its most significant words based on the NMF component weights.\n\nSignature and types:\nArgs:\n- texts (list of str): The input text documents from which to extract topics.\n- num_topics (int): The number of topics to extract.\n\nReturns:\n- list of list of str: A list where each element is a list of words representing a topic.\n\nExamples:\n```python\n>>> texts = [\n...     \"Data science involves the study of data.\",\n...     \"Machine learning provides systems the ability to learn from data.\",\n...     \"Python is a programming language used in data science.\"\n... ]\n>>> topics = task_func(texts, 2)\n>>> print(topics)\n[['data', 'science'], ['systems', 'provides']]\n```\n\nConstraints and edge cases:\nNotes:\n- The exact output may vary depending on the TF-IDF vectorization and NMF initialization.\n\nRequirements:\n- re\n- nltk\n- sklearn.decomposition\n- sklearn.feature_extraction.text\n\n## Starting file (solution.py)\n\n```python\nimport re\n\nimport nltk\n\nfrom sklearn.decomposition import NMF\n\nfrom sklearn.feature_extraction.text import TfidfVectorizer\n\nnltk.download('stopwords')\n\nALPHANUMERIC = re.compile('[\\\\W_]+')\n\nSTOPWORDS = nltk.corpus.stopwords.words('english')\n\ndef task_func(texts, num_topics):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\n\nclass TestCases(unittest.TestCase):\n\n    def setUp(self):\n        self.texts = ['Data science is an inter-disciplinary field that uses scientific methods, processes, algorithms and systems to extract knowledge and insights from structured and unstructured data.', 'Machine learning is a subset of artificial intelligence (AI) that provides systems the ability to automatically learn and improve from experience without being explicitly programmed.', 'Python is an interpreted, high-level and general-purpose programming language.']\n\n    def test_extract_topics(self):\n        \"\"\"Test extracting topics from texts.\"\"\"\n        topics = task_func(self.texts, 2)\n        self.assertEqual(len(topics), 2, 'Should extract exactly 2 topics.')\n        self.assertTrue(all((isinstance(topic, list) for topic in topics)), 'Each topic should be a list of keywords.')\n\n    def test_invalid_num_topics(self):\n        \"\"\"Test with an invalid number of topics.\"\"\"\n        with self.assertRaises(ValueError):\n            task_func(self.texts, 0)\n\n    def test_empty_texts(self):\n        \"\"\"Test with an empty list of texts.\"\"\"\n        topics, ax = task_func([], 1)\n        self.assertEqual(len(topics), 0, 'Should return an empty list for no texts.')\n        self.assertIsNone(ax, 'The Axes object should be None for no texts.')\n```\n\nImplement `solution.py` from the complete specification.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"path\": \"solution.py\", \"content\": \"import re\\nimport nltk\\nfrom sklearn.decomposition import NMF\\nfrom sklearn.feature_extraction.text import TfidfVectorizer\\n\\nnltk.download('stopwords')\\nALPHANUMERIC = re.compile('[\\\\W_]+')\\nSTOPWORDS = nltk.corpus.stopwords.words('english')\\n\\ndef task_func(texts, num_topics):\\n    if num_topics <= 0:\\n        raise ValueError('Number of topics must be a positive integer.')\\n\\n    # Preprocess texts\\n    processed_texts = []\\n    for text in texts:\\n        # Remove non-alphanumeric characters and convert to lowercase\\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\\n        # Remove stopwords\\n        words = processed_text.split()\\n        filtered_words = [word for word in words if word not in STOPWORDS]\\n        processed_texts.append(' '.join(filtered_words))\\n\\n    # Vectorize texts using TF-IDF\\n    vectorizer = TfidfVectorizer()\\n    tfidf = vectorizer.fit_transform(processed_texts)\\n\\n    # Apply NMF to extract topics\\n    model = NMF(n_components=num_topics, random_state=42)\\n    topics = model.fit_transform(tfidf)\\n\\n    # Extract the most significant words for each topic\\n    feature_names = vectorizer.get_feature_names_out()\\n    topic_words = []\\n    for topic_idx in range(num_topics):\\n        topic_words.append(\\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\\n        )\\n\\n    return topic_words\"}",
+            "name": "write_file"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1337 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests failed (ValueError). Call read_error to see the traceback.",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{}",
+            "name": "read_error"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Unzipping corpora/stopwords.zip.\nE..\n======================================================================\nERROR: test_empty_texts (visible_test.TestCases.test_empty_texts)\nTest with an empty list of texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 24, in test_empty_texts\n    topics, ax = task_func([], 1)\n                 ^^^^^^^^^^^^^^^^\n  File \"/tmp/wish-loop-vvzo995l/solution.py\", line 26, in task_func\n    tfidf = vectorizer.fit_transform(processed_texts)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 2110, in fit_transform\n    X = super().fit_transform(raw_documents)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/base.py\", line 1403, in wrapper\n    return fit_method(estimator, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 1387, in fit_transform\n    vocabulary, X = self._count_vocab(raw_documents, self.fixed_vocabulary_)\n                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 1293, in _count_vocab\n    raise ValueError(\nValueError: empty vocabulary; perhaps the documents only contain stop words\n\n----------------------------------------------------------------------\nRan 3 tests in 0.025s\n\nFAILED (errors=1)",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"path\": \"solution.py\", \"content\": \"import re\\nimport nltk\\nfrom sklearn.decomposition import NMF\\nfrom sklearn.feature_extraction.text import TfidfVectorizer\\n\\nnltk.download('stopwords')\\nALPHANUMERIC = re.compile('[$\\\\W_]+')\\nSTOPWORDS = nltk.corpus.stopwords.words('english')\\n\\ndef task_func(texts, num_topics):\\n    if num_topics <= 0:\\n        raise ValueError('Number of topics must be a positive integer.')\\n\\n    # Preprocess texts\\n    processed_texts = []\\n    for text in texts:\\n        # Remove non-alphanumeric characters and convert to lowercase\\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\\n        # Remove stopwords\\n        words = processed_text.split()\\n        filtered_words = [word for word in words if word not in STOPWORDS]\\n        processed_texts.append(' '.join(filtered_words))\\n\\n    # Handle empty texts\\n    if not processed_texts:\\n        return []\\n\\n    # Vectorize texts using TF-IDF\\n    vectorizer = TfidfVectorizer()\\n    tfidf = vectorizer.fit_transform(processed_texts)\\n\\n    # Apply NMF to extract topics\\n    model = NMF(n_components=num_topics, random_state=42)\\n    topics = model.fit_transform(tfidf)\\n\\n    # Extract the most significant words for each topic\\n    feature_names = vectorizer.get_feature_names_out()\\n    topic_words = []\\n    for topic_idx in range(num_topics):\\n        topic_words.append(\\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\\n        )\\n\\n    return topic_words\"}",
+            "name": "write_file"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1410 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests failed (ValueError). Call read_error to see the traceback.",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{}",
+            "name": "read_error"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[$\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Package stopwords is already up-to-date!\nE..\n======================================================================\nERROR: test_empty_texts (visible_test.TestCases.test_empty_texts)\nTest with an empty list of texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 24, in test_empty_texts\n    topics, ax = task_func([], 1)\n    ^^^^^^^^^^\nValueError: not enough values to unpack (expected 2, got 0)\n\n----------------------------------------------------------------------\nRan 3 tests in 0.018s\n\nFAILED (errors=1)",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"path\": \"solution.py\", \"content\": \"import re\\nimport nltk\\nfrom sklearn.decomposition import NMF\\nfrom sklearn.feature_extraction.text import TfidfVectorizer\\n\\nnltk.download('stopwords')\\nALPHANUMERIC = re.compile('[$\\\\W_]+')\\nSTOPWORDS = nltk.corpus.stopwords.words('english')\\n\\ndef task_func(texts, num_topics):\\n    if num_topics <= 0:\\n        raise ValueError('Number of topics must be a positive integer.')\\n\\n    # Preprocess texts\\n    processed_texts = []\\n    for text in texts:\\n        # Remove non-alphanumeric characters and convert to lowercase\\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\\n        # Remove stopwords\\n        words = processed_text.split()\\n        filtered_words = [word for word in words if word not in STOPWORDS]\\n        processed_texts.append(' '.join(filtered_words))\\n\\n    # Handle empty texts\\n    if not processed_texts:\\n        return [], None\\n\\n    # Vectorize texts using TF-IDF\\n    vectorizer = TfidfVectorizer()\\n    tfidf = vectorizer.fit_transform(processed_texts)\\n\\n    # Apply NMF to extract topics\\n    model = NMF(n_components=num_topics, random_state=42)\\n    topics = model.fit_transform(tfidf)\\n\\n    # Extract the most significant words for each topic\\n    feature_names = vectorizer.get_feature_names_out()\\n    topic_words = []\\n    for topic_idx in range(num_topics):\\n        topic_words.append(\\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\\n        )\\n\\n    return topic_words, None\"}",
+            "name": "write_file"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1422 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests failed (AssertionError). Call read_error to see the traceback.",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{}",
+            "name": "read_error"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[$\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Package stopwords is already up-to-date!\n.F.\n======================================================================\nFAIL: test_extract_topics (visible_test.TestCases.test_extract_topics)\nTest extracting topics from texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 15, in test_extract_topics\n    self.assertTrue(all((isinstance(topic, list) for topic in topics)), 'Each topic should be a list of keywords.')\nAssertionError: False is not true : Each topic should be a list of keywords.\n\n----------------------------------------------------------------------\nRan 3 tests in 0.018s\n\nFAILED (failures=1)",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"path\": \"solution.py\", \"content\": \"import re\\nimport nltk\\nfrom sklearn.decomposition import NMF\\nfrom sklearn.feature_extraction.text import TfidfVectorizer\\n\\nnltk.download('stopwords')\\nALPHANUMERIC = re.compile('[$\\\\W_]+')\\nSTOPWORDS = nltk.corpus.stopwords.words('english')\\n\\ndef task_func(texts, num_topics):\\n    if num_topics <= 0:\\n        raise ValueError('Number of topics must be a positive integer.')\\n\\n    # Preprocess texts\\n    processed_texts = []\\n    for text in texts:\\n        # Remove non-alphanumeric characters and convert to lowercase\\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\\n        # Remove stopwords\\n        words = processed_text.split()\\n        filtered_words = [word for word in words if word not in STOPWORDS]\\n        processed_texts.append(' '.join(filtered_words))\\n\\n    # Handle empty texts\\n    if not processed_texts:\\n        return [], None\\n\\n    # Vectorize texts using TF-IDF\\n    vectorizer = TfidfVectorizer()\\n    tfidf = vectorizer.fit_transform(processed_texts)\\n\\n    # Apply NMF to extract topics\\n    model = NMF(n_components=num_topics, random_state=42)\\n    topics = model.fit_transform(tfidf)\\n\\n    # Extract the most significant words for each topic\\n    feature_names = vectorizer.get_feature_names_out()\\n    topic_words = []\\n    for topic_idx in range(num_topics):\\n        topic_words.append(\\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\\n        )\\n\\n    return topic_words, None\"}",
+            "name": "write_file"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1422 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests failed (AssertionError). Call read_error to see the traceback.",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{}",
+            "name": "read_error"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[$\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Package stopwords is already up-to-date!\n.F.\n======================================================================\nFAIL: test_extract_topics (visible_test.TestCases.test_extract_topics)\nTest extracting topics from texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 15, in test_extract_topics\n    self.assertTrue(all((isinstance(topic, list) for topic in topics)), 'Each topic should be a list of keywords.')\nAssertionError: False is not true : Each topic should be a list of keywords.\n\n----------------------------------------------------------------------\nRan 3 tests in 0.019s\n\nFAILED (failures=1)",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": false,
+  "questions": 0,
+  "run_id": "r4-heldout",
+  "sample_index": 0,
+  "seed": 20261204,
+  "self_check": null,
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/655",
+  "stakeholder_answers": [],
+  "started_at": "2026-12-05T03:47:16+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/655",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import re\nimport nltk\nfrom sklearn.decomposition import NMF\nfrom sklearn.feature_extraction.text import TfidfVectorizer\n\nnltk.download('stopwords')\nALPHANUMERIC = re.compile('[\\W_]+')\nSTOPWORDS = nltk.corpus.stopwords.words('english')\n\ndef task_func(texts, num_topics):\n    if num_topics <= 0:\n        raise ValueError('Number of topics must be a positive integer.')\n\n    # Preprocess texts\n    processed_texts = []\n    for text in texts:\n        # Remove non-alphanumeric characters and convert to lowercase\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\n        # Remove stopwords\n        words = processed_text.split()\n        filtered_words = [word for word in words if word not in STOPWORDS]\n        processed_texts.append(' '.join(filtered_words))\n\n    # Vectorize texts using TF-IDF\n    vectorizer = TfidfVectorizer()\n    tfidf = vectorizer.fit_transform(processed_texts)\n\n    # Apply NMF to extract topics\n    model = NMF(n_components=num_topics, random_state=42)\n    topics = model.fit_transform(tfidf)\n\n    # Extract the most significant words for each topic\n    feature_names = vectorizer.get_feature_names_out()\n    topic_words = []\n    for topic_idx in range(num_topics):\n        topic_words.append(\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\n        )\n\n    return topic_words",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1337 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests failed (ValueError). Call read_error to see the traceback."
+      },
+      {
+        "arguments": {},
+        "name": "read_error",
+        "ok": true,
+        "result": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Unzipping corpora/stopwords.zip.\nE..\n======================================================================\nERROR: test_empty_texts (visible_test.TestCases.test_empty_texts)\nTest with an empty list of texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 24, in test_empty_texts\n    topics, ax = task_func([], 1)\n                 ^^^^^^^^^^^^^^^^\n  File \"/tmp/wish-loop-vvzo995l/solution.py\", line 26, in task_func\n    tfidf = vectorizer.fit_transform(processed_texts)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 2110, in fit_transform\n    X = super().fit_transform(raw_documents)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/base.py\", line 1403, in wrapper\n    return fit_method(estimator, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 1387, in fit_transform\n    vocabulary, X = self._count_vocab(raw_documents, self.fixed_vocabulary_)\n                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 1293, in _count_vocab\n    raise ValueError(\nValueError: empty vocabulary; perhaps the documents only contain stop words\n\n----------------------------------------------------------------------\nRan 3 tests in 0.025s\n\nFAILED (errors=1)"
+      },
+      {
+        "arguments": {
+          "content": "import re\nimport nltk\nfrom sklearn.decomposition import NMF\nfrom sklearn.feature_extraction.text import TfidfVectorizer\n\nnltk.download('stopwords')\nALPHANUMERIC = re.compile('[$\\W_]+')\nSTOPWORDS = nltk.corpus.stopwords.words('english')\n\ndef task_func(texts, num_topics):\n    if num_topics <= 0:\n        raise ValueError('Number of topics must be a positive integer.')\n\n    # Preprocess texts\n    processed_texts = []\n    for text in texts:\n        # Remove non-alphanumeric characters and convert to lowercase\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\n        # Remove stopwords\n        words = processed_text.split()\n        filtered_words = [word for word in words if word not in STOPWORDS]\n        processed_texts.append(' '.join(filtered_words))\n\n    # Handle empty texts\n    if not processed_texts:\n        return []\n\n    # Vectorize texts using TF-IDF\n    vectorizer = TfidfVectorizer()\n    tfidf = vectorizer.fit_transform(processed_texts)\n\n    # Apply NMF to extract topics\n    model = NMF(n_components=num_topics, random_state=42)\n    topics = model.fit_transform(tfidf)\n\n    # Extract the most significant words for each topic\n    feature_names = vectorizer.get_feature_names_out()\n    topic_words = []\n    for topic_idx in range(num_topics):\n        topic_words.append(\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\n        )\n\n    return topic_words",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1410 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests failed (ValueError). Call read_error to see the traceback."
+      },
+      {
+        "arguments": {},
+        "name": "read_error",
+        "ok": true,
+        "result": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[$\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Package stopwords is already up-to-date!\nE..\n======================================================================\nERROR: test_empty_texts (visible_test.TestCases.test_empty_texts)\nTest with an empty list of texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 24, in test_empty_texts\n    topics, ax = task_func([], 1)\n    ^^^^^^^^^^\nValueError: not enough values to unpack (expected 2, got 0)\n\n----------------------------------------------------------------------\nRan 3 tests in 0.018s\n\nFAILED (errors=1)"
+      },
+      {
+        "arguments": {
+          "content": "import re\nimport nltk\nfrom sklearn.decomposition import NMF\nfrom sklearn.feature_extraction.text import TfidfVectorizer\n\nnltk.download('stopwords')\nALPHANUMERIC = re.compile('[$\\W_]+')\nSTOPWORDS = nltk.corpus.stopwords.words('english')\n\ndef task_func(texts, num_topics):\n    if num_topics <= 0:\n        raise ValueError('Number of topics must be a positive integer.')\n\n    # Preprocess texts\n    processed_texts = []\n    for text in texts:\n        # Remove non-alphanumeric characters and convert to lowercase\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\n        # Remove stopwords\n        words = processed_text.split()\n        filtered_words = [word for word in words if word not in STOPWORDS]\n        processed_texts.append(' '.join(filtered_words))\n\n    # Handle empty texts\n    if not processed_texts:\n        return [], None\n\n    # Vectorize texts using TF-IDF\n    vectorizer = TfidfVectorizer()\n    tfidf = vectorizer.fit_transform(processed_texts)\n\n    # Apply NMF to extract topics\n    model = NMF(n_components=num_topics, random_state=42)\n    topics = model.fit_transform(tfidf)\n\n    # Extract the most significant words for each topic\n    feature_names = vectorizer.get_feature_names_out()\n    topic_words = []\n    for topic_idx in range(num_topics):\n        topic_words.append(\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\n        )\n\n    return topic_words, None",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1422 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests failed (AssertionError). Call read_error to see the traceback."
+      },
+      {
+        "arguments": {},
+        "name": "read_error",
+        "ok": true,
+        "result": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[$\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Package stopwords is already up-to-date!\n.F.\n======================================================================\nFAIL: test_extract_topics (visible_test.TestCases.test_extract_topics)\nTest extracting topics from texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 15, in test_extract_topics\n    self.assertTrue(all((isinstance(topic, list) for topic in topics)), 'Each topic should be a list of keywords.')\nAssertionError: False is not true : Each topic should be a list of keywords.\n\n----------------------------------------------------------------------\nRan 3 tests in 0.018s\n\nFAILED (failures=1)"
+      },
+      {
+        "arguments": {
+          "content": "import re\nimport nltk\nfrom sklearn.decomposition import NMF\nfrom sklearn.feature_extraction.text import TfidfVectorizer\n\nnltk.download('stopwords')\nALPHANUMERIC = re.compile('[$\\W_]+')\nSTOPWORDS = nltk.corpus.stopwords.words('english')\n\ndef task_func(texts, num_topics):\n    if num_topics <= 0:\n        raise ValueError('Number of topics must be a positive integer.')\n\n    # Preprocess texts\n    processed_texts = []\n    for text in texts:\n        # Remove non-alphanumeric characters and convert to lowercase\n        processed_text = ALPHANUMERIC.sub(' ', text).lower()\n        # Remove stopwords\n        words = processed_text.split()\n        filtered_words = [word for word in words if word not in STOPWORDS]\n        processed_texts.append(' '.join(filtered_words))\n\n    # Handle empty texts\n    if not processed_texts:\n        return [], None\n\n    # Vectorize texts using TF-IDF\n    vectorizer = TfidfVectorizer()\n    tfidf = vectorizer.fit_transform(processed_texts)\n\n    # Apply NMF to extract topics\n    model = NMF(n_components=num_topics, random_state=42)\n    topics = model.fit_transform(tfidf)\n\n    # Extract the most significant words for each topic\n    feature_names = vectorizer.get_feature_names_out()\n    topic_words = []\n    for topic_idx in range(num_topics):\n        topic_words.append(\n            [feature_names[i] for i in topics[topic_idx].argsort()[:-10:-1]]\n        )\n\n    return topic_words, None",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1422 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests failed (AssertionError). Call read_error to see the traceback."
+      },
+      {
+        "arguments": {},
+        "name": "read_error",
+        "ok": true,
+        "result": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[$\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Package stopwords is already up-to-date!\n.F.\n======================================================================\nFAIL: test_extract_topics (visible_test.TestCases.test_extract_topics)\nTest extracting topics from texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 15, in test_extract_topics\n    self.assertTrue(all((isinstance(topic, list) for topic in topics)), 'Each topic should be a list of keywords.')\nAssertionError: False is not true : Each topic should be a list of keywords.\n\n----------------------------------------------------------------------\nRan 3 tests in 0.019s\n\nFAILED (failures=1)"
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 3.175,
+        "exception": "ValueError",
+        "ok": false,
+        "output": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Unzipping corpora/stopwords.zip.\nE..\n======================================================================\nERROR: test_empty_texts (visible_test.TestCases.test_empty_texts)\nTest with an empty list of texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 24, in test_empty_texts\n    topics, ax = task_func([], 1)\n                 ^^^^^^^^^^^^^^^^\n  File \"/tmp/wish-loop-vvzo995l/solution.py\", line 26, in task_func\n    tfidf = vectorizer.fit_transform(processed_texts)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 2110, in fit_transform\n    X = super().fit_transform(raw_documents)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/base.py\", line 1403, in wrapper\n    return fit_method(estimator, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 1387, in fit_transform\n    vocabulary, X = self._count_vocab(raw_documents, self.fixed_vocabulary_)\n                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/wish-driven-rsi/.venv/lib/python3.12/site-packages/sklearn/feature_extraction/text.py\", line 1293, in _count_vocab\n    raise ValueError(\nValueError: empty vocabulary; perhaps the documents only contain stop words\n\n----------------------------------------------------------------------\nRan 3 tests in 0.025s\n\nFAILED (errors=1)"
+      },
+      {
+        "duration_s": 3.057,
+        "exception": "ValueError",
+        "ok": false,
+        "output": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[$\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Package stopwords is already up-to-date!\nE..\n======================================================================\nERROR: test_empty_texts (visible_test.TestCases.test_empty_texts)\nTest with an empty list of texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 24, in test_empty_texts\n    topics, ax = task_func([], 1)\n    ^^^^^^^^^^\nValueError: not enough values to unpack (expected 2, got 0)\n\n----------------------------------------------------------------------\nRan 3 tests in 0.018s\n\nFAILED (errors=1)"
+      },
+      {
+        "duration_s": 3.229,
+        "exception": "AssertionError",
+        "ok": false,
+        "output": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[$\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Package stopwords is already up-to-date!\n.F.\n======================================================================\nFAIL: test_extract_topics (visible_test.TestCases.test_extract_topics)\nTest extracting topics from texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 15, in test_extract_topics\n    self.assertTrue(all((isinstance(topic, list) for topic in topics)), 'Each topic should be a list of keywords.')\nAssertionError: False is not true : Each topic should be a list of keywords.\n\n----------------------------------------------------------------------\nRan 3 tests in 0.018s\n\nFAILED (failures=1)"
+      },
+      {
+        "duration_s": 3.015,
+        "exception": "AssertionError",
+        "ok": false,
+        "output": "/tmp/wish-loop-vvzo995l/solution.py:7: SyntaxWarning: invalid escape sequence '\\W'\n  ALPHANUMERIC = re.compile('[$\\W_]+')\n[nltk_data] Downloading package stopwords to /tmp/wish-loop-\n[nltk_data]     vvzo995l/nltk_data...\n[nltk_data]   Package stopwords is already up-to-date!\n.F.\n======================================================================\nFAIL: test_extract_topics (visible_test.TestCases.test_extract_topics)\nTest extracting topics from texts.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/wish-loop-vvzo995l/visible_test.py\", line 15, in test_extract_topics\n    self.assertTrue(all((isinstance(topic, list) for topic in topics)), 'Each topic should be a list of keywords.')\nAssertionError: False is not true : Each topic should be a list of keywords.\n\n----------------------------------------------------------------------\nRan 3 tests in 0.019s\n\nFAILED (failures=1)"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 12,
+    "input_tokens": 31093,
+    "output_tokens": 1672,
+    "total_tokens": 32765
+  },
+  "trace_events": [
+    {
+      "event": "turn_cap_hit",
+      "turns": 12
+    }
+  ],
+  "turn_cap_hit": true,
+  "turns": 12
+}
