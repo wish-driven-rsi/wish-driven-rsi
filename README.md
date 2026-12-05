@@ -79,6 +79,16 @@ Confirm the committed task artifact:
 sha256sum results/levels/tasks.jsonl    # e4cf7564b38e17c040b8a37837c4757a8b5d4045791a1621331c91a15cd36436
 ```
 
+**Platform caveat.** The committed levels were validated on macOS arm64. Canonical-solution
+validation depends on the installed libraries and platform, so on Linux `make levels` can
+validate a different task set (a clean Ubuntu/WSL2 run took about 22 minutes on a loaded
+machine and kept 1,557 tasks, not 1,549). The build then stops with `refusing to overwrite
+results/levels/tasks.jsonl: the split would change` and leaves the committed files untouched;
+this is the intended guard, not a broken checkout. To verify the committed levels on any
+machine, use the `sha256sum` check below and
+`PYTHONPATH=src .venv/bin/python -m wishrec.materialize --protocol v1 --check-only`, which
+does not re-validate.
+
 `manifest.json` records the counts and `parsing.visible_tests = inputs_only`. Its
 `created_at`, git and timing fields are provenance from the committed build, so a clean
 rebuild reproduces the task hash and counts but not the manifest or stats bytes.
@@ -188,6 +198,11 @@ TEXINPUTS=.:..: BIBINPUTS=.:..: bibtex main
 TEXINPUTS=.:..: BIBINPUTS=.:..: pdflatex -interaction=nonstopmode main.tex
 TEXINPUTS=.:..: BIBINPUTS=.:..: pdflatex -interaction=nonstopmode main.tex
 ```
+
+A rebuild reproduces the same pages and body text, but the reference list can differ from the
+committed `paper/milestone/main.pdf`, which was compiled before the later `paper/references.bib`
+corrections (for example the ClarifyGPT and NeurIPS volume entries); PDF bytes also differ
+because pdfLaTeX embeds timestamps.
 
 The extended report [`paper/main.pdf`](paper/main.pdf) is compiled from
 [`paper/main.tex`](paper/main.tex) in `paper/` with the same pdfLaTeX/BibTeX sequence.
