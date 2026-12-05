@@ -226,6 +226,7 @@ and data flow.
 | `results/levels-v2/` | committed | v2 levels (new split; its held-out set shares only 58 of 300 tasks with v1). |
 | `results/detector-smoothed-v2/` | committed | v2 detector refit (macro-F1 0.819) used by r3. |
 | `results/analysis-r3/` | committed | Analyses of the r3 run. |
+| `results/analysis-bigcodebench/` | committed | Exploratory, post hoc: where B1's BigCodeBench advantage over H0 comes from (r3 pilot and r4 held-out). |
 | `results/runs/r3-pilot/` | committed | Primary measured GPU run (v2): 2,700 unit traces, summary, bootstrap, GPU time. |
 | `results/runs/r3-smoke/` | committed | Smoke check preceding the r3 pilot. |
 | `results/runs/r2b-pilot/` | committed | Earlier v1 GPU run; kept as the first measurement. |
