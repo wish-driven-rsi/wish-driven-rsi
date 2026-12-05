@@ -155,8 +155,10 @@ The final held-out evaluation, `r4-heldout`, is preregistered in
 [`notebooks/colab_a100_r4_heldout.ipynb`](notebooks/colab_a100_r4_heldout.ipynb) through
 the guarded `runner final` subcommand: 300 tasks × 5 conditions × 3 samples, with the
 frozen v2 detector. Its operator steps are in the
-[Held-out evaluation (r4)](COLAB.md#held-out-evaluation-r4) section of `COLAB.md`, and it
-has not been run yet.
+[Held-out evaluation (r4)](COLAB.md#held-out-evaluation-r4) section of `COLAB.md`. Its
+results are in [`results/runs/r4-heldout/`](results/runs/r4-heldout/): the preregistered
+analysis in `confirmatory.md` confirms the specification gap (B1 − H0 = +6.0 pp
+[+1.7, +10.6], Holm p = 0.032) but none of the three recovery contrasts.
 
 The committed primary run is [`results/runs/r3-pilot/`](results/runs/r3-pilot/) (smoke check
 in [`results/runs/r3-smoke/`](results/runs/r3-smoke/)); the earlier v1 run is

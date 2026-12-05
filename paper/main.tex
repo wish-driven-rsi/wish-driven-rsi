@@ -40,27 +40,22 @@ requirement implicit, the program can run, pass the tests the user remembered to
 still violate what the user meant. We mechanically degrade benchmark specifications into
 wishes by deleting four of the five requirement fields, train a small \emph{silence detector}
 to predict which categories a wish leaves implicit, and use those predictions to target
-clarification questions. This report measures the design on a 100-task development pilot:
-nine conditions, three samples per task, 2{,}700 units, Qwen3-8B on one A100-40GB, 3.65
-GPU-hours and \$0 paid API. The main (v2) run uses a corrected parser, a hash-stable split and
-a harness that no longer ends an episode on an unparseable reply or accepts a finish on the
-unchanged stub. The specification gap is real: the full-specification ceiling B1 passes
-66.3\% against 54.3\% for the plain wish loop H0 ($+12.0$ percentage points, 95\% paired
-task-level bootstrap CI [$+4.7$, $+19.3$]). No clarification or loop condition measurably
-recovers it: detector-targeted clarification H3 is $+0.7$ pp over H0 [$-6.0$, $+7.3$] and
-$+1.0$ pp over generic questions [$-6.0$, $+8.0$], and every other loop contrast crosses zero;
-with intervals 9--15 pp wide, partial recovery is not ruled out. An exploratory, not
-preregistered audit of the dialogues points to a narrow channel: much of the deleted content is
-already visible in the stub and visible tests, only 265 of 771 targeted answers meet a lexical test for
-carrying missing specification content, and few answer literals reach the final code. An earlier v1 measurement on
-the same tasks found significant harms from generic questions, acceptance tests first and
-withheld answers, and an advantage of targeted over generic questions; all four vanish in v2,
-where the early terminations concentrated in those conditions (281 units in v1, 18 in v2) are
-gone. The detector's ranking is largely source identity: a baseline that knows only the source
-benchmark matches or beats it on every label except error behaviour, and within a benchmark
-its AUROC is only 0.62--0.66. We
-report the protocol, per-category, per-source and failure evidence, the v1-to-v2 comparison,
-and the limits of a development pilot whose held-out evaluation has not yet been run.
+clarification questions to a simulated stakeholder. After developing the design on a 100-task
+pilot, we ran a preregistered evaluation on 300 held-out HumanEval+, MBPP+ and BigCodeBench
+tasks (Qwen3-8B, three samples per task, 4{,}500 units, 4.78 A100-hours, \$0 paid API) with
+four hypotheses under Holm correction. The specification gap is confirmed: the
+full-specification ceiling passes 63.6\% against 57.6\% for the plain wish loop ($+6.0$
+percentage points, 95\% paired task-level bootstrap CI [$+1.7$, $+10.6$], Holm $p=0.032$),
+about half the pilot estimate of $+12.0$. Neither form of clarification recovers it:
+detector-targeted questions are $-1.2$ pp [$-5.7$, $+3.2$] and generic questions $-0.3$ pp
+[$-3.3$, $+2.7$] against the wish loop, so recovering more than about half the gap is
+unlikely; withholding the answers to the targeted questions changes little ($+2.4$ pp
+[$-1.8$, $+6.8$] for having them). An exploratory audit of the pilot dialogues points to a
+narrow channel: much of the deleted signature and constraint content is already visible in
+the stub and visible tests, about a third of targeted answers carry missing specification
+content, and few answer literals reach the final code. The detector's ranking is largely
+source identity. We also report how harness termination artifacts produced significant but
+spurious effects in an earlier measurement.
 \end{abstract}
 
 \section{Introduction}
@@ -90,9 +85,10 @@ The study in brief (Figure~\ref{fig:overview}):
     and two direct-sampling baselines. In the targeted condition H3, a \emph{silence detector}
     predicts which fields the wish omits and the agent asks about those
     (Section~\ref{sec:detector-policy}).
-  \item \textbf{Finding.} On a 100-task pilot the gap is real (B1 $-$ H0 $= +12.0$ pp
-    [$+4.7$, $+19.3$]), but no condition measurably recovers it (H3 $-$ H0 $= +0.7$ pp
-    [$-6.0$, $+7.3$]), and the detector's ranking is mostly source identity.
+  \item \textbf{Finding.} A preregistered evaluation on 300 held-out tasks confirms the gap
+    (B1 $-$ H0 $= +6.0$ pp [$+1.7$, $+10.6$], Holm $p=0.032$) but no recovery (H3 $-$ H0 $=
+    -1.2$ pp [$-5.7$, $+3.2$], H2 $-$ H0 $= -0.3$ pp [$-3.3$, $+2.7$]); the 100-task
+    development pilot had shown the same pattern with a larger gap ($+12.0$ pp).
 \end{itemize}
 
 This report is the v2 measurement of that design. An earlier v1 run (R2b) on the same 100
@@ -108,20 +104,38 @@ tasks, and re-runs the same nine conditions with the same generator and hardware
 as the main result and v1 as the earlier measurement, and every headline number is recomputed
 from the committed unit traces.
 
-The v2 answer is narrower than v1's. The specification gap is real and slightly larger:
-deleting the specification costs 12.0 points. None of the measured ways of getting the
-information back, generic questions, detector-targeted questions, acceptance tests first,
-sibling functions or extra samples, recovers a measurable part of it on 100 tasks; their
-intervals are too wide to rule out either a small harm or recovery of about half the gap. The
-v1 harms and the v1 targeting advantage disappear. They coincided with early terminations
-concentrated in exactly those conditions, which v2 removes, so we treat them as artifacts of
-the v1 harness and no longer claim them (Section~\ref{sec:v1v2}). The gap is concentrated in
-BigCodeBench and HumanEval+; on MBPP+ the full specification does not help. The detector's
-ranking is mostly source identity: a source-only baseline matches or beats it except on error
-behaviour, and within a benchmark its AUROC is only 0.62--0.66.
+The answer is narrow. On the 300 preregistered held-out tasks the specification gap is
+confirmed at $+6.0$ points, about half the pilot's $+12.0$, and neither targeted nor generic
+clarification recovers a measurable part of it: gains above about 3 points, roughly half the
+held-out gap, are unlikely for either (Section~\ref{sec:heldout}). The development pilot, which
+also tried acceptance tests first, sibling functions and extra samples, showed the same
+pattern with wider intervals. The v1 harms and the v1 targeting advantage disappear in v2.
+They coincided with early terminations concentrated in exactly those conditions, which v2
+removes, so we treat them as artifacts of the v1 harness and no longer claim them
+(Section~\ref{sec:v1v2}). In the pilot the gap is largest on BigCodeBench; on MBPP+ the full
+specification does not help. The detector's ranking is mostly source identity: a source-only
+baseline matches or beats it except on error behaviour, and within a benchmark its AUROC is
+only 0.62--0.66.
+
+Our contributions are:
+\begin{itemize}
+  \setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item a controlled testbed in which the missing information is set by deterministic
+    deletion of specification fields, at no annotation or API cost, with hidden tests that are
+    byte-identical across levels;
+  \item a preregistered held-out test of four hypotheses (the gap, targeted and generic
+    recovery, and whether the answers matter) that confirms the gap and bounds the recovery
+    from clarification;
+  \item an exploratory analysis of why clarification does not help, from what the wish
+    already exposes to whether answer content reaches the code, and a source-only baseline
+    for the detector;
+  \item a methodological lesson: harness termination artifacts produced significant
+    differences between conditions that vanished once they were fixed.
+\end{itemize}
 
 The rest of the report gives the design and the v2 protocol (Section~\ref{sec:approach}), the
-measured run, its comparison with v1 and its analysis (Section~\ref{sec:experiments}), the
+development pilot, the preregistered held-out evaluation, the comparison with v1 and the
+analysis (Section~\ref{sec:experiments}), the
 limitations that bound the conclusion (Section~\ref{sec:limitations}), and the artifact map
 that makes each number traceable (Section~\ref{sec:reproduce}).
 
@@ -161,8 +175,8 @@ question only if programs conditioned on different answers behave differently
 category (L0 to L3), the agent is a small open model in a fixed four-tool ReAct loop
 \citep{yao2023react} rather than a repository agent such as SWE-agent
 \citep{yang2024sweagent}, the target comes from a cheap embedding classifier instead of
-sampled programs, and H3$^-$ separates asking from knowing. Our pilot finds no measurable
-recovery, not a gain.
+sampled programs, and H3$^-$ separates asking from knowing. Our preregistered held-out evaluation
+confirms the gap but finds no measurable recovery.
 
 \paragraph{Agent harnesses and evaluation methodology.} EvalPlus adds many hidden tests to
 HumanEval and MBPP \citep{chen2021codex,austin2021mbpp,liu2023evalplus} and supplies the
@@ -382,7 +396,8 @@ self-check, so H3 against H3$^-$ changes two things at once, the availability of
 categories. H3 against H2 likewise changes question selection, timing (up front versus through a tool) and repair together, so it is only a rough comparison of detector-chosen with agent-chosen questions. On the
 pilot the mechanism does not measurably improve generation: H3 is $+0.7$ pp over H0
 [$-6.0$, $+7.3$] and $+1.0$ pp over H2 [$-6.0$, $+8.0$], and withholding its answers costs
-$-2.3$ pp [$-9.3$, $+4.7$] (Section~\ref{sec:experiments}).
+$-2.3$ pp [$-9.3$, $+4.7$] (Section~\ref{sec:experiments}). On the 300 held-out tasks H3 is
+$-1.2$ pp [$-5.7$, $+3.2$] against H0 (Section~\ref{sec:heldout}).
 
 \subsection{Metrics and paired bootstrap}
 
@@ -408,9 +423,9 @@ contrast in Figure~\ref{fig:contrasts}.
 \section{Experiments}
 \label{sec:experiments}
 
-\subsection{Measured run}
+\subsection{Development pilot run}
 
-The main results come from run \texttt{r3-pilot}: the v2 levels, harness and detector on the
+The development pilot is run \texttt{r3-pilot}: the v2 levels, harness and detector on the
 same 100 development tasks, nine conditions and three samples as the earlier v1 run (R2b). The
 operator ran one A100-SXM4-40GB Colab session serving \texttt{Qwen/Qwen3-8B-AWQ}
 \citep{yang2025qwen3,lin2024awq} on vLLM 0.34.0 \citep{kwon2023vllm},
@@ -425,7 +440,7 @@ Two units, H0 sample 1 and H4 sample 0 on BigCodeBench/1097, reached the context
 failures, like a turn-cap unit (Section~\ref{sec:harness}). Failures are bucketed by the
 exception the runner records.
 
-\subsection{Main results}
+\subsection{Development pilot results}
 
 Table~\ref{tab:conditions} and Figure~\ref{fig:conditions} give all nine conditions and
 Figure~\ref{fig:contrasts} the paired contrasts, v1 alongside. The specification gap is the only effect the pilot
@@ -487,6 +502,123 @@ harness each of those finishes would have ended the episode without a solution.
   \protect\path{report.md} in \protect\path{results/runs/r3-pilot/}.}
   \label{tab:conditions}
 \end{table}
+
+\subsection{Preregistered held-out evaluation}
+\label{sec:heldout}
+
+\textbf{Design.} Before any model saw a held-out task, we preregistered a confirmatory
+evaluation (\path{docs/preregistration-heldout.md}, approved and frozen on 2026-12-04; the run
+manifest records its SHA-256). It runs the 300 v2 held-out tasks (154 BigCodeBench, 43
+HumanEval+, 103 MBPP+), which no detector fit, threshold or design choice used, under five
+conditions, B1, H0, H2, H3 and H3$^-$, with three samples each (4{,}500 units) and a new
+generator seed (20261204; the pilot used 20261121). Generator, serving, prompts, harness and
+turn cap are the pilot's; the v2 detector is frozen, not refit. The 300 held-out wishes were
+smoothed once with the pilot's procedure before any unit ran, and 6 fell back to the raw
+intent (the stop rule was 30). There are four primary hypotheses, each a two-sided paired
+contrast of pass@1: \textbf{P1} B1$-$H0 $>0$, the gap exists; \textbf{P2} H3$-$H0 $>0$,
+targeted clarification recovers part of it; \textbf{P3} H2$-$H0 $>0$, generic clarification
+does; and \textbf{P4} H3$-$H3$^-$ $>0$, the answers rather than the act of asking carry the
+gain. Each contrast uses the paired task-level bootstrap of the pilot (2{,}000 resamples, seed
+20261121) with $p = 2\min(P^*(\Delta \le 0), P^*(\Delta \ge 0))$, and Holm's step-down
+procedure over the four keeps the family-wise error at 0.05 \citep{holm1979simple}. A contrast
+is \emph{confirmed} when its Holm-adjusted $p \le 0.05$ and its difference is positive.
+Unlike the pilot, a unit that reaches the turn or context cap counts as a failure. From the
+pilot, the plan expected 95\% half-widths of 3.4--4.2 pp and minimum detectable effects of
+4.8--6.8 pp, so recovering half the pilot gap was at the edge of detectability.
+
+\begin{table}[!ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}llrrrrrl@{}}
+    \toprule
+    & Contrast & difference & 95\% CI & $p$ & Holm $p$ & Holm-level CI & decision \\
+    \midrule
+    P1 & B1 $-$ H0 & $+6.0$ & [$+1.7$, $+10.6$] & 0.008 & 0.032 & [$+0.6$, $+11.7$] & confirmed \\
+    P2 & H3 $-$ H0 & $-1.2$ & [$-5.7$, $+3.2$] & 0.600 & 1.000 & [$-6.3$, $+3.9$] & not confirmed \\
+    P3 & H2 $-$ H0 & $-0.3$ & [$-3.3$, $+2.7$] & 0.806 & 1.000 & [$-3.3$, $+2.7$] & not confirmed \\
+    P4 & H3 $-$ H3$^-$ & $+2.4$ & [$-1.8$, $+6.8$] & 0.252 & 0.756 & [$-2.4$, $+7.7$] & not confirmed \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.5em}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    & B1 & H0 & H2 & H3 & H3$^-$ \\
+    \midrule
+    pass@1 (\%) & 63.6 & 57.6 & 57.2 & 56.3 & 53.9 \\
+    capped units (passes scored as failures) & 102 (3) & 111 (7) & 134 (6) & 129 (3) & 112 (5) \\
+    questions / turns per unit & 0 / 4.75 & 0 / 4.94 & 2.87 / 7.11 & 2.52 / 5.17 & 2.52 / 5.25 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Preregistered held-out evaluation: 300 tasks, three samples, 900 units per
+  condition, capped units scored as failures. Differences in pp. The Holm-level CI is the
+  percentile interval at the level Holm applies to the contrast's rank (98.75\% for P1, 98.3\%
+  for P4, 97.5\% for P2, 95\% for P3). Pass rate equals pass@1 for these conditions. Turns
+  and questions are from the run report. Sources: \protect\path{confirmatory.json} and
+  \protect\path{report.md} in \protect\path{results/runs/r4-heldout/}.}
+  \label{tab:heldout}
+\end{table}
+
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/contrasts_heldout.pdf}
+  \caption{The four preregistered primary contrasts on the 100 development-pilot tasks
+  (squares; final-workspace scoring) and the 300 held-out tasks (circles; capped units
+  scored as failures), with 95\% paired task-level bootstrap intervals in pp. Filled markers
+  and bold values exclude zero; only P1 is confirmed after Holm correction. The pilot's
+  H3$^-$ contrast is shown in the preregistered direction H3 $-$ H3$^-$. Generated by
+  \texttt{make figures} from \protect\path{results/runs/r3-pilot/bootstrap.json} and
+  \protect\path{results/runs/r4-heldout/confirmatory.json}.}
+  \label{fig:heldout}
+\end{figure}
+
+\textbf{Result.} All 4{,}500 units completed, with no endpoint error and no retried unit
+(Table~\ref{tab:heldout}, Figure~\ref{fig:heldout}). \emph{P1 is confirmed}: B1 passes 63.6\%
+and H0 57.6\%, a gap of $+6.0$ pp [$+1.7$, $+10.6$] (Holm $p=0.032$). The gap replicates on
+unseen tasks at about half its pilot size; the pilot's $+12.0$ lies above the held-out
+interval, although the pilot's own interval [$+4.7$, $+19.3$] contains $+6.0$. \emph{P2, P3 and
+P4 are not confirmed}, and none is reversed. Both clarification conditions sit slightly
+below H0: H3$-$H0 is $-1.2$ pp [$-5.7$, $+3.2$] and H2$-$H0 is $-0.3$ pp [$-3.3$, $+2.7$].
+These intervals bound the recovery. Gains above $+3.2$ pp for targeted and $+2.7$ pp for
+generic clarification are unlikely, roughly half of the 6.0-pp gap, and
+recovering the whole gap is unlikely for both; at the Holm level the upper limits are $+3.9$
+and $+2.7$ pp. Smaller recoveries of a few points are not excluded, so this is a bound, not
+evidence of no effect. The answers effect is the least constrained: H3$-$H3$^-$ is $+2.4$ pp
+[$-1.8$, $+6.8$], close to the pilot's $+2.3$, and an effect of up to 6.8 pp remains possible.
+The observed half-widths, 3.0--4.4 pp, are close to the planned 3.4--4.2 pp. The descriptive
+recovery fractions are negative (H2 $-0.056$, H3 $-0.204$, H3$^-$ $-0.611$), and the
+exploratory H3$-$H2 is $-0.9$ pp [$-5.3$, $+3.3$]. Clarification adds interaction without
+adding accuracy: H2 asks 2.87 questions in 7.11 turns and H3 2.52 questions in 5.17, against
+4.94 turns for H0. By omitted category (descriptive, final-workspace scoring, no intervals), on
+the 161 tasks with constraints (all 154 BigCodeBench and 7 HumanEval+ tasks) H3 passes 42.0\%
+and H3$^-$ 42.7\%, against 48.9\% for H0 and 57.1\% for B1. The deficit is shared by H3$^-$,
+which never sees the answers. On the 46 error-behaviour tasks H3 passes 42.7\% against 31.9\%
+for H0 (B1 51.4\%).
+
+\textbf{Sensitivity.} Scoring capped units on their final workspace, the pilot's rule, raises
+each condition by 0.3--0.8 pp (24 of the 588 capped units pass) and gives the same four
+decisions: B1$-$H0 $+5.6$ pp [$+1.2$, $+10.1$] (Holm $p=0.044$), H3$-$H0 $-1.7$ [$-6.0$,
+$+2.7$], H2$-$H0 $-0.4$ [$-3.4$, $+2.6$] and H3$-$H3$^-$ $+2.2$ [$-2.0$, $+6.6$]
+(\path{confirmatory_final_workspace.md}).
+
+\textbf{Deviations and disclosures.} (i) The analysis script committed with the
+preregistration scored capped units on their final workspace, contrary to the
+preregistration's failure rule. A paper review found the discrepancy. The decision that the
+preregistration governs, with the original rule kept as the sensitivity analysis above, was
+recorded in the project's issue
+tracker\footnote{\url{https://github.com/wish-driven-rsi/wish-driven-rsi/issues/63\#issuecomment-7434160509}}
+before any held-out statistic was computed, and the script was then fixed. (ii) While
+monitoring the run, the operator saw one partial running pass count in the shard logs (H3$^-$,
+a partial 319/600 in shard 2). No contrast, interval or other condition's held-out pass rate
+was seen before the analysis. (iii) The held-out set is held out from every v2 fit and from
+the pilot, but it is not fresh to the project: of its 300 tasks, 58 were v1 held-out, 112 v1
+detector-train and 52 v1 evolution tasks (never used), and 78 were not in the v1 build. A
+v1-era detector saw 112 of these wishes; the frozen v2 detector did not, and no generator was
+trained on any of them. No task was excluded and no unit was re-run. The run took 4.78
+GPU-hours on one A100-SXM4-40GB (4.67 h in three shards), and the Colab compute-unit balance
+fell from 176.69 to 129.61, so it used 47.1 units. It processed 43{,}780{,}220 tokens, at \$0
+paid API.
 
 
 \subsection{What the v2 fixes changed}
@@ -783,12 +915,13 @@ cannot help.
 \section{Limitations}
 \label{sec:limitations}
 
-\textbf{Pilot size and power.} The pilot uses the 100-task development split; the 300 held-out
-tasks have not been run. It has one seed base and three samples per condition, and the
-intervals describe task-level uncertainty only, not model-seed or session variance. A 12-point
-gap is detectable, but the loop contrasts have intervals 9--15 pp wide, so the clarification
-null is a statement about resolution, not evidence of no effect. The HumanEval+ (12 tasks) and
-error-behaviour (10 tasks) subsets are exploratory.
+\textbf{Size and power.} The held-out evaluation has 300 tasks, one generator seed and three
+samples per condition, and its intervals describe task-level uncertainty only, not model-seed
+or session variance. It bounds clarification gains at about 3 pp but cannot exclude smaller
+ones, and the answers contrast (P4) still allows up to 6.8 pp. The 100-task pilot is
+development evidence: its loop contrasts have intervals 9--15 pp wide, and its HumanEval+ (12
+tasks) and error-behaviour (10 tasks) subsets are exploratory. Only B1, H0, H2, H3 and H3$^-$
+were run on held-out tasks; the H1, H4, B2 and B3 results are pilot-only.
 
 \textbf{Confounded H3 contrasts.} Only H3 receives the self-check-and-repair call, so H3 against H3$^-$ and H3 against H2 each differ in more than the factor named, and the preregistered held-out contrast H3$-$H3$^-$ (P4) inherits the same confound; this is a caveat on interpretation, not a change to the plan.
 
@@ -797,12 +930,11 @@ parser, the train split, the smoothed wishes and the detector changed together, 
 are independent samples. Reading the v1 harms as termination artifacts is an interpretation
 consistent with where the changes occur, not a per-fix attribution. Split version 2 also moves
 tasks between splits: the v2 held-out set shares only 58 of its 300 tasks with the v1
-held-out set, and 106 v1 held-out tasks are v2 train tasks. The final evaluation must
-therefore use the v2 held-out split and the v2 detector. That split is held out from every v2
-fit but is not fresh to the project: of its 300 tasks, 112 were v1 detector-train and 52 v1
-evolution tasks (78 were not in the v1 build, and none were pilot tasks).
+held-out set, and 106 v1 held-out tasks are v2 train tasks, so the held-out evaluation uses the
+v2 split and the v2 detector. That split is held out from every v2 fit but is not fresh to the
+project (Section~\ref{sec:heldout}).
 
-\textbf{One session, transport and GPU.} All units come from one A100-SXM4-40GB session with
+\textbf{Sessions, transport and GPU.} Each run comes from one A100-SXM4-40GB session with
 vLLM 0.34.0, a 16{,}384-token context and the JSON text protocol, because native tool calls
 were unavailable on that build. The text protocol has its own failure modes, such as the JSON
 escaping and truncation failures on BigCodeBench/1097 (Section~\ref{sec:failures}). Results may
@@ -811,8 +943,8 @@ sessions.
 
 \textbf{Compute and budget.} The timed notebook steps used 3.654 GPU-hours on one
 A100-SXM4-40GB (3.503 h in the pilot shards) and \$0 paid API. The run report's wall-clock
-line (0.06 h) is a known reporting bug; \path{gpu_time.json} is the timing record. The pilot is
-a measured development run, not the final evaluation.
+line (0.06 h) is a known reporting bug; \path{gpu_time.json} is the timing record. The
+held-out run used 4.78 GPU-hours and 47.1 Colab compute units (Section~\ref{sec:heldout}).
 
 \textbf{Benchmark composition and the BigCodeBench residual.} BigCodeBench supplies 54 of the
 100 pilot tasks and, under v2, every pilot task with constraints. HumanEval+ (12) and MBPP+
@@ -859,12 +991,13 @@ recovery as a descriptive normalization, not a precise effect size.
 
 \section{Conclusion and future work}
 
-The v2 pilot supports one claim: the specification gap is real, 12.0 points [$+4.7$,
-$+19.3$] on 100 development tasks, and concentrated in BigCodeBench and HumanEval+. It
-supports no recovery claim. Targeted clarification, generic clarification, acceptance tests
-first, sibling-function context and extra samples all land within a few points of the plain
-wish loop, with intervals too wide to rule out either small harms or recovery of about half
-the gap. An exploratory audit of the dialogues (Section~\ref{sec:why}) is consistent with a
+The preregistered held-out evaluation supports one claim: the specification gap is real,
+$+6.0$ points [$+1.7$, $+10.6$] on 300 unseen tasks (Holm $p=0.032$), about half the
+development pilot's $+12.0$. It supports no recovery claim. Neither targeted nor generic
+clarification is confirmed, both point estimates are slightly negative, and gains above
+about 3 points, roughly half the gap, are unlikely; whether the answers themselves help (P4)
+remains open, with an interval from $-1.8$ to $+6.8$ points. On the pilot, acceptance tests first, sibling-function
+context and extra samples also landed within a few points of the plain wish loop. An exploratory audit of the dialogues (Section~\ref{sec:why}) is consistent with a
 narrow channel rather than a failure of asking as such: the deleted fields often add little
 beyond the stub and visible tests, most stakeholder answers carry no detected missing content,
 and the agent seldom carries answer literals into its code. The earlier v1 measurement's significant harms and its targeted-over-generic
@@ -872,10 +1005,10 @@ advantage do not survive the v2 fixes; they coincided with early terminations th
 and we no longer claim them. The detector's ranking is mostly source identity, with weak
 within-source signal (AUROC 0.62--0.66), so per-wish silence detection remains open.
 
-The pilot is a development split; the final evaluation on the 300 v2 held-out tasks has not
-been run. That evaluation should use multiple seeds and sessions and enough tasks to resolve
-differences of a few points. The full study should also add the L2$_c$ single-field
-conditions with examples truly removed from BigCodeBench's visible tests, enlarge the
+Resolving recoveries of a few points would need more tasks or samples than the 300-task,
+one-seed held-out run, and more seeds and sessions to cover model variance. A full study
+should also add a control that asks random or fixed template questions in H3's format, to
+isolate the detector's targeting, and the L2$_c$ single-field conditions with examples truly removed from BigCodeBench's visible tests, enlarge the
 error-behaviour sample, constrain the stakeholder to answer by quoting the specification, and
 test H5. Until then the defensible statement is that the specification gap is measurable and
 that none of the tested elicitation strategies has yet been shown to close it.
@@ -883,7 +1016,15 @@ that none of the tested elicitation strategies has yet been shown to close it.
 \section{Reproducibility and artifact map}
 \label{sec:reproduce}
 
-All main-result numbers in this report come from the v2 run under
+The held-out numbers come from \path{results/runs/r4-heldout/}: \path{confirmatory.json} and
+\path{confirmatory.md} (the preregistered analysis, \texttt{python -m
+wishrec.analysis.heldout\_confirmatory}), \path{confirmatory_final_workspace.md} (the
+sensitivity analysis), \path{summary.json}, \path{report.md}, \path{results.jsonl} and
+\path{units/} (4{,}500 unit records and traces), \path{smoothing/} (the 300 held-out wishes, 6
+fallbacks), \path{gpu_time.json}, \path{manifest.json} (which records the preregistration and
+detector hashes) and \path{analysis/nosolution_causes.md}. The run is
+\path{notebooks/colab_a100_r4_heldout.ipynb}, and the preregistration is
+\path{docs/preregistration-heldout.md}. All development-pilot numbers come from the v2 run under
 \path{results/runs/r3-pilot/}:
 
 \begin{itemize}
