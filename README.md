@@ -140,6 +140,14 @@ step; R2b's 2.902 h counted the shards only, see `gpu_time.json`), has its own n
 version, serving flags and sampling as R2b. Its operator steps are in the
 [r3 (v2) run](COLAB.md#r3-v2-run) section of `COLAB.md`.
 
+The final held-out evaluation, `r4-heldout`, is preregistered in
+[`docs/preregistration-heldout.md`](docs/preregistration-heldout.md). It runs from
+[`notebooks/colab_a100_r4_heldout.ipynb`](notebooks/colab_a100_r4_heldout.ipynb) through
+the guarded `runner final` subcommand: 300 tasks × 5 conditions × 3 samples, with the
+frozen v2 detector. Its operator steps are in the
+[Held-out evaluation (r4)](COLAB.md#held-out-evaluation-r4) section of `COLAB.md`, and it
+has not been run yet.
+
 The committed primary run is [`results/runs/r3-pilot/`](results/runs/r3-pilot/) (smoke check
 in [`results/runs/r3-smoke/`](results/runs/r3-smoke/)); the earlier v1 run is
 [`results/runs/r2b-pilot/`](results/runs/r2b-pilot/). Each holds the 2,700 unit
@@ -230,7 +238,7 @@ point like the turn cap (`context_cap_hit`) and is scored on its final workspace
 src/wishrec/            level builder, parser, datasets, artifacts
 src/wishrec/harness/    ReAct loop, tools, conditions, stakeholder, vLLM client, runner
 src/wishrec/detector/   frozen encoder, linear head, calibration, policy, evaluation
-notebooks/              clean R2b and r3 notebooks, short Colab runbook
+notebooks/              clean R2b, r3 and r4 (held-out) notebooks, short Colab runbook
 results/                levels (v1, v2), detectors, r3 and R2b runs, analyses, dry runs
 paper/milestone/        accepted final milestone; submitted/ preserved byte-identically
 paper/main.pdf          extended measured report

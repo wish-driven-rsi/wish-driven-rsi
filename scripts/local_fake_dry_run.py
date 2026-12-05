@@ -18,6 +18,16 @@ Qwen3-Embedding encoder (CPU; download/cache only, no GPU):
 For the r3 (v2) path add ``--levels results/levels-v2 --run-id r3-local-dry-run
 --samples 3 --output-dir .local-dry-run-r3``.
 
+``--heldout`` dry-runs the preregistered r4 path instead (``docs/preregistration-heldout.md``,
+``notebooks/colab_a100_r4_heldout.ipynb``) on ``--tasks`` held-out HumanEval+/MBPP+ tasks:
+held-out smoothing behind the preregistration, the frozen v2 detector (no refit),
+``run_final`` with the five preregistered conditions and seed, the report and the frozen
+confirmatory analysis.  The fake endpoint writes a constant stub, so every pass rate is 0 by
+construction; this is the plumbing check the preregistration allows, not a result:
+
+    PYTHONPATH=src .venv/bin/python scripts/local_fake_dry_run.py --heldout \
+        --levels results/levels-v2 --samples 3 --output-dir .local-dry-run-r4
+
 No GPU, paid API, vLLM server or Colab runtime is used, and nothing is written outside
 ``--output-dir`` (plus the gitignored encoder embedding cache).  The vLLM/Colab path itself
 still has to be verified by the operator; see ``COLAB.md``.
@@ -40,15 +50,24 @@ SRC = REPO_ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from wishrec.analysis.heldout_confirmatory import analyse  # noqa: E402
 from wishrec.detector.train import train_detector  # noqa: E402
 from wishrec.harness.bootstrap import build_bootstrap, render_markdown  # noqa: E402
 from wishrec.harness.conditions import resolve_conditions  # noqa: E402
-from wishrec.harness.config import EndpointConfig  # noqa: E402
+from wishrec.harness.config import EndpointConfig, sha256_file  # noqa: E402
 from wishrec.harness.endpoint_check import check_endpoint  # noqa: E402
+from wishrec.harness.heldout import (  # noqa: E402
+    DEFAULT_PREREGISTRATION,
+    FROZEN_DETECTOR,
+    HELDOUT_CONDITIONS,
+    HELDOUT_RUN_ID,
+    HELDOUT_SEED,
+    check_preregistration,
+)
 from wishrec.harness.llm import LLMClient  # noqa: E402
 from wishrec.harness.models import LevelsSource, Task, load_tasks, resolve_levels  # noqa: E402
 from wishrec.harness.report import build_report, render_report  # noqa: E402
-from wishrec.harness.runner import run_units  # noqa: E402
+from wishrec.harness.runner import run_final, run_units  # noqa: E402
 from wishrec.harness.smoothing import smooth_tasks  # noqa: E402
 from wishrec.materialize import read_records, verify_derived  # noqa: E402
 
@@ -215,9 +234,9 @@ class FakeEndpoint:
         return f"http://127.0.0.1:{self._server.server_port}/v1"
 
 
-def _pilot_tasks(limit: int, levels: LevelsSource) -> list[Task]:
+def _pilot_tasks(limit: int, levels: LevelsSource, *, split: str = "pilot") -> list[Task]:
     tasks = load_tasks(
-        split="pilot",
+        split=split,
         tasks_path=levels.tasks_path,
         derived_root=levels.derived_root,
         require_derived=True,
@@ -227,8 +246,115 @@ def _pilot_tasks(limit: int, levels: LevelsSource) -> list[Task]:
     simple = [task for task in tasks if task.source in ("humanevalplus", "mbppplus")]
     chosen = (simple + [task for task in tasks if task not in simple])[:limit]
     if len(chosen) < limit:
-        raise SystemExit(f"pilot split has only {len(chosen)} tasks")
+        raise SystemExit(f"{split} split has only {len(chosen)} tasks")
     return chosen
+
+
+def _heldout_dry_run(args: argparse.Namespace, levels: LevelsSource, config: EndpointConfig) -> int:
+    """Stages 2-6 of the preregistered held-out path, against the running fake endpoint."""
+    out = args.output_dir
+    tasks = _pilot_tasks(args.tasks, levels, split="heldout")
+    levels_sha256 = sha256_file(levels.tasks_path)
+    detector_sha256 = sha256_file(FROZEN_DETECTOR)
+    identity = check_preregistration(
+        args.preregistration,
+        run_id=HELDOUT_RUN_ID,
+        levels_sha256=levels_sha256,
+        detector_sha256=detector_sha256,
+    )
+    print(f"preregistration {args.preregistration}: sha256 {identity['sha256']}")
+
+    print(f"== 2. held-out smoothing ({len(tasks)} tasks, behind the preregistration)")
+    artifact = smooth_tasks(
+        tasks,
+        LLMClient(config, temperature=0.0),
+        out / "smoothing",
+        workers=args.smoothing_workers,
+        levels=levels,
+        preregistration=identity,
+    )
+    print(f"smoothing records: {len(artifact.records)} (splits {artifact.splits})")
+
+    print(f"== 3. frozen detector (no refit): {FROZEN_DETECTOR} sha256 {detector_sha256}")
+
+    conditions = resolve_conditions(list(HELDOUT_CONDITIONS))
+    print(
+        f"== 4. runner final: {len(tasks)} held-out tasks x {len(conditions)} conditions x "
+        f"{args.samples} samples, seed {HELDOUT_SEED} ({args.shards} shards): "
+        f"{[task.key for task in tasks]}"
+    )
+    run_dir = out / "run"
+    for shard in range(args.shards):
+        result = run_final(
+            tasks=tasks,
+            conditions=conditions,
+            run_id=HELDOUT_RUN_ID,
+            output_dir=run_dir,
+            preregistration=args.preregistration,
+            detector_path=FROZEN_DETECTOR,
+            detector_sha256=detector_sha256,
+            smoothing_path=out / "smoothing" / "wishes.jsonl",
+            levels=levels,
+            samples=args.samples,
+            seed=HELDOUT_SEED,
+            workers=args.workers,
+            shard=shard,
+            shards=args.shards,
+            progress=lambda _message: None,
+        )
+        print(
+            f"   shard {shard + 1}/{args.shards}: units {result['summary']['units']}/"
+            f"{result['summary']['planned_units']} status={result['manifest']['status']}"
+        )
+    manifest = result["manifest"]
+    print(
+        f"manifest: preregistration {manifest['config']['preregistration']['sha256']}, "
+        f"detector file {manifest['detector_file_sha256']}, split {manifest['config']['split']}"
+    )
+    try:
+        run_final(
+            tasks=tasks,
+            conditions=conditions,
+            run_id=HELDOUT_RUN_ID,
+            output_dir=run_dir,
+            preregistration=args.preregistration,
+            detector_path=FROZEN_DETECTOR,
+            detector_sha256=detector_sha256,
+            smoothing_path=out / "smoothing" / "wishes.jsonl",
+            levels=levels,
+            samples=args.samples,
+            force=True,
+            progress=lambda _message: None,
+        )
+    except RuntimeError as exc:
+        print(f"--force on the existing run is refused: {str(exc)[:80]}...")
+    else:
+        raise SystemExit("runner final accepted --force on an existing held-out run")
+
+    print("== 5. aggregate report")
+    summary = build_report([run_dir], tasks_path=levels.tasks_path)
+    (run_dir / "summary.json").write_text(
+        json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    (run_dir / "report.md").write_text(render_report(summary), encoding="utf-8")
+    print(
+        f"units {summary['completed_units']}/{summary['expected_units']}, "
+        f"held-out tasks {summary['heldout_tasks_used']}"
+    )
+
+    print("== 6. preregistered confirmatory analysis")
+    analysis = analyse(
+        run_dir / "results.jsonl", expected_tasks=len(tasks), expected_samples=args.samples
+    )
+    (run_dir / "confirmatory.json").write_text(
+        json.dumps(analysis, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print({item["name"]: item["decision"] for item in analysis["primary"]})
+    if not summary["complete"] or summary["heldout_tasks_used"] != len(tasks):
+        print("ERROR: the held-out dry run is incomplete")
+        return 1
+    print("OK: the preregistered held-out path completed with the fake endpoint; no GPU was used")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -258,6 +384,17 @@ def main(argv: list[str] | None = None) -> int:
         "--skip-detector",
         action="store_true",
         help="reuse the committed R1 detector instead of the real CPU refit",
+    )
+    parser.add_argument(
+        "--heldout",
+        action="store_true",
+        help="dry-run the preregistered held-out path (runner final) instead of the pilot",
+    )
+    parser.add_argument(
+        "--preregistration",
+        type=Path,
+        default=REPO_ROOT / DEFAULT_PREREGISTRATION,
+        help="preregistration for --heldout (default: docs/preregistration-heldout.md)",
     )
     parser.add_argument(
         "--tool-mode",
@@ -309,6 +446,12 @@ def main(argv: list[str] | None = None) -> int:
             f"selected: {probe['selected_transport']}"
         )
         print(f"dry-run harness transport: {args.tool_mode}")
+
+        if args.heldout:
+            code = _heldout_dry_run(args, levels, config)
+            print(f"local fake-endpoint held-out dry run finished in {time.time() - started:.1f}s")
+            print(f"artifacts: {out}")
+            return code
 
         print("== 2. L3 smoothing (500 train + 100 pilot)")
         smoothing_tasks = [
