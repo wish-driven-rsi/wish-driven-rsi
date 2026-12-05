@@ -16,6 +16,7 @@ from wishrec.harness.conditions import CONDITION_ORDER
 ROOT = Path(__file__).resolve().parents[1]
 V2 = ROOT / "results" / "runs" / "r3-pilot" / "bootstrap.json"
 V1 = ROOT / "results" / "runs" / "r2b-pilot" / "bootstrap.json"
+HELDOUT = ROOT / "results" / "runs" / "r4-heldout" / "confirmatory.json"
 
 
 def _passed(task: int, sample: int, c_index: int) -> bool:
@@ -161,11 +162,24 @@ def test_cli_writes_reproducible_pdfs(tmp_path: Path) -> None:
         out = tmp_path / name
         assert (
             figures.main(
-                ["--v2-bootstrap", str(V2), "--v1-bootstrap", str(V1), "--output-dir", str(out)]
+                [
+                    "--v2-bootstrap",
+                    str(V2),
+                    "--v1-bootstrap",
+                    str(V1),
+                    "--confirmatory",
+                    str(HELDOUT),
+                    "--output-dir",
+                    str(out),
+                ]
             )
             == 0
         )
-        written = [out / figures.CONDITIONS_FIGURE, out / figures.CONTRASTS_FIGURE]
+        written = [
+            out / figures.CONDITIONS_FIGURE,
+            out / figures.CONTRASTS_FIGURE,
+            out / figures.HELDOUT_FIGURE,
+        ]
         for path in written:
             assert path.read_bytes().startswith(b"%PDF")
         outputs.append([path.read_bytes() for path in written])
@@ -202,3 +216,99 @@ def test_contrast_rows_leave_a_gap_after_the_h0_block() -> None:
     steps = [round(a - b, 6) for a, b in pairwise(rows)]
     gap = [item.name for item in contrasts].index("H3-H2")
     assert steps == [1.5 if index == gap - 1 else 1.0 for index in range(len(steps))]
+
+
+def _write_confirmatory(directory: Path, **overrides: object) -> Path:
+    """Write a minimal confirmatory.json beside a results file whose hash it records."""
+    directory.mkdir(parents=True, exist_ok=True)
+    results = directory / "results.jsonl"
+    results.write_text('{"condition": "H0"}\n', encoding="utf-8")
+    primary = [
+        {
+            "name": name,
+            "a": name.split("-")[0],
+            "b": name.split("-")[1],
+            "difference": d,
+            "ci_low": lo,
+            "ci_high": hi,
+        }
+        for name, d, lo, hi in (
+            ("B1-H0", 0.06, 0.017, 0.106),
+            ("H3-H0", -0.012, -0.057, 0.032),
+            ("H2-H0", -0.003, -0.033, 0.027),
+            ("H3-DISCARD", 0.024, -0.018, 0.068),
+        )
+    ]
+    payload: dict[str, object] = {
+        "alpha": 0.05,
+        "cap_rule": "preregistered",
+        "primary": primary,
+        "results": "results/runs/x/results.jsonl",
+        "results_sha256": figures.sha256_file(results),
+    }
+    payload.update(overrides)
+    path = directory / "confirmatory.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def test_negate_contrast_flips_direction_and_limits() -> None:
+    recorded = figures.ContrastEstimate("DISCARD-H3", "DISCARD", "H3", -0.02, -0.09, 0.05, False)
+    flipped = figures.negate_contrast(recorded)
+    assert (flipped.name, flipped.a, flipped.b) == ("H3-DISCARD", "H3", "DISCARD")
+    assert (flipped.difference, flipped.ci_low, flipped.ci_high) == (0.02, -0.05, 0.09)
+    assert figures.negate_contrast(flipped) == recorded
+
+
+def test_pilot_primary_contrasts_use_the_preregistered_direction() -> None:
+    pilot = figures.pilot_primary_contrasts(V2)
+    assert [item.name for item in pilot] == list(figures.PRIMARY_ORDER)
+    recorded = {item.name: item for item in figures.contrast_estimates(V2, order=("DISCARD-H3",))}
+    answers = pilot[-1]
+    assert answers.difference == -recorded["DISCARD-H3"].difference
+    assert (answers.ci_low, answers.ci_high) == (
+        -recorded["DISCARD-H3"].ci_high,
+        -recorded["DISCARD-H3"].ci_low,
+    )
+
+
+def test_heldout_primary_contrasts_read_the_committed_analysis() -> None:
+    heldout = figures.heldout_primary_contrasts(HELDOUT)
+    recorded = json.loads(HELDOUT.read_text(encoding="utf-8"))
+    by_name = {item["name"]: item for item in recorded["primary"]}
+    assert [item.name for item in heldout] == list(figures.PRIMARY_ORDER)
+    for item in heldout:
+        assert item.difference == by_name[item.name]["difference"]
+        assert item.excludes_zero == (by_name[item.name]["decision"] == "confirmed")
+    labels = figures.primary_labels(heldout)
+    assert labels[0] == "P1  B1 \N{MINUS SIGN} H0"
+    assert labels[-1] == "P4  H3 \N{MINUS SIGN} H3$^{-}$"
+
+
+def test_heldout_primary_contrasts_reject_bad_artifacts(tmp_path: Path) -> None:
+    good = _write_confirmatory(tmp_path / "good")
+    assert len(figures.heldout_primary_contrasts(good)) == 4
+    with pytest.raises(ValueError, match="cap rule"):
+        figures.heldout_primary_contrasts(
+            _write_confirmatory(tmp_path / "cap", cap_rule="final_workspace")
+        )
+    with pytest.raises(ValueError, match="alpha"):
+        figures.heldout_primary_contrasts(_write_confirmatory(tmp_path / "alpha", alpha=0.1))
+    with pytest.raises(ValueError, match="sha256"):
+        figures.heldout_primary_contrasts(
+            _write_confirmatory(tmp_path / "hash", results_sha256="0" * 64)
+        )
+    with pytest.raises(ValueError, match="not recorded"):
+        figures.heldout_primary_contrasts(_write_confirmatory(tmp_path / "few", primary=[]))
+    bare = tmp_path / "bare.json"
+    bare.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing"):
+        figures.heldout_primary_contrasts(bare)
+
+
+def test_plot_contrasts_requires_one_label_per_row(tmp_path: Path) -> None:
+    pilot = figures.pilot_primary_contrasts(V2)
+    with pytest.raises(ValueError, match="label"):
+        figures.plot_contrasts(
+            pilot, pilot, tmp_path / "x.pdf", runs=("pilot", "heldout"), labels=["only one"]
+        )

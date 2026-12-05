@@ -1,6 +1,6 @@
 """Paper figures generated from the committed pilot bootstrap artifacts.
 
-Two vector PDFs are written for ``paper/main.tex``:
+Three vector PDFs are written for ``paper/main.tex``:
 
 ``pass_at_1_r3.pdf`` (Figure 1)
     pass@1 for each of the nine conditions of the v2 run (``results/runs/r3-pilot``) with a
@@ -20,6 +20,15 @@ Two vector PDFs are written for ``paper/main.tex``:
     interval, plus each run's difference and 95% interval printed in value columns (the
     figure replaces the paper's former contrast table).  Filled markers and bold values
     mean the interval excludes zero.
+
+``contrasts_heldout.pdf`` (Figure 3)
+    the four preregistered primary contrasts P1-P4 (``B1-H0``, ``H3-H0``, ``H2-H0`` and
+    ``H3-DISCARD``) on the 100 development-pilot tasks (r3 ``bootstrap.json``) above the same
+    contrasts on the 300 held-out tasks (r4 ``confirmatory.json``, preregistered cap rule),
+    in the same forest-plot layout.  The pilot recorded the answers contrast as
+    ``DISCARD-H3``; it is negated (difference and both interval limits) into the
+    preregistered direction ``H3-DISCARD``, which is exact for percentile intervals over a
+    shared resample matrix.
 
 Every plotted number is read from (or recomputed and checked against) a committed artifact;
 nothing is typed by hand.  Fonts are STIX (a Times clone that ships with matplotlib, so the
@@ -53,11 +62,13 @@ if TYPE_CHECKING:
 #: Default inputs and output directory, relative to the repository root.
 DEFAULT_V2_BOOTSTRAP = Path("results/runs/r3-pilot/bootstrap.json")
 DEFAULT_V1_BOOTSTRAP = Path("results/runs/r2b-pilot/bootstrap.json")
+DEFAULT_CONFIRMATORY = Path("results/runs/r4-heldout/confirmatory.json")
 DEFAULT_OUTPUT_DIR = Path("paper/figures")
 
 #: Output file names.
 CONDITIONS_FIGURE = "pass_at_1_r3.pdf"
 CONTRASTS_FIGURE = "contrasts_v1_v2.pdf"
+HELDOUT_FIGURE = "contrasts_heldout.pdf"
 # The figures label every interval "95%"; artifacts must use this two-sided alpha.
 FIGURE_ALPHA = 0.05
 
@@ -99,6 +110,12 @@ CONTRAST_ORDER: tuple[str, ...] = (
     "DISCARD-H3",
 )
 
+#: Figure 3 rows: the preregistered primary family in its P1-P4 order.
+PRIMARY_ORDER: tuple[str, ...] = ("B1-H0", "H3-H0", "H2-H0", "H3-DISCARD")
+
+#: Cap rule the primary held-out analysis must use (preregistration section 5).
+PRIMARY_CAP_RULE = "preregistered"
+
 #: Okabe-Ito colour-blind-safe palette.
 OKABE_ITO: Mapping[str, str] = {
     "black": "#000000",
@@ -119,14 +136,21 @@ GROUP_STYLE: Mapping[str, tuple[str, str]] = {
     "baseline": (OKABE_ITO["green"], "^"),
 }
 
-#: Colour and marker per run in Figure 2.
+#: Colour and marker per run in Figures 2 and 3.
 RUN_STYLE: Mapping[str, tuple[str, str]] = {
     "v1": (OKABE_ITO["vermilion"], "s"),
     "v2": (OKABE_ITO["blue"], "o"),
+    "pilot": (OKABE_ITO["grey"], "s"),
+    "heldout": (OKABE_ITO["blue"], "o"),
 }
 
-#: Column headings for the runs in Figure 2 (squares for v1, circles for v2).
-RUN_LABELS: Mapping[str, str] = {"v1": "v1 (R2b), squares", "v2": "v2 (r3), circles"}
+#: Column headings for the runs in Figures 2 and 3.
+RUN_LABELS: Mapping[str, str] = {
+    "v1": "v1 (R2b), squares",
+    "v2": "v2 (r3), circles",
+    "pilot": "pilot, 100 tasks",
+    "heldout": "held-out, 300 tasks",
+}
 
 #: NeurIPS 2019 text width in inches; Figure 2 spans it.
 TEXT_WIDTH_IN = 5.5
@@ -310,6 +334,92 @@ def contrast_estimates(
     ]
 
 
+def negate_contrast(contrast: ContrastEstimate) -> ContrastEstimate:
+    """Return ``b - a`` from a recorded ``a - b``: negate the difference and swap the limits."""
+    return ContrastEstimate(
+        name=f"{contrast.b}-{contrast.a}",
+        a=contrast.b,
+        b=contrast.a,
+        difference=-contrast.difference,
+        ci_low=-contrast.ci_high,
+        ci_high=-contrast.ci_low,
+        excludes_zero=contrast.excludes_zero,
+    )
+
+
+def pilot_primary_contrasts(bootstrap_path: Path) -> list[ContrastEstimate]:
+    """Read the pilot's estimates of the P1-P4 contrasts in :data:`PRIMARY_ORDER`.
+
+    A contrast recorded only in the opposite direction (the pilot's ``DISCARD-H3``) is
+    negated with :func:`negate_contrast`.
+    """
+    payload = load_bootstrap(bootstrap_path)
+    recorded = {str(item["name"]) for item in payload["contrasts"]}
+    estimates: list[ContrastEstimate] = []
+    for name in PRIMARY_ORDER:
+        a, b = name.split("-")
+        if name in recorded:
+            estimates.extend(contrast_estimates(bootstrap_path, order=(name,)))
+        elif f"{b}-{a}" in recorded:
+            reverse = contrast_estimates(bootstrap_path, order=(f"{b}-{a}",))[0]
+            estimates.append(negate_contrast(reverse))
+        else:
+            raise ValueError(
+                f"{bootstrap_path}: contrast {name} is not recorded in either direction"
+            )
+    return estimates
+
+
+def heldout_primary_contrasts(confirmatory_path: Path) -> list[ContrastEstimate]:
+    """Read the held-out P1-P4 estimates from ``confirmatory.json`` in :data:`PRIMARY_ORDER`.
+
+    The artifact must use the preregistered cap rule and a 95% interval, and the unit table
+    beside it must still hash to the recorded ``results_sha256``.
+    """
+    path = Path(confirmatory_path)
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"{path}: cannot read confirmatory artifact") from exc
+    if not isinstance(payload, dict):
+        raise ValueError(f"{path}: confirmatory artifact must be a JSON object")
+    for key in ("alpha", "cap_rule", "primary", "results", "results_sha256"):
+        if key not in payload:
+            raise ValueError(f"{path}: missing {key!r}")
+    if not math.isclose(float(payload["alpha"]), FIGURE_ALPHA):
+        raise ValueError(f"{path}: alpha {payload['alpha']} != {FIGURE_ALPHA}")
+    if payload["cap_rule"] != PRIMARY_CAP_RULE:
+        raise ValueError(f"{path}: cap rule {payload['cap_rule']!r} is not {PRIMARY_CAP_RULE!r}")
+    results = path.parent / Path(str(payload["results"])).name
+    if not results.is_file() or sha256_file(results) != payload["results_sha256"]:
+        raise ValueError(f"{results}: sha256 does not match {path}")
+    by_name = {str(item["name"]): item for item in payload["primary"]}
+    missing = [name for name in PRIMARY_ORDER if name not in by_name]
+    if missing:
+        raise ValueError(f"{path}: primary contrasts {missing} are not recorded")
+    estimates: list[ContrastEstimate] = []
+    for name in PRIMARY_ORDER:
+        item = by_name[name]
+        low, high = float(item["ci_low"]), float(item["ci_high"])
+        estimates.append(
+            ContrastEstimate(
+                name=name,
+                a=str(item["a"]),
+                b=str(item["b"]),
+                difference=float(item["difference"]),
+                ci_low=low,
+                ci_high=high,
+                excludes_zero=low > 0.0 or high < 0.0,
+            )
+        )
+    return estimates
+
+
+def primary_labels(contrasts: Sequence[ContrastEstimate]) -> list[str]:
+    """Return Figure 3 row labels: the preregistered id (P1-P4) and the contrast."""
+    return [f"P{index}  {contrast_label(item)}" for index, item in enumerate(contrasts, 1)]
+
+
 def _save(figure: Figure, path: Path) -> None:
     """Write ``figure`` as a reproducible vector PDF (no creation date)."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -434,13 +544,18 @@ def plot_contrasts(
     v1: Sequence[ContrastEstimate],
     v2: Sequence[ContrastEstimate],
     path: Path,
+    *,
+    runs: tuple[str, str] = ("v1", "v2"),
+    labels: Sequence[str] | None = None,
+    height: float = 1.8,
 ) -> Path:
-    """Draw Figure 2: a forest plot of the v1 and v2 paired contrasts (pp) with their values.
+    """Draw a forest plot of two runs' paired contrasts (pp) with their values.
 
-    Each contrast has one row: the v1 interval above the v2 interval on the left, and the
-    recorded difference and interval of each run as text columns on the right, so the
-    figure carries every number of the bootstrap artifacts.  Filled markers and bold
-    values mark intervals that exclude zero.
+    Each contrast has one row: the first run's interval above the second run's on the left,
+    and the recorded difference and interval of each run as text columns on the right, so
+    the figure carries every plotted number.  Filled markers and bold values mark intervals
+    that exclude zero.  Figure 2 uses the defaults (v1 above v2); Figure 3 passes
+    ``runs=("pilot", "heldout")``, P1-P4 row ``labels`` and a smaller ``height``.
     """
     import matplotlib
 
@@ -448,7 +563,11 @@ def plot_contrasts(
     from matplotlib import pyplot as plt
 
     if [item.name for item in v1] != [item.name for item in v2]:
-        raise ValueError("v1 and v2 contrasts must list the same names in the same order")
+        raise ValueError("both runs' contrasts must list the same names in the same order")
+    tick_labels = list(labels) if labels is not None else [contrast_label(i) for i in v2]
+    if len(tick_labels) != len(v2):
+        raise ValueError("one label per contrast is required")
+    first, second = runs
 
     rows = contrast_rows(v2)
     offset = 0.17
@@ -458,12 +577,12 @@ def plot_contrasts(
         figure, (axis, table) = plt.subplots(
             1,
             2,
-            figsize=(TEXT_WIDTH_IN, 1.8),
+            figsize=(TEXT_WIDTH_IN, height),
             layout="constrained",
             gridspec_kw={"width_ratios": (1.25, 1.0), "wspace": 0.0},
         )
         axis.axvline(0.0, color=OKABE_ITO["grey"], linewidth=0.7, zorder=0)
-        for run, items, shift in (("v1", v1, offset), ("v2", v2, -offset)):
+        for run, items, shift in ((first, v1, offset), (second, v2, -offset)):
             colour, marker = RUN_STYLE[run]
             for row, item in zip(rows, items, strict=True):
                 axis.errorbar(
@@ -482,7 +601,7 @@ def plot_contrasts(
                     capsize=1.5,
                     capthick=0.8,
                 )
-        axis.set_yticks(rows, [contrast_label(item) for item in v2])
+        axis.set_yticks(rows, tick_labels)
         axis.set_ylim(*limits)
         low = min(100.0 * item.ci_low for item in (*v1, *v2))
         high = max(100.0 * item.ci_high for item in (*v1, *v2))
@@ -496,7 +615,7 @@ def plot_contrasts(
         table.set_xlim(0.0, 1.0)
         table.set_ylim(*limits)
         # (run, contrasts, x of the right edge of the difference, x of the column centre)
-        columns = (("v1", v1, 0.13, 0.25), ("v2", v2, 0.645, 0.76))
+        columns = ((first, v1, 0.13, 0.25), (second, v2, 0.645, 0.76))
         for run, items, x, centre in columns:
             colour = RUN_STYLE[run][0]
             table.text(
@@ -524,17 +643,27 @@ def build_figures(
     *,
     v2_bootstrap: Path = DEFAULT_V2_BOOTSTRAP,
     v1_bootstrap: Path = DEFAULT_V1_BOOTSTRAP,
+    confirmatory: Path = DEFAULT_CONFIRMATORY,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
 ) -> list[Path]:
-    """Load both runs' artifacts and write the two figure PDFs; return their paths."""
+    """Load the runs' artifacts and write the three figure PDFs; return their paths."""
     output_dir = Path(output_dir)
     conditions = condition_estimates(v2_bootstrap)
+    heldout = heldout_primary_contrasts(confirmatory)
     return [
         plot_conditions(conditions, output_dir / CONDITIONS_FIGURE),
         plot_contrasts(
             contrast_estimates(v1_bootstrap),
             contrast_estimates(v2_bootstrap),
             output_dir / CONTRASTS_FIGURE,
+        ),
+        plot_contrasts(
+            pilot_primary_contrasts(v2_bootstrap),
+            heldout,
+            output_dir / HELDOUT_FIGURE,
+            runs=("pilot", "heldout"),
+            labels=primary_labels(heldout),
+            height=1.3,
         ),
     ]
 
@@ -544,12 +673,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0] if __doc__ else None)
     parser.add_argument("--v2-bootstrap", type=Path, default=DEFAULT_V2_BOOTSTRAP)
     parser.add_argument("--v1-bootstrap", type=Path, default=DEFAULT_V1_BOOTSTRAP)
+    parser.add_argument("--confirmatory", type=Path, default=DEFAULT_CONFIRMATORY)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     args = parser.parse_args(argv)
     try:
         written = build_figures(
             v2_bootstrap=args.v2_bootstrap,
             v1_bootstrap=args.v1_bootstrap,
+            confirmatory=args.confirmatory,
             output_dir=args.output_dir,
         )
     except ValueError as exc:
