@@ -1,0 +1,305 @@
+{
+  "api_error": "",
+  "bucket": "AssertionError",
+  "condition": "H3",
+  "config_hash": "3d21fdd34ef2ea94b8b5efc51c80f3c34fd413261193d9eacbc3f17d077a3a4e",
+  "context_cap_hit": false,
+  "created_at": "2026-12-05T07:37:12+00:00",
+  "detector_questions": [
+    {
+      "answer": "The implementation should handle the following constraints and edge cases:\n\n- Empty inputs: The function should handle cases where the input dictionary is empty or contains empty strings or missing keys.\n- Duplicate locations: The function should handle cases where the same location is specified multiple times, possibly by either ignoring duplicates or providing a warning.\n- Ordering: The function should not rely on the order of the input dictionary, as the order of markers on the map is not specified.\n- Bounds: The function should handle cases where the specified locations are outside the valid bounds for latitude and longitude, ensuring that the map is appropriately adjusted to include all locations.",
+      "category": "constraints",
+      "label": "constraints and edge cases",
+      "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+      "score": 0.981193
+    },
+    {
+      "answer": "The function signature is:\n\n```python\ndef task_func(dic: dict) -> folium.Map\n```\n\n- `dic` is a dictionary with location names as keys. Each key maps to either a dictionary with 'Lat' and 'Lon' keys (for direct coordinates) or a string indicating the location's address.\n- The return type is `folium.Map`, which is a Folium map object with markers for each specified location.",
+      "category": "signature_types",
+      "label": "signature and types",
+      "question": "What are the exact function signature, parameter types, and return type?",
+      "score": 0.499004
+    },
+    {
+      "answer": "That is not specified.",
+      "category": "error_behaviour",
+      "label": "error behaviour",
+      "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+      "score": 0.438996
+    }
+  ],
+  "duration_s": 7.821,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "AssertionError",
+    "duration_s": 1.314,
+    "exception": "AssertionError",
+    "output_tail": "..F..\n======================================================================\nFAIL: test_map_initialization (hidden_test.TestCases.test_map_initialization)\nTest that the map is initialized with correct latitude and longitude.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/usr/lib/python3.12/unittest/mock.py\", line 1390, in patched\n    return func(*newargs, **newkeywargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/wish-eval-ltysyb03/hidden_test.py\", line 43, in test_map_initialization\n    mock_map.assert_called_with(location=[0, 0], zoom_start=ANY)\n  File \"/usr/lib/python3.12/unittest/mock.py\", line 944, in assert_called_with\n    raise AssertionError(_error_message()) from cause\nAssertionError: expected call not found.\nExpected: Map(location=[0, 0], zoom_start=<ANY>)\n  Actual: Map(location=(0, 0), zoom_start=10)\n\n----------------------------------------------------------------------\nRan 5 tests in 0.059s\n\nFAILED (failures=1)",
+    "pass": false,
+    "timed_out": false
+  },
+  "final_solution": "import folium\nfrom geopy.geocoders import Photon\n\ndef task_func(dic: dict) -> folium.Map:\n    # Initialize the map with a default location\n    map_center = [0, 0]\n    locations = []\n\n    # Process each location in the dictionary\n    for name, location in dic.items():\n        # Check if the location is a dictionary with 'Lat' and 'Lon'\n        if isinstance(location, dict) and 'Lat' in location and 'Lon' in location:\n            lat = location['Lat']\n            lon = location['Lon']\n            # Validate latitude and longitude\n            if not (-90 <= lat <= 90 and -180 <= lon <= 180):\n                raise ValueError(f\"Invalid coordinates for {name}: {lat}, {lon}\")\n            locations.append((name, lat, lon))\n        else:\n            # Handle address strings\n            if isinstance(location, str):\n                geolocator = Photon()\n                try:\n                    result = geolocator.geocode(location)\n                    if result:\n                        lat, lon = result.latitude, result.longitude\n                        locations.append((name, lat, lon))\n                    else:\n                        print(f\"No result for {name}: {location}\")\n                except Exception as e:\n                    print(f\"Error geocoding {name}: {e}\")\n            else:\n                print(f\"Invalid location entry for {name}: {location}\")\n\n    # Create the map\n    if not locations:\n        return folium.Map()\n\n    # Set the map center to the first location\n    map_center = locations[0][1], locations[0][2]\n    map_obj = folium.Map(location=map_center, zoom_start=10)\n\n    # Add markers for all locations\n    for name, lat, lon in locations:\n        folium.Marker([lat, lon], popup=name).add_to(map_obj)\n\n    return map_obj",
+  "finish_refused": 0,
+  "follow_up_questions": [],
+  "hidden_duration_s": 1.314,
+  "hidden_output_tail": "..F..\n======================================================================\nFAIL: test_map_initialization (hidden_test.TestCases.test_map_initialization)\nTest that the map is initialized with correct latitude and longitude.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/usr/lib/python3.12/unittest/mock.py\", line 1390, in patched\n    return func(*newargs, **newkeywargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/wish-eval-ltysyb03/hidden_test.py\", line 43, in test_map_initialization\n    mock_map.assert_called_with(location=[0, 0], zoom_start=ANY)\n  File \"/usr/lib/python3.12/unittest/mock.py\", line 944, in assert_called_with\n    raise AssertionError(_error_message()) from cause\nAssertionError: expected call not found.\nExpected: Map(location=[0, 0], zoom_start=<ANY>)\n  Actual: Map(location=(0, 0), zoom_start=10)\n\n----------------------------------------------------------------------\nRan 5 tests in 0.059s\n\nFAILED (failures=1)",
+  "llm_calls": [
+    {
+      "content": "The implementation should handle the following constraints and edge cases:\n\n- Empty inputs: The function should handle cases where the input dictionary is empty or contains empty strings or missing keys.\n- Duplicate locations: The function should handle cases where the same location is specified multiple times, possibly by either ignoring duplicates or providing a warning.\n- Ordering: The function should not rely on the order of the input dictionary, as the order of markers on the map is not specified.\n- Bounds: The function should handle cases where the specified locations are outside the valid bounds for latitude and longitude, ensuring that the map is appropriately adjusted to include all locations.",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 396,
+        "output_tokens": 125,
+        "total_tokens": 521
+      }
+    },
+    {
+      "content": "The function signature is:\n\n```python\ndef task_func(dic: dict) -> folium.Map\n```\n\n- `dic` is a dictionary with location names as keys. Each key maps to either a dictionary with 'Lat' and 'Lon' keys (for direct coordinates) or a string indicating the location's address.\n- The return type is `folium.Map`, which is a Folium map object with markers for each specified location.",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 388,
+        "output_tokens": 90,
+        "total_tokens": 478
+      }
+    },
+    {
+      "content": "That is not specified.",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 395,
+        "output_tokens": 6,
+        "total_tokens": 401
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"path\": \"solution.py\", \"content\": \"import folium\\nfrom geopy.geocoders import Photon\\n\\ndef task_func(dic: dict) -> folium.Map:\\n    # Initialize the map with a default location\\n    map_center = [0, 0]\\n    locations = []\\n\\n    # Process each location in the dictionary\\n    for name, location in dic.items():\\n        # Check if the location is a dictionary with 'Lat' and 'Lon'\\n        if isinstance(location, dict) and 'Lat' in location and 'Lon' in location:\\n            lat = location['Lat']\\n            lon = location['Lon']\\n            # Validate latitude and longitude\\n            if not (-90 <= lat <= 90 and -180 <= lon <= 180):\\n                raise ValueError(f\\\"Invalid coordinates for {name}: {lat}, {lon}\\\")\\n            locations.append((name, lat, lon))\\n        else:\\n            # Handle address strings\\n            if isinstance(location, str):\\n                geolocator = Photon()\\n                try:\\n                    result = geolocator.geocode(location)\\n                    if result:\\n                        lat, lon = result.latitude, result.longitude\\n                        locations.append((name, lat, lon))\\n                    else:\\n                        print(f\\\"No result for {name}: {location}\\\")\\n                except Exception as e:\\n                    print(f\\\"Error geocoding {name}: {e}\\\")\\n            else:\\n                print(f\\\"Invalid location entry for {name}: {location}\\\")\\n\\n    # Create the map\\n    if not locations:\\n        return folium.Map()\\n\\n    # Set the map center to the first location\\n    map_center = locations[0][1], locations[0][2]\\n    map_obj = folium.Map(location=map_center, zoom_start=10)\\n\\n    # Add markers for all locations\\n    for name, lat, lon in locations:\\n        folium.Marker([lat, lon], popup=name).add_to(map_obj)\\n\\n    return map_obj\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 1136,
+        "output_tokens": 474,
+        "total_tokens": 1610
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 1628,
+        "output_tokens": 14,
+        "total_tokens": 1642
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 1661,
+        "output_tokens": 7,
+        "total_tokens": 1668
+      }
+    },
+    {
+      "content": "OK",
+      "finish_reason": "stop",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "purpose": "self_check",
+      "tool_calls": [],
+      "transport": "text",
+      "usage": {
+        "input_tokens": 883,
+        "output_tokens": 2,
+        "total_tokens": 885
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder's answers to the detector-selected questions are in the Requirements block below. No further stakeholder questions are available.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nGenerates a Folium map with markers for specified locations, supporting both direct geographical coordinates and address strings, which are resolved to latitude and longitude using the Photon geolocation service.\n\n## Requirements (from stakeholder answers)\n- **constraints**: The implementation should handle the following constraints and edge cases:\n\n- Empty inputs: The function should handle cases where the input dictionary is empty or contains empty strings or missing keys.\n- Duplicate locations: The function should handle cases where the same location is specified multiple times, possibly by either ignoring duplicates or providing a warning.\n- Ordering: The function should not rely on the order of the input dictionary, as the order of markers on the map is not specified.\n- Bounds: The function should handle cases where the specified locations are outside the valid bounds for latitude and longitude, ensuring that the map is appropriately adjusted to include all locations.\n- **signature_types**: The function signature is:\n\n```python\ndef task_func(dic: dict) -> folium.Map\n```\n\n- `dic` is a dictionary with location names as keys. Each key maps to either a dictionary with 'Lat' and 'Lon' keys (for direct coordinates) or a string indicating the location's address.\n- The return type is `folium.Map`, which is a Folium map object with markers for each specified location.\n- **error_behaviour**: That is not specified.\n\n## Categories with no answer\n\nNo stakeholder answer was available for: error_behaviour. Code defensively for these categories.\n\n## Starting file (solution.py)\n\n```python\nimport pandas as pd\n\nimport folium\n\nfrom geopy.geocoders import Photon\n\ndef task_func(dic):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nfrom unittest.mock import patch, MagicMock, ANY\n\nclass TestCases(unittest.TestCase):\n\n    def setUp(self):\n        self.geocode_patch = patch('geopy.geocoders.Photon.geocode', return_value=MagicMock(latitude=0, longitude=0))\n        self.mock_geocode = self.geocode_patch.start()\n        self.addCleanup(self.geocode_patch.stop)\n\n    def test_return_type(self):\n        \"\"\"Test that the function returns a folium.Map object.\"\"\"\n        locations = {'Loc1': {'Lat': 0, 'Lon': 0}}\n        result = task_func(locations)\n        self.assertIsInstance(result, folium.Map)\n\n    @patch('folium.Map')\n    @patch('folium.Marker')\n    def test_marker_creation(self, mock_marker, mock_map):\n        \"\"\"Test that markers are added to the map for each location.\"\"\"\n        locations = {'Loc1': {'Lat': 0, 'Lon': 0}, 'Loc2': {'Lat': 1, 'Lon': 1}}\n        task_func(locations)\n        self.assertEqual(mock_marker.call_count, len(locations))\n\n    @patch('geopy.geocoders.Photon.geocode')\n    def test_different_locations(self, mock_geocode):\n        mock_geocode.return_value = MagicMock(latitude=40.7128, longitude=-74.006)\n        locations = {'Loc1': {'Lat': 0, 'Lon': 0}, 'Loc2': 'New York, USA'}\n        result = task_func(locations)\n        mock_geocode.assert_called_once_with('New York, USA')\n```\n\nUse the Requirements above as acceptance criteria. Implement `solution.py`, run the visible tests, and stop when done. No further questions are available.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"path\": \"solution.py\", \"content\": \"import folium\\nfrom geopy.geocoders import Photon\\n\\ndef task_func(dic: dict) -> folium.Map:\\n    # Initialize the map with a default location\\n    map_center = [0, 0]\\n    locations = []\\n\\n    # Process each location in the dictionary\\n    for name, location in dic.items():\\n        # Check if the location is a dictionary with 'Lat' and 'Lon'\\n        if isinstance(location, dict) and 'Lat' in location and 'Lon' in location:\\n            lat = location['Lat']\\n            lon = location['Lon']\\n            # Validate latitude and longitude\\n            if not (-90 <= lat <= 90 and -180 <= lon <= 180):\\n                raise ValueError(f\\\"Invalid coordinates for {name}: {lat}, {lon}\\\")\\n            locations.append((name, lat, lon))\\n        else:\\n            # Handle address strings\\n            if isinstance(location, str):\\n                geolocator = Photon()\\n                try:\\n                    result = geolocator.geocode(location)\\n                    if result:\\n                        lat, lon = result.latitude, result.longitude\\n                        locations.append((name, lat, lon))\\n                    else:\\n                        print(f\\\"No result for {name}: {location}\\\")\\n                except Exception as e:\\n                    print(f\\\"Error geocoding {name}: {e}\\\")\\n            else:\\n                print(f\\\"Invalid location entry for {name}: {location}\\\")\\n\\n    # Create the map\\n    if not locations:\\n        return folium.Map()\\n\\n    # Set the map center to the first location\\n    map_center = locations[0][1], locations[0][2]\\n    map_obj = folium.Map(location=map_center, zoom_start=10)\\n\\n    # Add markers for all locations\\n    for name, lat, lon in locations:\\n        folium.Marker([lat, lon], popup=name).add_to(map_obj)\\n\\n    return map_obj\"}",
+            "name": "write_file"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1760 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "text-0",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "text-0"
+    },
+    {
+      "content": "",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": false,
+  "questions": 3,
+  "run_id": "r4-heldout",
+  "sample_index": 2,
+  "seed": 20261206,
+  "self_check": {
+    "content": "OK",
+    "tool_calls": [],
+    "wrote": false
+  },
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/188",
+  "stakeholder_answers": [
+    {
+      "answer": "The implementation should handle the following constraints and edge cases:\n\n- Empty inputs: The function should handle cases where the input dictionary is empty or contains empty strings or missing keys.\n- Duplicate locations: The function should handle cases where the same location is specified multiple times, possibly by either ignoring duplicates or providing a warning.\n- Ordering: The function should not rely on the order of the input dictionary, as the order of markers on the map is not specified.\n- Bounds: The function should handle cases where the specified locations are outside the valid bounds for latitude and longitude, ensuring that the map is appropriately adjusted to include all locations.",
+      "category": "constraints"
+    },
+    {
+      "answer": "The function signature is:\n\n```python\ndef task_func(dic: dict) -> folium.Map\n```\n\n- `dic` is a dictionary with location names as keys. Each key maps to either a dictionary with 'Lat' and 'Lon' keys (for direct coordinates) or a string indicating the location's address.\n- The return type is `folium.Map`, which is a Folium map object with markers for each specified location.",
+      "category": "signature_types"
+    },
+    {
+      "answer": "That is not specified.",
+      "category": "error_behaviour"
+    }
+  ],
+  "started_at": "2026-12-05T07:37:05+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/188",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import folium\nfrom geopy.geocoders import Photon\n\ndef task_func(dic: dict) -> folium.Map:\n    # Initialize the map with a default location\n    map_center = [0, 0]\n    locations = []\n\n    # Process each location in the dictionary\n    for name, location in dic.items():\n        # Check if the location is a dictionary with 'Lat' and 'Lon'\n        if isinstance(location, dict) and 'Lat' in location and 'Lon' in location:\n            lat = location['Lat']\n            lon = location['Lon']\n            # Validate latitude and longitude\n            if not (-90 <= lat <= 90 and -180 <= lon <= 180):\n                raise ValueError(f\"Invalid coordinates for {name}: {lat}, {lon}\")\n            locations.append((name, lat, lon))\n        else:\n            # Handle address strings\n            if isinstance(location, str):\n                geolocator = Photon()\n                try:\n                    result = geolocator.geocode(location)\n                    if result:\n                        lat, lon = result.latitude, result.longitude\n                        locations.append((name, lat, lon))\n                    else:\n                        print(f\"No result for {name}: {location}\")\n                except Exception as e:\n                    print(f\"Error geocoding {name}: {e}\")\n            else:\n                print(f\"Invalid location entry for {name}: {location}\")\n\n    # Create the map\n    if not locations:\n        return folium.Map()\n\n    # Set the map center to the first location\n    map_center = locations[0][1], locations[0][2]\n    map_obj = folium.Map(location=map_center, zoom_start=10)\n\n    # Add markers for all locations\n    for name, lat, lon in locations:\n        folium.Marker([lat, lon], popup=name).add_to(map_obj)\n\n    return map_obj",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1760 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 1.305,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.052s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 7,
+    "input_tokens": 6487,
+    "output_tokens": 718,
+    "total_tokens": 7205
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": "The implementation should handle the following constraints and edge cases:\n\n- Empty inputs: The function should handle cases where the input dictionary is empty or contains empty strings or missing keys.\n- Duplicate locations: The function should handle cases where the same location is specified multiple times, possibly by either ignoring duplicates or providing a warning.\n- Ordering: The function should not rely on the order of the input dictionary, as the order of markers on the map is not specified.\n- Bounds: The function should handle cases where the specified locations are outside the valid bounds for latitude and longitude, ensuring that the map is appropriately adjusted to include all locations.",
+          "category": "constraints",
+          "label": "constraints and edge cases",
+          "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+          "score": 0.981193
+        },
+        {
+          "answer": "The function signature is:\n\n```python\ndef task_func(dic: dict) -> folium.Map\n```\n\n- `dic` is a dictionary with location names as keys. Each key maps to either a dictionary with 'Lat' and 'Lon' keys (for direct coordinates) or a string indicating the location's address.\n- The return type is `folium.Map`, which is a Folium map object with markers for each specified location.",
+          "category": "signature_types",
+          "label": "signature and types",
+          "question": "What are the exact function signature, parameter types, and return type?",
+          "score": 0.499004
+        },
+        {
+          "answer": "That is not specified.",
+          "category": "error_behaviour",
+          "label": "error behaviour",
+          "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+          "score": 0.438996
+        }
+      ]
+    },
+    {
+      "content": "OK",
+      "event": "self_check",
+      "tool_calls": [],
+      "wrote": false
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 3
+}
