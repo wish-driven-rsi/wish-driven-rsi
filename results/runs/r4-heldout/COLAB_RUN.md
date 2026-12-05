@@ -1,0 +1,17 @@
+# r4 held-out Colab run (preregistered)
+- commit: 9782793ef0df8082fa9be9f8a5953cb44edb6c68
+- run id: r4-heldout
+- preregistration: docs/preregistration-heldout.md (4f60460aebc2e1c5a6e03404b69504e6ab795bd762c1ef54c8bc33ef653191d9)
+- detector (frozen): results/detector-smoothed-v2/model.json (3982a38c3f3280d776b8450e58425ea17a1682a1361e962d52ac05c74b09a3ab)
+- conditions: B1, H0, H2, H3, DISCARD; samples: 3; seed: 20261204
+- held-out smoothing fallbacks: 6
+- levels: results/levels-v2/tasks.jsonl (bdf4c367f530c05b49646cd80b69096db969b8af988b0309dae251d689c38efa)
+- parse protocol: v2; visible tests: inputs_only
+- vLLM: 0.34.0 (vllm==0.34.0); transport: text
+- run complete: True
+- units: 4500/4500
+- held-out tasks: 300
+- deviations from the preregistration: none recorded (edit before pushing if any)
+- GPU: NVIDIA A100-SXM4-40GB
+- GPU-hours (timed steps): 4.775
+- paid API cost: $0.00
