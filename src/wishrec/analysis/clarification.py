@@ -1236,8 +1236,8 @@ def render_markdown(report: Mapping[str, Any]) -> str:
             f"Substantive H3 answers to a category whose L0 field is empty: "
             f"{af['H3']['overall']['substantive_with_field_absent']}, of which "
             f"{absent_unsupported} carry a "
-            "literal that is not found in L0 (the others have no unsupported literal; this does not "
-            "establish where their content comes from)."
+            "literal that is not found in L0 (the others have no unsupported literal; this does "
+            "not establish where their content comes from)."
         ),
         "",
         "## 3. Uptake (H3 vs DISCARD, same task and sample)",
