@@ -31,7 +31,7 @@ def _prereg(tmp_path: Path, detector: Path, *, run_id: str = RUN_ID, name: str =
     path.write_text(
         "\n".join(
             [
-                f"# Preregistration {run_id}",
+                f"# Preregistration (run `{run_id}`)",
                 f"levels `{sha256_file(LEVELS.tasks_path)}`",
                 f"detector `{sha256_file(detector)}`",
             ]
@@ -300,3 +300,14 @@ def test_committed_preregistration_names_the_frozen_inputs():
         levels_sha256=sha256_file(LEVELS.tasks_path),
         detector_sha256=sha256_file(detector),
     )
+
+
+def test_preregistration_requires_the_complete_run_id(tmp_path):
+    """A preregistration for run ``r4-test`` must not accept the run id ``r4`` or ``test``."""
+    detector = _detector(tmp_path)
+    prereg = _prereg(tmp_path, detector)
+    kwargs = {"levels_sha256": sha256_file(LEVELS.tasks_path)}
+    assert heldout.check_preregistration(prereg, run_id=RUN_ID, **kwargs)
+    for partial in ("r4", "test", "r4-tes", "4-test"):
+        with pytest.raises(ValueError, match="run id"):
+            heldout.check_preregistration(prereg, run_id=partial, **kwargs)

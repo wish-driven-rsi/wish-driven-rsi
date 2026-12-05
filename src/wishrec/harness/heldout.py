@@ -6,8 +6,9 @@ default smoothing CLI) keep refusing the held-out split.  The only ways in are
 ``python -m wishrec.harness.runner final`` and ``python -m wishrec.harness.smoothing
 --splits heldout``, both behind ``--confirm-heldout`` and ``--preregistration``.
 
-A preregistration is accepted only when the file exists and names, verbatim, the run id,
-the SHA-256 of the levels ``tasks.jsonl`` and (for the run) the SHA-256 of the detector
+A preregistration is accepted only when the file exists and names, verbatim, the run id
+(as a complete backtick-delimited identifier, the way the preregistration writes it), the
+SHA-256 of the levels ``tasks.jsonl`` and (for the run) the SHA-256 of the detector
 ``model.json`` it is used with.  Its SHA-256 then enters the run config, so the
 preregistration cannot change between shards without the runner refusing to resume.
 """
@@ -53,10 +54,18 @@ def check_preregistration(
     """
     identity = preregistration_identity(path)
     text = Path(path).read_text(encoding="utf-8")
-    required = {"run id": run_id, "levels tasks SHA-256": levels_sha256}
+    # The run id must appear as a complete, backtick-delimited identifier, the way the
+    # preregistration writes it ("run `r4-heldout`"): a bare substring test would let a file
+    # naming `r4-test` accept the run id "r4".  The SHA-256s are full 64-hex-digit values,
+    # so plain membership already compares them in full.
+    required = {"run id": f"`{run_id}`", "levels tasks SHA-256": levels_sha256}
     if detector_sha256 is not None:
         required["detector model.json SHA-256"] = detector_sha256
-    missing = [f"{label} {value}" for label, value in required.items() if value not in text]
+    missing = [
+        f"{label} {value}"
+        for label, value in required.items()
+        if not value.strip("`") or value not in text
+    ]
     if missing:
         raise ValueError(
             f"preregistration {path} does not name {', '.join(missing)}; the held-out run "
