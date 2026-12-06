@@ -116,6 +116,14 @@ section 5 of the preregistration, it scores a unit that hit the turn or context 
 failure even when its final workspace passes; it writes that primary analysis to
 `confirmatory.{json,md}` and the final-workspace scoring, as a sensitivity analysis, to
 `confirmatory_final_workspace.{json,md}` (issue #63).
+`model_swap` (exploratory) compares a swapped-model pilot run (r5, Qwen3-14B) with the r3
+pilot on the same tasks. It reports per-condition pass@1, the per-condition model difference
+and the change in B1−H0, H2−H0, H3−H0 and H3−DISCARD, each with the paired task-level
+bootstrap. It refuses the comparison unless the seed, the samples, the levels, the smoothing,
+the detector and the generator settings other than the model and endpoint address recorded
+in both run manifests are equal. It restricts both runs to the sample indices r5 completed
+for every condition and task (a capped run of one or two sample-index shards) and refuses
+uneven coverage. It writes `results/analysis-r5/model_swap.{json,md}`.
 
 ## Design principles
 

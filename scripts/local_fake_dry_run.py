@@ -28,6 +28,18 @@ construction; this is the plumbing check the preregistration allows, not a resul
     PYTHONPATH=src .venv/bin/python scripts/local_fake_dry_run.py --heldout \
         --levels results/levels-v2 --samples 3 --output-dir .local-dry-run-r4
 
+``--model-swap`` dry-runs the exploratory r5 path (``notebooks/colab_a100_r5_model_swap.ipynb``)
+on ``--tasks`` pilot tasks: no smoothing (the committed r3 smoothed wishes), the frozen v2
+detector (no refit), the ``runner pilot`` CLI with the five primary conditions, r3's seed and
+``VLLM_MODEL`` set to ``--model``, the refusal of a model change on the same run directory,
+the report and the r5-vs-r3 comparison of :mod:`wishrec.analysis.model_swap`:
+
+    PYTHONPATH=src .venv/bin/python scripts/local_fake_dry_run.py --model-swap \
+        --tasks 3 --output-dir .local-dry-run-r5
+
+``--model-swap`` implies r3's ``--levels results/levels-v2`` and ``--samples 3`` and refuses
+a conflicting value, because the comparison with r3 would refuse the run.
+
 No GPU, paid API, vLLM server or Colab runtime is used, and nothing is written outside
 ``--output-dir`` (plus the gitignored encoder embedding cache).  The vLLM/Colab path itself
 still has to be verified by the operator; see ``COLAB.md``.
@@ -36,6 +48,7 @@ still has to be verified by the operator; see ``COLAB.md``.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -50,6 +63,7 @@ SRC = REPO_ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from wishrec.analysis import model_swap  # noqa: E402
 from wishrec.analysis.heldout_confirmatory import analyse  # noqa: E402
 from wishrec.detector.train import train_detector  # noqa: E402
 from wishrec.harness.bootstrap import build_bootstrap, render_markdown  # noqa: E402
@@ -67,11 +81,22 @@ from wishrec.harness.heldout import (  # noqa: E402
 from wishrec.harness.llm import LLMClient  # noqa: E402
 from wishrec.harness.models import LevelsSource, Task, load_tasks, resolve_levels  # noqa: E402
 from wishrec.harness.report import build_report, render_report  # noqa: E402
+from wishrec.harness.runner import main as runner_main  # noqa: E402
 from wishrec.harness.runner import run_final, run_units  # noqa: E402
 from wishrec.harness.smoothing import smooth_tasks  # noqa: E402
 from wishrec.materialize import read_records, verify_derived  # noqa: E402
 
 SOLUTION = "def solution(*args, **kwargs):\n    return None\n"
+
+#: The exploratory r5 model swap: the swapped model and the r3 inputs it holds fixed.
+SWAP_MODEL = "Qwen/Qwen3-14B-AWQ"
+SWAP_BASELINE_RUN = Path("results/runs/r3-pilot")
+SWAP_SMOOTHED = SWAP_BASELINE_RUN / "smoothing" / "wishes.jsonl"
+SWAP_DETECTOR = Path("results/detector-smoothed-v2/model.json")
+SWAP_SEED = 20261121
+#: r3's levels artifact and sample count, which ``--model-swap`` implies.
+SWAP_LEVELS = Path("results/levels-v2")
+SWAP_SAMPLES = 3
 
 
 def _usage(prompt: int = 12, completion: int = 6) -> dict:
@@ -357,8 +382,136 @@ def _heldout_dry_run(args: argparse.Namespace, levels: LevelsSource, config: End
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Run the five dry-run stages against the fake endpoint and return an exit code."""
+def _repo_relative(path: Path) -> str:
+    """Return ``path`` relative to the working directory when possible (as the notebook does)."""
+    absolute = (REPO_ROOT / path).resolve()
+    try:
+        return str(absolute.relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return str(absolute)
+
+
+def _model_swap_dry_run(args: argparse.Namespace, levels: LevelsSource) -> int:
+    """Stages 2-6 of the exploratory r5 path, against the running fake endpoint."""
+    out = args.output_dir
+    tasks = _pilot_tasks(args.tasks, levels)
+    keys = [task.key for task in tasks]
+    smoothed = _repo_relative(SWAP_SMOOTHED)
+    detector = _repo_relative(SWAP_DETECTOR)
+    baseline_config = json.loads(
+        (REPO_ROOT / SWAP_BASELINE_RUN / "manifest.json").read_text(encoding="utf-8")
+    )["config"]
+
+    print(
+        f"== 2. no smoothing: committed r3 wishes {smoothed} sha256 {sha256_file(Path(smoothed))}"
+    )
+    print(f"== 3. no refit: frozen detector {detector} sha256 {sha256_file(Path(detector))}")
+
+    conditions = list(model_swap.SWAP_CONDITIONS)
+    run_dir = out / "run"
+    print(
+        f"== 4. runner pilot: {len(keys)} pilot tasks x {len(conditions)} conditions x "
+        f"{args.samples} samples, seed {SWAP_SEED}, VLLM_MODEL={args.model} "
+        f"({args.shards} shards): {keys}"
+    )
+
+    def pilot(shard: int) -> int:
+        argv = [
+            "pilot",
+            *("--run-id", args.run_id, "--levels", str(levels.tasks_path.parent)),
+            *(["--derived", str(args.derived)] if args.derived else []),
+            *("--tasks", *keys, "--conditions", *conditions),
+            *("--samples", str(args.samples), "--seed", str(SWAP_SEED)),
+            *("--workers", str(args.workers), "--shards", str(args.shards)),
+            *("--shard", str(shard), "--smoothed", smoothed, "--detector", detector),
+            *("--output", str(run_dir)),
+        ]
+        with (
+            open(out / "runner.log", "a", encoding="utf-8") as log,
+            contextlib.redirect_stdout(log),
+        ):
+            return runner_main(argv)
+
+    for shard in range(args.shards):
+        pilot(shard)
+        summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+        print(
+            f"   shard {shard + 1}/{args.shards}: units {summary['units']}/"
+            f"{summary['planned_units']} status={summary['status']}"
+        )
+    config = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))["config"]
+    checks = {
+        "generator model": config["generator"]["model"] == args.model,
+        "frontier model": config["frontier"]["model"] == args.model,
+        "smoothing = r3": config["smoothing"] == baseline_config["smoothing"],
+        "detector = r3": config["detector"]["sha256"] == baseline_config["detector"]["sha256"],
+        "seed = r3": config["seed"] == baseline_config["seed"],
+        "conditions": config["conditions"] == conditions,
+    }
+    print(f"manifest: generator {config['generator']['model']}; checks {checks}")
+    if not all(checks.values()):
+        print("ERROR: the r5 run config is not r3's design with the model swapped")
+        return 1
+
+    os.environ["VLLM_MODEL"] = baseline_config["generator"]["model"]
+    try:
+        pilot(0)
+    except RuntimeError as exc:
+        print(f"a model change on the existing run is refused: {str(exc)[:70]}...")
+    else:
+        raise SystemExit("runner pilot resumed the r5 run under a different model")
+    finally:
+        os.environ["VLLM_MODEL"] = args.model
+
+    print("== 5. aggregate report")
+    summary = build_report([run_dir], tasks_path=levels.tasks_path)
+    (run_dir / "summary.json").write_text(
+        json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    (run_dir / "report.md").write_text(render_report(summary), encoding="utf-8")
+    print(
+        f"units {summary['completed_units']}/{summary['expected_units']}, "
+        f"held-out tasks {summary['heldout_tasks_used']}"
+    )
+
+    print("== 6. model-swap comparison with r3 on the same tasks")
+    analysis = model_swap.analyse(
+        run_dir / "results.jsonl",
+        REPO_ROOT / SWAP_BASELINE_RUN / "results.jsonl",
+        resamples=args.resamples,
+    )
+    analysis_dir = out / "analysis"
+    analysis_dir.mkdir(parents=True, exist_ok=True)
+    (analysis_dir / "model_swap.json").write_text(
+        json.dumps(analysis, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    (analysis_dir / "model_swap.md").write_text(
+        model_swap.render_markdown(analysis), encoding="utf-8"
+    )
+    print(
+        f"paired tasks {analysis['tasks']}; held fixed "
+        f"{sorted(field for field, item in analysis['held_fixed'].items() if item.get('equal'))}"
+    )
+    for name, item in analysis["pass_at_1"].items():
+        print(
+            f"   {name}: r3 {item['baseline']:.3f}, r5 {item['run']:.3f}, "
+            f"difference {item['difference']:+.3f} [{item['ci_low']:+.3f}, {item['ci_high']:+.3f}]"
+        )
+    if not summary["complete"] or summary["heldout_tasks_used"]:
+        print("ERROR: the model-swap dry run is incomplete or touched held-out tasks")
+        return 1
+    print("OK: the r5 model-swap path completed with the fake endpoint; no GPU was used")
+    return 0
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse the dry-run arguments.
+
+    ``--model-swap`` implies the r5 design, which is r3's: ``--levels results/levels-v2``
+    and ``--samples 3`` (the pilot split, seed 20261121 and the five primary conditions are
+    fixed by the model-swap path).  An explicit conflicting ``--levels`` or ``--samples`` is
+    refused here, because the r5-vs-r3 comparison would refuse the run after its compute.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / ".local-dry-run")
     parser.add_argument(
@@ -375,7 +528,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--run-id", default="r2-local-dry-run")
     parser.add_argument("--tasks", type=int, default=5)
-    parser.add_argument("--samples", type=int, default=1)
+    parser.add_argument(
+        "--samples",
+        type=int,
+        default=None,
+        help=f"samples per task (default 1; {SWAP_SAMPLES} with --model-swap)",
+    )
     parser.add_argument("--resamples", type=int, default=2000, help="bootstrap resamples")
     parser.add_argument("--shards", type=int, default=2)
     parser.add_argument("--workers", type=int, default=2)
@@ -391,6 +549,16 @@ def main(argv: list[str] | None = None) -> int:
         help="dry-run the preregistered held-out path (runner final) instead of the pilot",
     )
     parser.add_argument(
+        "--model-swap",
+        action="store_true",
+        help="dry-run the exploratory r5 model swap (runner pilot, r3 inputs held fixed)",
+    )
+    parser.add_argument(
+        "--model",
+        default=SWAP_MODEL,
+        help=f"served model name recorded by --model-swap (default {SWAP_MODEL})",
+    )
+    parser.add_argument(
         "--preregistration",
         type=Path,
         default=REPO_ROOT / DEFAULT_PREREGISTRATION,
@@ -403,6 +571,32 @@ def main(argv: list[str] | None = None) -> int:
         help="harness transport for the dry run (default: the JSON text fallback)",
     )
     args = parser.parse_args(argv)
+    if args.model_swap and args.heldout:
+        parser.error("--model-swap and --heldout are separate dry runs")
+    if args.model_swap:
+        swap_levels = REPO_ROOT / SWAP_LEVELS
+        if args.levels is None:
+            args.levels = swap_levels
+        elif Path(args.levels).resolve() != swap_levels.resolve():
+            parser.error(
+                f"--model-swap repeats r3's design on {SWAP_LEVELS}; got --levels {args.levels} "
+                "(omit --levels to use it)"
+            )
+        if args.samples is None:
+            args.samples = SWAP_SAMPLES
+        elif args.samples != SWAP_SAMPLES:
+            parser.error(
+                f"--model-swap repeats r3's design with {SWAP_SAMPLES} samples; got --samples "
+                f"{args.samples} (omit --samples to use it)"
+            )
+    elif args.samples is None:
+        args.samples = 1
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the five dry-run stages against the fake endpoint and return an exit code."""
+    args = parse_args(argv)
     started = time.time()
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
@@ -422,13 +616,14 @@ def main(argv: list[str] | None = None) -> int:
     with FakeEndpoint() as endpoint:
         os.environ["VLLM_BASE_URL"] = endpoint.base_url
         os.environ["VLLM_API_KEY"] = "EMPTY"
-        os.environ["VLLM_MODEL"] = "fake"
+        model = args.model if args.model_swap else "fake"
+        os.environ["VLLM_MODEL"] = model
         os.environ["VLLM_TIMEOUT"] = "30"
         os.environ["VLLM_MAX_RETRIES"] = "1"
         os.environ["VLLM_TOOL_MODE"] = args.tool_mode
         config = EndpointConfig(
             base_url=endpoint.base_url,
-            model="fake",
+            model=model,
             timeout=30,
             max_retries=1,
         )
@@ -446,6 +641,14 @@ def main(argv: list[str] | None = None) -> int:
             f"selected: {probe['selected_transport']}"
         )
         print(f"dry-run harness transport: {args.tool_mode}")
+
+        if args.model_swap:
+            code = _model_swap_dry_run(args, levels)
+            print(
+                f"local fake-endpoint model-swap dry run finished in {time.time() - started:.1f}s"
+            )
+            print(f"artifacts: {out}")
+            return code
 
         if args.heldout:
             code = _heldout_dry_run(args, levels, config)

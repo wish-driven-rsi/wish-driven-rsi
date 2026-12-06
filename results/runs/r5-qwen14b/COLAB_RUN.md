@@ -1,0 +1,17 @@
+# r5 exploratory model-swap Colab run (not preregistered)
+- commit: 09d1c2822dd176e3892e8e59e9f07c422899420d
+- run id: r5-qwen14b
+- model: Qwen/Qwen3-14B-AWQ (generator, stakeholder simulator, H3 self-check); r3: Qwen/Qwen3-8B-AWQ
+- conditions: B1, H0, H2, H3, DISCARD; samples: 3; seed: 20261121
+- smoothing (frozen r3): results/runs/r3-pilot/smoothing/wishes.jsonl (98cb4b444bbb5ec8dfd99a5188901a0a95f1c38bbf03ca31f1c9e6549c06111f)
+- detector (frozen v2): results/detector-smoothed-v2/model.json (3982a38c3f3280d776b8450e58425ea17a1682a1361e962d52ac05c74b09a3ab)
+- levels: results/levels-v2/tasks.jsonl (bdf4c367f530c05b49646cd80b69096db969b8af988b0309dae251d689c38efa)
+- parse protocol: v2; visible tests: inputs_only
+- vLLM: 0.34.0 (vllm==0.34.0); transport: text
+- run complete: True
+- stopped by the compute cap (50.0 units): False
+- units: 1500/1500
+- held-out used: 0
+- GPU: NVIDIA A100-SXM4-40GB
+- GPU-hours (timed steps): 2.094
+- paid API cost: $0.00
