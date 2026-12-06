@@ -45,7 +45,7 @@ preregistered hypotheses on 300 held-out HumanEval+, MBPP+ and BigCodeBench task
 five conditions, three samples per task, 4{,}500 units, 4.78 GPU-hours, \$0 paid API). The
 specification gap is confirmed: the full specification passes 63.6\% against 57.6\% for the
 plain wish loop ($+6.0$ percentage points (pp), 95\% paired bootstrap confidence interval (CI)
-[$+1.7$, $+10.6$], Holm $p=0.032$), half the pilot's $+12.0$ pp. Clarification does not recover it: targeted questions
+[$+1.7$, $+10.6$], Holm $p=0.032$), half the pilot's $+12.0$ pp. An exploratory pilot rerun with Qwen3-14B gives the same gap ($+12.3$ pp). Clarification does not recover it: targeted questions
 are $-1.2$ pp [$-5.7$, $+3.2$] and generic questions $-0.3$ pp [$-3.3$, $+2.7$] against the
 wish loop, so gains above about half the gap are unlikely. An exploratory audit of the pilot
 dialogues points to a narrow channel: much of the deleted signature and constraint content is already visible in
@@ -577,6 +577,64 @@ GPU-hours on one A100-SXM4-40GB (4.67 h in three shards), and the Colab compute-
 fell from 176.69 to 129.61, so it used 47.1 units. It processed 43{,}780{,}220 tokens, at \$0
 paid API.
 
+\subsection{Does a larger model change the picture? (exploratory)}
+\label{sec:modelswap}
+
+To see whether these results are specific to the 8B model, run \texttt{r5-qwen14b} repeated
+the pilot design with only the served model changed, from \texttt{Qwen/Qwen3-8B-AWQ} to
+\texttt{Qwen/Qwen3-14B-AWQ}: the 100 pilot tasks, B1, H0, H2, H3 and H3$^-$, three samples and
+seed \texttt{20261121}, so every unit is paired with its r3 unit (1{,}500 units). The same
+endpoint serves the stakeholder simulator and H3's self-check, so those roles changed too.
+The r3 smoothed wishes and the frozen v2 detector were reused, so H3 and H3$^-$ ask r3's
+questions. Scoring follows the pilot (capped units on their final workspace), and the run took
+2.09 GPU-hours on one A100-SXM4-40GB; the Colab compute-unit balance fell from 129.61 to 108.11,
+so it used 21.5 units (\texttt{gpu\_time.json} estimates 23.0 from timed steps; balance in
+\path{COLAB.md}), at \$0 paid API. The comparison
+was not preregistered, uses development tasks and has no multiplicity correction.
+
+\begin{table}[!ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Contrast & 8B & 95\% CI & 14B & 95\% CI & change & 95\% CI \\
+    \midrule
+    B1 $-$ H0 & $+12.0$ & [$+4.7$, $+19.3$] & $+12.3$ & [$+4.3$, $+20.3$] & $+0.3$ & [$-7.3$, $+8.0$] \\
+    H2 $-$ H0 & $-0.3$ & [$-6.0$, $+5.3$] & $+5.0$ & [$-1.3$, $+11.7$] & $+5.3$ & [$-1.3$, $+12.3$] \\
+    H3 $-$ H0 & $+0.7$ & [$-6.0$, $+7.3$] & $-1.7$ & [$-9.7$, $+6.3$] & $-2.3$ & [$-10.3$, $+6.0$] \\
+    H3 $-$ H3$^-$ & $+2.3$ & [$-4.7$, $+9.3$] & $+2.3$ & [$-6.3$, $+10.7$] & $0.0$ & [$-8.7$, $+9.0$] \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.5em}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    pass@1 & B1 & H0 & H2 & H3 & H3$^-$ \\
+    \midrule
+    Qwen3-8B (r3) & 0.663 & 0.543 & 0.540 & 0.550 & 0.527 \\
+    Qwen3-14B (r5) & 0.657 & 0.533 & 0.583 & 0.517 & 0.493 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Exploratory model swap on the 100 development tasks, three samples per condition,
+  capped units scored on their final workspace. Contrasts in pp with 95\% paired task-level
+  bootstrap intervals (2{,}000 resamples, shared indices, seed \texttt{20261121}); ``change''
+  is 14B minus 8B. Every per-condition 14B$-$8B interval includes zero. Sources:
+  \protect\path{results/analysis-r5/model_swap.json} and \protect\path{model_swap.md}.}
+  \label{tab:modelswap}
+\end{table}
+
+The specification gap is unchanged (Table~\ref{tab:modelswap}): B1$-$H0 is $+12.3$ pp
+[$+4.3$, $+20.3$] with 14B against $+12.0$ with 8B. No clarification contrast excludes zero
+with either model. The one movement is in H2, where the agent asks its own questions: H2$-$H0
+goes from $-0.3$ to $+5.0$ pp [$-1.3$, $+11.7$]. This is a suggestive direction for a stronger
+model asking its own questions, not evidence of a gain, since the interval includes zero and
+the comparison is uncorrected. H3$-$H0 is $-1.7$ pp [$-9.7$, $+6.3$] and H3$-$H3$^-$ stays at
+$+2.3$ pp. The 14B model is not better overall here: its pass@1 differs from the 8B model's
+by $-3.3$ to $+4.3$ pp per condition, and no difference excludes zero. H2 asks 3.18 questions
+in 7.24 turns (8B: 2.96 in 7.22). All held-fixed settings were checked equal between the two
+runs; the harness source hash differs because r3 ran at an earlier commit.
+
 \subsection{A measurement artifact in v1}
 \label{sec:v1v2}
 
@@ -748,11 +806,13 @@ for the null but does not show that asking cannot help.
     gains at about 3 pp but cannot exclude smaller ones, and P4 still allows up to 6.8 pp. H1,
     H4, B2 and B3 were run only on the 100-task pilot, whose HumanEval+ (12 tasks) and
     error-behaviour (10 tasks) subsets are exploratory.
-  \item \textbf{One model, one session per run, one transport.} Each run used one
+  \item \textbf{One model family, one session per run, one transport.} Each run used one
     A100-SXM4-40GB session with vLLM 0.34.0, a 16{,}384-token context and the JSON text
     protocol, whose escaping and truncation failures are one failure mode
     (Appendix~\ref{app:bcb1097}). Results may differ with native tool calling, a larger
-    context or other models.
+    context or other models. The model-swap check (Section~\ref{sec:modelswap}) adds a single
+    larger model from the same family, Qwen3-14B, on the 100 development tasks only, so it
+    does not test other families or the held-out set.
   \item \textbf{Benchmarks and the source confound.} All tasks are function-level in a
     single-file workspace, so the study does not cover repository-scale agents. Category and
     source are confounded: constraints are almost entirely a BigCodeBench label, MBPP+ shows no
@@ -785,7 +845,8 @@ narrow channel rather than a failure of asking as such: the deleted fields often
 beyond the stub and visible tests, most stakeholder answers carry no detected missing content,
 and the agent seldom carries answer literals into its code. The detector's ranking is mostly
 source identity, so per-wish silence detection remains open, and the v1 harms are best explained by
-the harness's stopping rules.
+the harness's stopping rules. An exploratory rerun of the pilot with Qwen3-14B leaves the gap unchanged ($+12.3$ pp) and
+moves no clarification contrast clear of zero; its $+5.0$-pp H2 estimate is suggestive only.
 
 Resolving recoveries of a few pp would need more tasks or samples than the 300-task,
 one-seed held-out run, and more seeds and sessions to cover model variance. A full study should
