@@ -765,7 +765,8 @@ the r3 notebook with only the served model changed, restricted to the five prima
 conditions, and with no smoothing or refit step.
 
 **Status: run complete (2026-12-05).** 1,500/1,500 units, 0 unit errors, 2.09 GPU-hours and
-21.5 Colab compute units on an A100-SXM4-40GB; see
+21.5 Colab compute units (account balance 129.61 before, 108.11 after; `gpu_time.json`'s
+timed-step estimate is 23.0) on an A100-SXM4-40GB; see
 [`results/runs/r5-qwen14b/COLAB_RUN.md`](results/runs/r5-qwen14b/COLAB_RUN.md) and the comparison in
 [`results/analysis-r5/model_swap.md`](results/analysis-r5/model_swap.md). Do not rerun it. The CPU
 path was checked first against a fake endpoint; see
