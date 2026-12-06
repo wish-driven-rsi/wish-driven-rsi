@@ -764,7 +764,11 @@ r5 (`r5-qwen14b`) asks whether the pilot's pattern holds with a larger generator
 the r3 notebook with only the served model changed, restricted to the five primary
 conditions, and with no smoothing or refit step.
 
-**Status: ready, not yet run.** The CPU path was checked against a fake endpoint; see
+**Status: run complete (2026-12-05).** 1,500/1,500 units, 0 unit errors, 2.09 GPU-hours and
+21.5 Colab compute units on an A100-SXM4-40GB; see
+[`results/runs/r5-qwen14b/COLAB_RUN.md`](results/runs/r5-qwen14b/COLAB_RUN.md) and the comparison in
+[`results/analysis-r5/model_swap.md`](results/analysis-r5/model_swap.md). Do not rerun it. The CPU
+path was checked first against a fake endpoint; see
 [`results/runs/r5-local-dry-run/README.md`](results/runs/r5-local-dry-run/README.md).
 
 | | r3 (pilot) | r5 (model swap) |
@@ -845,7 +849,20 @@ five-condition rate times `max(1.5, smoke slowdown)` (2.0 if the smoke gave no m
 assigned by `index % SHARDS`, so each shard is exactly one sample index for every task and
 condition. If the cap stops the run after one or two shards, every task has the same number
 of complete samples, and `model_swap` can analyse it (with wider intervals): it compares r5 with
-r3 restricted to the same sample indices, and the report states which indices ran. Raising the cap, or finishing in another session, is the owner's
+r3 restricted to the same sample indices, and the report states which indices ran. A capped
+run is analysable only if every unit of its completed shards has a stored result: units that
+ended in an API error have none, so retry them on resume first, otherwise `model_swap` refuses
+(a planned task with no stored result). After a cap stop, cell 9 skips `model_swap` because
+`PILOT_COMPLETE` is false, so run it by hand from the repository root, **before** the final
+hand-back cell (or rerun that cell afterwards) so the zip and the results branch include it:
+
+```bash
+PYTHONPATH=src .venv/bin/python -m wishrec.analysis.model_swap results/runs/r5-qwen14b/results.jsonl \
+  --baseline results/runs/r3-pilot/results.jsonl --expected-tasks 100 \
+  --output-dir results/analysis-r5
+```
+
+Raising the cap, or finishing in another session, is the owner's
 decision. Update `COMPUTE_UNITS_PER_GPU_HOUR` to the rate Colab shows
 before starting.
 
@@ -854,7 +871,7 @@ before starting.
 After the run, cell 9 runs:
 
 ```bash
-python -m wishrec.analysis.model_swap results/runs/r5-qwen14b/results.jsonl \
+PYTHONPATH=src .venv/bin/python -m wishrec.analysis.model_swap results/runs/r5-qwen14b/results.jsonl \
   --baseline results/runs/r3-pilot/results.jsonl --expected-tasks 100 \
   --output-dir results/analysis-r5
 ```

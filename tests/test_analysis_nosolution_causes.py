@@ -152,3 +152,37 @@ def test_committed_analysis_reproduces_from_committed_units(tmp_path):
     assert (tmp_path / "nosolution_causes.md").read_bytes() == COMMITTED.with_suffix(
         ".md"
     ).read_bytes()
+
+
+def test_markdown_label_names_the_run_not_the_pilot(tmp_path):
+    units = tmp_path / "runs" / "r4-heldout" / "units" / "H1" / "0"
+    units.mkdir(parents=True)
+    (units / "t__1.json").write_text(json.dumps(_unit()), encoding="utf-8")
+    nc.run(tmp_path / "runs" / "r4-heldout" / "units", tmp_path / "out")
+    text = (tmp_path / "out" / "nosolution_causes.md").read_text(encoding="utf-8")
+    assert "run `r4-heldout`" in text
+    assert "pilot" not in text
+
+
+def test_analyse_output_renders_without_run():
+    text = nc.render_markdown(nc.analyse([_unit()]))
+    assert "run `unknown`" in text
+
+
+def test_analyse_label_uses_the_units_run_id():
+    assert nc.analyse([_unit(run_id="r9")])["run"] == "r9"
+
+
+def test_label_prefers_manifest_run_id_over_directory(tmp_path):
+    root = tmp_path / "some-dir"
+    units = root / "units" / "H1" / "0"
+    units.mkdir(parents=True)
+    (units / "t__1.json").write_text(json.dumps(_unit(run_id="from-unit")), encoding="utf-8")
+    nc.run(root / "units", tmp_path / "a")
+    assert nc.analyse(nc.load_units(root / "units"))["run"] == "from-unit"
+    assert json.loads((tmp_path / "a" / "nosolution_causes.json").read_text())["run"] == "from-unit"
+    (root / "manifest.json").write_text(json.dumps({"run_id": "from-manifest"}), encoding="utf-8")
+    nc.run(root / "units", tmp_path / "b")
+    assert json.loads((tmp_path / "b" / "nosolution_causes.json").read_text())["run"] == (
+        "from-manifest"
+    )

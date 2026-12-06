@@ -290,6 +290,28 @@ def test_evidence_literals_exclude_actual_mock_calls():
     assert ("number", "400") not in literals  # H0 produced it too
 
 
+def test_evidence_literals_exclude_actual_calls_of_assert_has_calls():
+    # Mock.assert_has_calls reports start with "Calls not found." and list the actual calls.
+    test = _failed(
+        source_lines=("handler.write.assert_has_calls([call('header'), call('body')])",),
+        message="Calls not found.\nExpected: [call('header'), call('body')]\n"
+        "  Actual: [call('head'), call('payload')]",
+    )
+    literals = test.evidence_literals()
+    assert ("string", "header") in literals
+    assert ("string", "payload") not in literals
+
+
+def test_solution_crash_with_an_actual_line_keeps_its_literals():
+    test = _failed(
+        kind="ERROR",
+        exception="ValueError",
+        raised_in_solution=True,
+        message="Actual: 'rows' != 'cols'",
+    )
+    assert {("string", "rows"), ("string", "cols")} <= test.evidence_literals()
+
+
 def test_literal_provenance_ignores_an_actual_value_built_at_run_time():
     # H0 builds 'Histogram' at run time, so its source does not contain the literal; the
     # value is what H0 produced, not information it lacked, and must not become decisive.
@@ -490,3 +512,17 @@ def test_committed_report_regenerates_exactly(tmp_path):
         assert (tmp_path / name).read_text(encoding="utf-8") == (COMMITTED / name).read_text(
             encoding="utf-8"
         )
+
+
+def test_split_message_ignores_crash_messages_containing_inequality():
+    """A ``ValueError("'rows' != 'cols'")`` raised by the solution is not an equality failure."""
+    crash = _failed(
+        kind="ERROR",
+        source_lines=("self.assertEqual(task_func(data), expected)",),
+        exception="ValueError",
+        message="'rows' != 'cols'",
+        raised_in_solution=True,
+    )
+    expected, actual = bg.split_message(crash)
+    assert "'rows'" in expected
+    assert actual == ""

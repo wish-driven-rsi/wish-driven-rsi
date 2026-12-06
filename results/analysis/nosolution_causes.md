@@ -1,6 +1,6 @@
 # Why loop units ended without a solution
 
-2700 completed pilot units. A NoSolution unit never wrote `solution.py`; the cause is how its last generator turn ended. Harness-terminated causes are `truncated_output`, `unparseable_tool_json`, `prose_reply`, `empty_reply`.
+2700 completed units of run `r2b-pilot`. A NoSolution unit never wrote `solution.py`; the cause is how its last generator turn ended. Harness-terminated causes are `truncated_output`, `unparseable_tool_json`, `prose_reply`, `empty_reply`.
 
 | condition | failures | NoSolution | truncated_output | explicit_finish | unparseable_tool_json | prose_reply | NoSolution after stub passed visible tests |
 | --- | --- | --- | --- | --- | --- | --- | --- |

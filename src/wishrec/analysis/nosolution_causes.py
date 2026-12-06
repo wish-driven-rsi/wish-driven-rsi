@@ -185,8 +185,35 @@ def _ordered(conditions: Iterable[str]) -> list[str]:
     return known + sorted(present - set(known))
 
 
-def analyse(units: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    """Aggregate termination causes and pass@1 per condition over completed units."""
+def unit_run_id(units: Sequence[dict[str, Any]]) -> str | None:
+    """Return the single ``run_id`` recorded on the units, or ``None`` if absent or ambiguous."""
+    ids = {str(unit["run_id"]) for unit in units if unit.get("run_id")}
+    return ids.pop() if len(ids) == 1 else None
+
+
+def run_label(units_dir: Path, units: Sequence[dict[str, Any]]) -> str:
+    """Label for the run behind ``units_dir``, from its recorded run id.
+
+    Prefers ``run_id`` in the ``manifest.json`` beside ``units/``, then the run id the
+    units record, and only without metadata falls back to the run directory's name.
+    """
+    manifest = Path(units_dir).resolve().parent / "manifest.json"
+    if manifest.is_file():
+        try:
+            recorded = json.loads(manifest.read_text(encoding="utf-8")).get("run_id")
+        except (OSError, ValueError, AttributeError):
+            recorded = None
+        if recorded:
+            return str(recorded)
+    return unit_run_id(units) or Path(units_dir).resolve().parent.name
+
+
+def analyse(units: Sequence[dict[str, Any]], run: str | None = None) -> dict[str, Any]:
+    """Aggregate termination causes and pass@1 per condition over completed units.
+
+    ``run`` labels the report; by default it is the run id the units record, else
+    ``"unknown"``.
+    """
     completed = [unit for unit in units if unit.get("status") == "complete"]
     seen: set[tuple[str, str, int]] = set()
     for unit in completed:
@@ -254,11 +281,12 @@ def analyse(units: Sequence[dict[str, Any]]) -> dict[str, Any]:
         total_json_errors.update(json_errors)
     return {
         "description": (
-            "Termination causes of NoSolution units in the committed pilot, and pass@1 with "
+            "Termination causes of NoSolution units in the committed run, and pass@1 with "
             "harness-terminated NoSolution units excluded (a descriptive sensitivity check, "
             "not a corrected result)."
         ),
         "harness_termination_causes": list(HARNESS_TERMINATION),
+        "run": run or unit_run_id(completed) or "unknown",
         "units": len(completed),
         "conditions": per_condition,
         "totals": {
@@ -281,7 +309,8 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines = [
         "# Why loop units ended without a solution",
         "",
-        f"{report['units']} completed pilot units. A NoSolution unit never wrote `solution.py`; "
+        f"{report['units']} completed units of run `{report['run']}`. A NoSolution unit "
+        "never wrote `solution.py`; "
         "the cause is how its last generator turn ended. Harness-terminated causes are "
         + ", ".join(f"`{cause}`" for cause in report["harness_termination_causes"])
         + ".",
@@ -342,7 +371,10 @@ def render_markdown(report: dict[str, Any]) -> str:
 
 def run(units_dir: Path, output_dir: Path) -> dict[str, Any]:
     """Run the analysis and write ``nosolution_causes.json`` and ``.md`` to ``output_dir``."""
-    report = analyse(load_units(units_dir))
+    units = load_units(units_dir)
+    # Label with the run's recorded id (directory name only without metadata) so
+    # held-out output is not mislabelled as pilot output.
+    report = analyse(units, run_label(units_dir, units))
     report["inputs"] = {"units": {"path": str(units_dir), "sha256": units_digest(units_dir)}}
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "nosolution_causes.json").write_text(
