@@ -91,6 +91,7 @@ def _probe(config: EndpointConfig, tool_mode: str) -> dict:
             temperature=0.0,
             top_p=1.0,
             enable_thinking=config.enable_thinking,
+            send_seed=config.send_seed,
             extra_headers=dict(config.extra_headers),
         ),
         temperature=0.0,
@@ -203,6 +204,7 @@ def main(argv: list[str] | None = None) -> int:
             temperature=config.temperature,
             top_p=config.top_p,
             enable_thinking=config.enable_thinking,
+            send_seed=config.send_seed,
             extra_headers=dict(config.extra_headers),
         )
     artifact = check_endpoint(config)

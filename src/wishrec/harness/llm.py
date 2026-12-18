@@ -39,6 +39,10 @@ class ToolCall:
     id: str
     name: str
     arguments: str
+    # Provider-specific metadata that must be replayed with the call (Gemini's OpenAI-compatible
+    # endpoint returns ``{"google": {"thought_signature": ...}}`` and rejects the next turn if
+    # it is missing; vLLM leaves this empty).
+    extra_content: dict | None = None
 
 
 @dataclass
@@ -383,7 +387,7 @@ class LLMClient:
             "top_p": top_p,
             "max_tokens": max_tokens,
         }
-        if seed is not None:
+        if seed is not None and getattr(self.config, "send_seed", True):
             kwargs["seed"] = seed
         if tools:
             kwargs["tools"] = tools
@@ -428,11 +432,17 @@ class LLMClient:
         calls: list[ToolCall] = []
         for tool_call in getattr(message, "tool_calls", None) or []:
             function = getattr(tool_call, "function", None)
+            try:
+                dumped = tool_call.model_dump() if hasattr(tool_call, "model_dump") else {}
+            except Exception:  # noqa: BLE001 - never fail a parsed turn over metadata
+                dumped = {}
+            extra = dumped.get("extra_content") if isinstance(dumped, dict) else None
             calls.append(
                 ToolCall(
                     id=str(getattr(tool_call, "id", "") or f"call-{len(calls)}"),
                     name=str(getattr(function, "name", "")),
                     arguments=str(getattr(function, "arguments", "{}") or "{}"),
+                    extra_content=extra if isinstance(extra, dict) else None,
                 )
             )
         finished, parse_error = False, ""
