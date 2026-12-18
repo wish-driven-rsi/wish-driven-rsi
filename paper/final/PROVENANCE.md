@@ -50,6 +50,8 @@ Derived artifacts, not runs:
 | Model swap | §4.1 | `results/analysis-r5/model_swap.json` | repo `src/wishrec/analysis/model_swap.py` |
 | Held-out power / sensitivity | §4.2, §5 | `results/analysis-r3/heldout_power.json`, `results/runs/r4-heldout/confirmatory_final_workspace.json` | repo analysis scripts |
 | Detector architecture study | Table 3, §4.6 | `results/analysis/arch-study/{metrics_final.json,metrics_e5_base_v2_lora.json,oof_probs_final.npz,oof_probs_e5_base_v2_lora.npz}` | `scripts/arch_study_frozen.py`, `arch_study_lora.py`, `arch_finalize.py`; recovered matrix audited in `colab/06_e5_lora_audit.ipynb` |
+| Matched E5 LoRA rerun (A100) | §4.6, §6 | `results/analysis/e5-matched/{matched_oof.npz,matched_metrics.json,settings.json,audit.json,fold_*.json,fold_*.npz}` | `colab/06_e5_lora_audit.ipynb` full mode (25 fits/arm, A100 80GB) |
+| v2 detector LoRA + neural value (A100) | §4.6, §4.7, Table 4 | `results/analysis/v2-lora-value/{v2_lora_value_results.json,v2_lora_value_predictions.npz}` | `colab/07_v2_lora_neural_value_a100.ipynb` full mode |
 | Value predictors | Table 4, §4.7 | `results/analysis/value-study/{predictions.json,value_results.json,selections_P1*.json}` | `scripts/value_analysis.py` |
 | Learned-policy evaluation | §4.7 | `results/analysis/value-study/p1_result.json` | `scripts/p1_analysis.py` |
 | H5 critic probe | §6 | `results/analysis/critic-h5/critic_r3-vertex-3p8flash.json` | `scripts/critic_h5.py` |
@@ -65,11 +67,11 @@ and `scripts/run_value_study.py` (the latter reuses `run_vertex_full.py` for the
 
 | Report element | What is reported | Where it comes from | Verification |
 | --- | --- | --- | --- |
-| Abstract / §1 headline | 54.3→66.3 (+12.0); 63.6 vs 57.6 (+6.0, Holm p=.032); Gemini −3.0; ρ=.07; E5+LoRA .678 vs .654; .65 vs .55 pairwise; 81.3 vs 80.0 | Tables 1–4 and analyses below | Recomputed (check_report) |
+| Abstract / §1 headline | 54.3→66.3 (+12.0); 63.6 vs 57.6 (+6.0, Holm p=.032); Gemini −3.0; ρ=.07; E5+LoRA .678 vs .654 (matched .668 vs .669); v2 LoRA .787 vs .819; logistic .647 vs neural .613; 81.3 vs 80.0 | Tables 1–4 and analyses below | Recomputed (check_report) |
 | Table 1 | pass@1 by condition and run | `r3-pilot`, `r4-heldout`, `r5-qwen14b`, `r3-vertex-3p8flash` `results.jsonl`; per-task mean over 3 samples, then task mean; B2 row uses first direct sample (`pass_at_1`); caption any-of-five uses `pass` (r3 55.7, Gemini 80.7); r4 zeroes capped units | Recomputed (check_report) |
 | Table 2 | paired differences with 95% task-bootstrap CIs | 2,000 resamples of tasks, seed 20261121, percentile CI, from `results.jsonl`; r4 Holm decisions/p from `r4-heldout/confirmatory.json` | Recomputed contrasts; Holm tokens checked |
 | Table 3 | 3-label OOF macro-F1/AUROC/Brier/ECE | `results/analysis/arch-study/metrics_final.json` (+ `metrics_e5_base_v2_lora.json` for the E5 LoRA config) | Recomputed all 8 rows |
-| Table 4 | pairwise accuracy, top-1 SC pass, mean selected SC pass | `predictions.json` OOF probabilities + `r4-sc-37flash/results.jsonl` + `r3-vertex-3p7flash` H0 + `r4-sc-37flash/manifest.json` `fixed_policy_k` | Recomputed all 8 rows; caption 33 tasks/119 pairs verified |
+| Table 4 | pairwise accuracy, top-1 SC pass, mean selected SC pass | `predictions.json` OOF probabilities + `r4-sc-37flash/results.jsonl` + `r3-vertex-3p7flash` H0 + `r4-sc-37flash/manifest.json` `fixed_policy_k`; neural row from `v2-lora-value/v2_lora_value_predictions.npz` | Recomputed all 9 rows; caption 33 tasks/119 pairs verified |
 | Figure 1 | `mbppplus/749`: detector scores 0.50/0.47/0.20; H0 0/3, H3 3/3 | `r3-pilot/units/H3/0/mbppplus__749.json` (`detector_questions`, `questions`, `stakeholder_answers`) + H0 units; wish/stub/test from `results/levels-v2/tasks.jsonl` | Units in public repo; scores/outcomes match |
 | Figure 2 | win/tie/loss: 62/197/41, 56/181/63, 56/198/46 | `r4-heldout/results.jsonl`, task pass@1 with capped units zeroed (same rule as Table 1) | Recomputed (check_report) |
 | §3.1 data | 1,682 rows → 1,100 tasks; sources/splits; 265/499/71 labels | `results/levels-v2/stats.json` (`counts`, `splits`), `results/levels-v2/manifest.json`, `results/detector-smoothed-v2/metrics.json` (`data.label_counts`) | Numeric values in JSON; tokens checked |
@@ -81,8 +83,8 @@ and `scripts/run_value_study.py` (the latter reuses `run_vertex_full.py` for the
 | §4.3 v1 artifact | B1 62.3/H0 52.0; H1 28.7, H2 44.3, H3⁻ 42.7; H3−H2 +9.3; 281 no-solution (129 harness-ended/152 explicit); 146/54/55; guard 165 (73/59/33), 87 passed; gains 27.7/10.0/9.7 | Pass@1 from `r2b-pilot/results.jsonl` vs `r3-pilot`; 281 and condition split from `r2b-pilot/results.jsonl` `bucket=NoSolution`; 129/152 from public repo `results/analysis/nosolution_causes.json`; guard counts from public repo `r3-pilot/units/**` field `finish_refused` | Pass@1/NoSolution/gains from bundle; split/guard from repo units (see §4) |
 | §4.4 Gemini | B1 72.7/H0 75.7 (−3.0); H3 80.7; H3−H3 +6.7; 59.3M input, 21.6M output+reasoning | `r3-vertex-3p8flash/results.jsonl`; token sums from `units/**/totals` (`input_tokens` 59,309,888; `total_tokens − input_tokens` = 21.57M; billed output+reasoning) | Tables 1–2 recomputed; tokens recomputed from units |
 | §4.5 audit | refusals 16.7/60.5; informative 41.3/17.7 and by category; 47/8 unsupported; uptake 30/18/13 of 215; informative split −0.5/+9.5 on 72/28 tasks; task-level 45/40/59/6; 33 not-asked (32 BCB) +21.2; H3−H0 −1.0; BCB gap +19.1/+25.0/−3.9; 7-task probe | `analysis-r3/clarification.json` (`answer_fidelity.*`, `uptake`, `uptake.pass_conditional.{informative,not_informative}`, `gap.by_source`, `gap.by_category.examples.not_asked`); `clarification.md` field table; `analysis-bigcodebench/bigcodebench_gap.json` (`gap`, `funnel`, `h3`) | Most values recomputed in check_report; field table parsed from `clarification.md` |
-| §4.6 detector/architecture | v2 metrics; source-only; within-source AUROC; R2b alignment; 8 architecture rows; R2b label counts | `detector-smoothed-v2/metrics.json`; `analysis-r3/source_baseline.json`; `analysis/arch-study/metrics_final.json`; R2b labels | Detector tokens checked; architecture recomputed |
-| §4.7 value/policy | SC pass and gains; ρ=.07; Table 4; P1 81.3 vs 80.0; H2 83.7; 57/100 selections; example on `BigCodeBench/1003` | `r4-sc-37flash/results.jsonl` + `r3-vertex-3p7flash` H0; `predictions.json`; `p1_result.json`; `r4-p1-37flash/results.jsonl`; selections in `selections_P1.json` | Table 4 and P1 recomputed; notebook 03 recomputes from raw |
+| §4.6 detector/architecture | v2 metrics; source-only; within-source AUROC; R2b alignment; 8 architecture rows; R2b label counts; matched E5 rerun; v2 LoRA | `detector-smoothed-v2/metrics.json`; `analysis-r3/source_baseline.json`; `analysis/arch-study/metrics_final.json`; `analysis/e5-matched/*`; `analysis/v2-lora-value/*`; R2b labels | Detector tokens checked; architecture, matched E5 and v2 LoRA recomputed |
+| §4.7 value/policy | SC pass and gains; ρ=.07; Table 4 incl. neural row; P1 81.3 vs 80.0; H2 83.7; 57/100 selections; example on `BigCodeBench/1003` | `r4-sc-37flash/results.jsonl` + `r3-vertex-3p7flash` H0; `predictions.json`; `p1_result.json`; `r4-p1-37flash/results.jsonl`; selections in `selections_P1.json`; neural row from `v2-lora-value` | Table 4 and P1 recomputed; notebook 03 recomputes from raw; neural row checked |
 | §5 limitations | R2b architecture split, value/policy on 3.7, Gemini on R2b, held-out power, v1 comparison | Facts already mapped above | Same sources |
 | §6 conclusion / H5 | restated headline numbers; critic Spearman .99, 78.0 vs 80.7 | same as above; `critic-h5/critic_r3-vertex-3p8flash.json` (`models.full`: .9874, .78, always_H3 .8067) | Critic values checked |
 | Costs / tokens | 3.65, 4.78, 2.09 GPU-h; 23.6M/43.8M/12.0M local tokens; $0 paid API; 59.3M/21.6M Gemini tokens | `summary.json` `cost`/`time`; repo `COLAB_RUN.md`; `r3-vertex-3p8flash/units/**/totals`; manifests `spent_usd_estimate` (SC $3.84, P1 $5.75) | Local tokens from summaries; Gemini tokens from units; GPU-hours from repo run logs |
@@ -149,9 +151,11 @@ and `scripts/run_value_study.py` (the latter reuses `run_vertex_full.py` for the
 
 ## 5. What `check_report.py` does and does not recompute
 
-**Recomputes from raw/JSON:** Tables 1–4 (all rows), Figure 2, B2 any-of-five, P1 pass and
-paired differences, v2 detector macro/headline values, source-only tokens, architecture rows,
-value caption counts and presence ρ, BigCodeBench pilot/held-out gaps and 7-task probe, source
+**Recomputes from raw/JSON:** Tables 1–4 (all rows, including the neural value row), Figure 2,
+B2 any-of-five, P1 pass and paired differences, v2 detector macro/headline values, source-only
+tokens, architecture rows, the matched E5 rerun (25 fits/arm, params, error TP/FP, bootstrap),
+the v2 detector-LoRA metrics/error counts/bootstrap and the neural value pairwise metrics, value
+caption counts and presence ρ, BigCodeBench pilot/held-out gaps and 7-task probe, source
 confound and not-asked audit, error-question false alarms, informative-by-category, unsupported
 literals, field-novelty table, uptake, critic probe, PDF body boundary.
 
@@ -174,3 +178,25 @@ The post-milestone studies were merged into the public repository `wish-driven-r
 and the compact inputs `notebooks/{detector_oof.json,pilot_outcomes.json,pilot_qwen.npy}`.
 `REPO_REPORT_CROSSWALK.md` maps each report table/figure to the merged repository files and
 lists the few items that remain bundle-only (notably the Gemini token totals).
+
+
+---
+
+## 7. A100 robustness runs (returned 2026-12-17)
+
+- **Matched E5 LoRA rerun** (`colab/06_e5_lora_audit.ipynb`, full mode; A100-SXM4-80GB; 25 fits
+  per arm): `results/analysis/e5-matched/`. Head-only 0.6678 vs LoRA 0.6691 macro-F1 (paired
+  bootstrap [−0.0393, +0.0440]); error behaviour TP/FP 7/20 vs 6/11; adapter params 1,339,392,
+  head 2,307. The original E5+LoRA 0.678 vs 0.649 comparison is confounded by pooling/head
+  training; both arms here use CLS pooling and identical head training.
+- **v2 detector LoRA + neural value** (`colab/07_v2_lora_neural_value_a100.ipynb`, full mode;
+  pinned commit `439297cd`): `results/analysis/v2-lora-value/`. v2 LoRA macro-F1 0.7865 (0.6442
+  varying) vs frozen linear 0.8192 (0.6986); paired 3-label difference −0.054 [−0.093, −0.019];
+  error F1 0.000 (0/71) vs 0.154 (6/71); 30 nested fits. Neural value pairwise 0.6134 (73/119),
+  top-1 80.67%, mean selected 78.56% vs logistic 0.6471 (77/119), 80.67%, 78.33%.
+- **Bootstrap note:** the archived v2 JSON stores [−0.0931, −0.0195] from the notebook's original
+  resampling axis; an axis-corrected recomputation gives [−0.0935, −0.0194]. The report's
+  [−0.093, −0.019] matches the archived interval and the difference does not affect any decision.
+  The notebook's resampling axis is fixed in the current copy.
+- Original E5 LoRA fits ran locally; the matched E5 rerun ran on an A100. The v2 run returned an
+  A100 session archive; no held-out or evolution tasks were used in either run.

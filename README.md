@@ -25,9 +25,11 @@ The extended measured report is [`paper/main.pdf`](paper/main.pdf) (source
 page 9 and references on pages 9–11; report-to-repo map in
 [`paper/final/REPO_REPORT_CROSSWALK.md`](paper/final/REPO_REPORT_CROSSWALK.md); the recovered
 E5 LoRA audit is [`notebooks/e5_lora_audit.ipynb`](notebooks/e5_lora_audit.ipynb)). The
-optional A100 run that closes the v2 detector-LoRA and neural value-regressor seams is
-[`notebooks/07_v2_lora_neural_value_a100.ipynb`](notebooks/07_v2_lora_neural_value_a100.ipynb);
-its results are not yet appended to the report. The
+A100 robustness runs are appended to the report: the matched E5 rerun (`notebooks/e5_lora_audit.ipynb`
+full mode; 0.668 vs 0.669, bootstrap [−0.039, +0.044]) and the v2 detector-LoRA + neural value
+run (`notebooks/07_v2_lora_neural_value_a100.ipynb`; v2 LoRA 0.787 vs frozen 0.819; neural value
+0.613 vs logistic 0.647 pairwise), with outputs under `results/analysis/e5-matched/` and
+`results/analysis/v2-lora-value/`. The
 accepted milestone is [`paper/milestone/main.pdf`](paper/milestone/main.pdf), preserved
 byte-identically under [`paper/milestone/submitted/`](paper/milestone/submitted/).
 
@@ -46,14 +48,18 @@ byte-identically under [`paper/milestone/submitted/`](paper/milestone/submitted/
 - *Detector capacity is not the bottleneck.* The deployed frozen Qwen3-Embedding-0.6B linear
   head reaches five-label macro-F1 0.819 (0.699 on the three varying labels). The architecture
   study (`results/analysis/arch-study/`) compares prior, TF-IDF, linear and MLP heads on two
-  encoders, and LoRA fine-tuning of E5-base-v2: the best, E5 + LoRA, reaches 0.678
-  three-label macro-F1 against 0.654 for the linear Qwen3 head and 0.648 for TF-IDF, and no
-  model fixes the weak error-behaviour label.
+  encoders, and LoRA fine-tuning of E5-base-v2: E5 + LoRA reaches 0.678 three-label macro-F1
+  (0.649 for E5 linear; Qwen3 linear 0.654, TF-IDF 0.648), but a matched A100 rerun with
+  identical CLS pooling and head training gives 0.668 without adapters vs 0.669 with them.
+  On the v2 split, rank-8 LoRA on Qwen3-Embedding-0.6B falls to 0.787 (0.644 varying) against
+  0.819 (0.699) for the frozen linear head; error F1 drops from 0.154 to 0.000. MLP heads raise
+  examples AUROC but lower macro-F1, and no model fixes the weak error-behaviour label.
 - *Presence is not value.* Single-category runs on Gemini 3.7 Flash (`r4-sc-37flash`) show
   that a category's predicted presence correlates only weakly with the gain from asking about
   it (Spearman rho = 0.07). A learned question policy trained on those outcomes
   (`r4-p1-37flash`) passes 81.3% against 80.0% for fixed H3 (+1.3 pp [-1.3, +4.3]) and does
-  not reach generic H2 (83.7%).
+  not reach generic H2 (83.7%). A neural value regressor on (wish + stub + category question)
+  reaches 0.613 pairwise vs 0.647 for the 12-d PCA logistic (top-1 80.7% for both).
 
 Full tables: the paper, [`results/runs/r3-pilot/`](results/runs/r3-pilot/),
 [`results/runs/r4-heldout/`](results/runs/r4-heldout/) and section 6 below. The earlier v1

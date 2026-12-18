@@ -30,6 +30,19 @@ post-merge `main` CI are green** (Repo hygiene, Lint, Type-check, Test Python 3.
 | Gemini setup | 2,700 units; R2b levels/wishes/detector; 9 conditions | `notebooks/pilot_outcomes.json` `flash38` (2,700 samples); `final_gemini_critic.ipynb` | yes |
 | README numbers | 53.7/44.3; 55.0/54.0; 56.3/57.2; 0.678/0.649; 77/119 vs 65; 78.0/80.7; 1.34M | `notebooks/README.md`, checked against run records | yes |
 
+## A100 robustness revision (2026-12-17)
+
+| Report element | Report numbers | Archived files | Verified |
+| --- | --- | --- | --- |
+| §4.6 matched E5 rerun | head-only 0.668 vs LoRA 0.669; diff +0.001 [−0.039, +0.044]; error F1 0.125 vs 0.118; 25 fits/arm | `results/analysis/e5-matched/{matched_oof.npz,matched_metrics.json,settings.json,fold_*.json}` | yes: recomputed metrics/TP-FP/params/fits from OOF and fold JSONs; A100-SXM4-80GB in settings |
+| §4.6 v2 detector LoRA | 0.787 (0.644 varying) vs frozen linear 0.819 (0.699); diff −0.054 [−0.093, −0.019]; error F1 0 → 0.154; 30 nested fits | `results/analysis/v2-lora-value/{v2_lora_value_results.json,v2_lora_value_predictions.npz}` | yes: recomputed from saved OOF arrays |
+| §4.7 neural value model | pairwise 0.613 (73/119), top-1 80.7%, mean selected 78.6% vs logistic 0.647 (77/119), 80.7%, 78.3% | `results/analysis/v2-lora-value/*` | yes: recomputed from saved value OOF arrays |
+
+The matched E5 rerun (`colab/06_e5_lora_audit.ipynb`, full mode) and v2 run
+(`colab/07_v2_lora_neural_value_a100.ipynb`, full mode) were returned on 2026-12-17; the
+original E5 LoRA fits ran locally. The archived v2 bootstrap CI is [−0.0931, −0.0195]; an
+axis-corrected recomputation gives [−0.0935, −0.0194] (see `PROVENANCE.md` §7).
+
 ## Verification performed
 
 - **Branch data vs archived runs:** `flash38` 1,000 task–condition vectors (3,000 outcomes) matched 100%; `flash37`/SC/P1 900
