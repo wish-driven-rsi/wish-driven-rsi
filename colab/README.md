@@ -3,13 +3,7 @@
 Notebooks for checking that the final report is real and for retraining its trained
 components. Nothing needs paid API calls.
 
-**Paths.** Notebooks 01 and 03 define `BUNDLE = Path("/content/nlp4705_final_bundle")`, a
-leftover name from standalone distribution. Inside this repo, point it at the repo root (the
-directory that holds `colab/`, `scripts/` and `results/`), for example by cloning the repo and
-setting `BUNDLE = Path("/content/wish-driven-rsi")`. Notebook 02 additionally reads
-`colab/arch_inputs.json`, which is not committed here; regenerate it from the 500 smoothed R2b
-train wishes (`results/runs/r2b-pilot/`) before running it.
-
+**Paths.** Every notebook resolves the repo root the same way: it reuses `/content/wish-driven-rsi` or the current checkout, and otherwise shallow-clones the public repo. Notebook 02 reads `colab/arch_inputs.json`, the 500 smoothed R2b train wishes with their examples, constraints and error-behaviour labels; it is committed and is derived from `results/runs/r2b-pilot/smoothing/wishes.jsonl` (identical to the records in `notebooks/detector_oof.json`).
 1. **`00_milestone_repo_verify.ipynb`** (CPU, ~1 min): runs inside a clone of this
    repo (`wish-driven-rsi`; results committed). Verifies the repo's own numbers
    used in the report: r2b milestone, r3 v2 pilot, r4 300-task held-out (including capped-unit
@@ -20,7 +14,7 @@ train wishes (`results/runs/r2b-pilot/`) before running it.
    and model-swap values, and asserts the 8-page body boundary (body ends p8; p9 Team
    contributions; total 11 pages with references). Expected `status: ok`, `body_pages: 8`.
 3. **`02_detector_architecture_a100.ipynb`** (A100, ~5–10 min): retrains the architecture
-   study in **Table 3** from `colab/arch_inputs.json` (not committed; the notebook expects it, see the note below) (the 500 smoothed R2b train wishes, the
+   study in **Table 3** from `colab/arch_inputs.json` (the 500 smoothed R2b train wishes, the
    split on which the detector architecture study was run). Expected rows: Prior 0.577,
    TF-IDF 0.648, Qwen3 linear 0.654, Qwen3 MLP 0.638, Gemma linear 0.659, Gemma MLP 0.658,
    E5 linear 0.649, E5+LoRA 0.678. Optional extras: Qwen3+LoRA and Gemma+LoRA (not in Table 3).
