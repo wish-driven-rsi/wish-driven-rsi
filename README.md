@@ -16,12 +16,17 @@ a ReAct coding agent, and studies two learning problems on top of that gap: a **
 detector** that predicts which requirement categories a wish leaves implicit, and a
 **value-of-a-question** model that predicts which clarification actually helps.
 
-The final report is [`paper/main.pdf`](paper/main.pdf) (source
+The extended measured report is [`paper/main.pdf`](paper/main.pdf) (source
 [`paper/main.tex`](paper/main.tex); every number is mapped to its artifact in
 [`paper/PROVENANCE.md`](paper/PROVENANCE.md) and recomputed by
-`scripts/check_report.py`). The accepted milestone is
-[`paper/milestone/main.pdf`](paper/milestone/main.pdf), preserved byte-identically under
-[`paper/milestone/submitted/`](paper/milestone/submitted/).
+`scripts/check_report.py`). The final 8-page COMS 4705 report is
+[`paper/final/main.pdf`](paper/final/main.pdf) (source
+[`paper/final/main.tex`](paper/final/main.tex); 11 pages including Team contributions on
+page 9 and references on pages 9–11; report-to-repo map in
+[`paper/final/REPO_REPORT_CROSSWALK.md`](paper/final/REPO_REPORT_CROSSWALK.md); the recovered
+E5 LoRA audit is [`notebooks/e5_lora_audit.ipynb`](notebooks/e5_lora_audit.ipynb)). The
+accepted milestone is [`paper/milestone/main.pdf`](paper/milestone/main.pdf), preserved
+byte-identically under [`paper/milestone/submitted/`](paper/milestone/submitted/).
 
 **Headline results.**
 
