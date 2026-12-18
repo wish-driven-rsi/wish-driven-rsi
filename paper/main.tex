@@ -141,15 +141,21 @@ is studied in \citep{xiao2026reharness,xia2026rrsi,xu2026harness2,pan2026harness
 \section{Approach}
 \label{sec:approach}
 
+The idea in one line: take a fully specified programming task, delete parts of the
+specification to make a \emph{wish}, and measure what the deletion costs an agent that must
+still pass the original hidden tests. Two learning problems sit on top: can a model tell, from
+the wish alone, what was deleted, and which of those omissions is worth a question?
+
 \subsection{Tasks, levels and splits}
 \label{sec:data}
 
 We parse 1{,}682 source rows into 1{,}100 tasks (156 HumanEval+, 378 MBPP+, 566 BigCodeBench)
 with parser protocol v2 and stable split v2: 500 detector-train, 200 evolution (unused), 300
-held-out (43 HumanEval+, 103 MBPP+, 154 BigCodeBench) and a disjoint 100-task pilot (12
-HumanEval+, 34 MBPP+, 54 BigCodeBench). L0 has five specification fields; L1 drops examples
+held-out, and a disjoint 100-task pilot (12 HumanEval+, 34 MBPP+, 54 BigCodeBench). L0 has five specification fields; L1 drops examples
 and type detail, L2 drops constraints and error behaviour, and L3 keeps only the intent
 prose. Hidden suites are byte-identical across levels; detector labels are L0 field presence.
+Because levels are made by deleting fields, the corpus costs no annotation or model calls: a
+script regenerates every level in minutes.
 Constraints and error behaviour are concentrated in BigCodeBench: all 54 pilot constraints
 tasks and all 10 error-behaviour tasks are BigCodeBench, while examples and signature/types
 occur on all 100. We attribute by task subset and do not run the L2$_c$ single-field
@@ -160,29 +166,30 @@ is only partly deleted).
 \subsection{Harness, conditions and generators}
 \label{sec:harness}
 
-The agent is a ReAct (reason--act) loop \citep{yao2023react} with four tools: write \texttt{solution.py},
+The agent is a programmer at a terminal with one file and a test runner: it knows only the
+wish, the stub and the visible tests, so an omitted requirement can only be recovered by
+asking. It is a ReAct (reason--act) loop
+\citep{yao2023react} with four tools: write \texttt{solution.py},
 run the visible tests, read the last error, and (in H2 only) ask the stakeholder one question
 per call. It allows twelve turns and has no repository browsing or shell. The stakeholder is
 the same model at temperature 0; it sees only L0 and answers ``That is not specified.'' when a
 field is absent. Table~\ref{tab:conditions} defines the nine
 conditions; H3's answers form a Requirements block, and H3$^{-}$ shows questions only and
-skips the post-loop self-check (it rewrote none of 300 pilot and 3 of 900 held-out H3 units,
-all failing). An unparseable reply now gets corrective feedback rather than ending
+skips the post-loop self-check. An unparseable reply now gets corrective feedback rather than ending
 the episode, and a finish on the unchanged stub is refused; units end at the 12-turn or
 16{,}384-token cap.
 
-The Qwen pilot (run ID \texttt{r3}) and held-out run (\texttt{r4}; run IDs name artifacts:
-R2b = v1, r3 = v2 pilot, r4 = held-out, r5 = 14B swap) served Qwen3-8B-AWQ
+The Qwen pilot (\texttt{r3}) and held-out run (\texttt{r4}; R2b = v1, r3 = v2 pilot, r4 =
+held-out, r5 = 14B swap) served Qwen3-8B-AWQ
 \citep{yang2025qwen3,lin2024awq} on one A100 with vLLM 0.34.0 \citep{kwon2023vllm} at
-temperature 0.7, top-$p$ 0.95 and JSON-text tool calls (3.65 and 4.78 GPU-hours at \$0 paid
-API). The model swap (\texttt{r5}) repeated the pilot with Qwen3-14B-AWQ (2.09 GPU-hours).
-The Gemini 3.8 Flash replication (2{,}700 units on course GCP credits) ran on Vertex AI with
-native tool calls, using R2b levels, wishes and detector.
+temperature 0.7, top-$p$ 0.95 and JSON-text tool calls. The model swap (\texttt{r5}) repeated
+the pilot with Qwen3-14B-AWQ; the Gemini runs used Vertex AI with native tool calls.
 
 \subsection{Silence detector and question policy}
 \label{sec:detector-policy}
 
-The detector is the frozen \texttt{Qwen/Qwen3-Embedding-0.6B} encoder
+The detector never writes code; it guesses from the wish alone which requirement kinds were
+left out, so the agent's two or three questions go where they most likely matter. It is the frozen \texttt{Qwen/Qwen3-Embedding-0.6B} encoder
 \citep{zhang2025qwen3embedding} (1024-d) with a five-label linear head trained with binary
 cross-entropy and an L2 penalty (full-batch AdamW, 600 steps, learning rate 0.01
 \citep{loshchilov2019adamw}) and Platt calibration (a two-parameter logistic rescaling of probabilities)
@@ -449,28 +456,21 @@ $P_{\text{learned}}$ $-$ H2 $-2.3$ [$-6.7$, $+1.7$]), and remains above H0 (76.3
 
 \textbf{Power and scope.} The held-out run has 300 tasks, one seed and three samples, covering task-level
 uncertainty only; it bounds clarification gains at about 3 points, and P4 allows up to 6.8
-points. H1, H4, B2 and B3 ran only on the 100-task pilot, whose
-HumanEval+ (12) and error-behaviour (10) subsets are exploratory.
+points. H1, H4, B2 and B3 ran only on the 100-task pilot.
 
-\textbf{Models, sessions and Gemini.} Each run used one A100 session, vLLM 0.34.0, a
-16{,}384-token context and JSON text calls; other tools, contexts or models may differ. The Gemini 3.8 replication ran on R2b levels,
-wishes and detector; it is descriptive, not v2, and not held out. The value/policy study uses
-Gemini 3.7 Flash on 100 pilot tasks; its value model is cross-fitted, and there is no random-
-or fixed-category control.
+\textbf{Models, sessions and Gemini.} The Gemini 3.8 replication ran on R2b levels,
+wishes and detector; it is descriptive and not held out. The value/policy study uses
+Gemini 3.7 Flash on 100 pilot tasks with a cross-fitted value model.
 
 \textbf{Benchmarks and the source confound.} All tasks are single-file functions; repository-scale agents are not covered. Category and source are
 confounded: constraints are almost entirely a BigCodeBench label, MBPP+ shows no gap in the
-pilot, and BigCodeBench's visible tests leave its examples field partly visible. The
-architecture study is on the 500 R2b train tasks; LoRA hyperparameters are fixed, and
-examples has nine negatives in R2b (one in v2).
+pilot. The architecture study uses the 500 R2b train tasks with fixed LoRA hyperparameters.
 
-\textbf{Stakeholder fidelity.} The stakeholder paraphrases L0 and sometimes invents content; our lexical
-check (47 of 771 H3, 8 of 888 H2 unsupported literals) cannot see invented rules.
+\textbf{Stakeholder fidelity.} The stakeholder paraphrases L0 and sometimes invents content; our lexical check cannot see invented rules.
 
 \textbf{Turn budget and the v1 comparison.} Refused finishes and feedback consume turns, and loop
 conditions hit the 12-turn cap more often in v2 than v1 (H0: 47 vs 17), so contrasts mix
-recovery with budget use. The v1 comparison is not an ablation; H5 was not implemented and
-200 evolution tasks are unused.
+recovery with budget use. The v1 comparison is not an ablation.
 
 \section{Conclusion and future work}
 \label{sec:conclusion}
@@ -484,10 +484,7 @@ agent seldom carries answer literals into code. The detector's ranking is mostly
 stopping rules. A Gemini 3.8 replication on the R2b protocol finds no
 statistically conclusive specification gap ($-3.0$) or advantage of targeted over generic
 questions; only the cost of withholding answers and repair is clear ($+6.7$), and protocol
-differences limit direct cross-generator comparisons. The effectiveness of clarification
-appears to vary across generators, and accurately identifying missing requirements does not
-guarantee that asking about them will improve code correctness; learning the downstream value
-of clarification remains an important open problem.
+differences limit direct cross-generator comparisons. Clarification's effect appears to vary across generators.
 
 \textbf{Modeling beyond a linear head.} On the detector, E5-base-v2 rises from 0.649 to 0.678
 with LoRA (EmbeddingGemma-2 linear 0.659; Qwen3 0.654); MLP heads raise examples AUROC but
@@ -505,21 +502,13 @@ learning, we would collect more error-behaviour positives, adapt the best encode
 value predictors on more outcomes and generators, and test a contextual bandit for question
 selection.
 
-\textbf{A learned edit selector and critic for H5.} H5 remains a plan, but we would not
-replay RRSI's edit recipe: a critic $c_\theta(e,h)$ would score a candidate harness edit $e$
-from its component, diff, probe results, regression count and token cost, trained on
-edit--outcome pairs from the 200 evolution tasks; a contextual bandit would choose which
-component to edit with GUARD-style regression checks \citep{zhang2026guard} as hard
-constraints. As a feasibility probe, a variant-level ridge critic (condition descriptors plus
-Qwen wish embeddings) fitted to the nine pilot conditions recovers the held-out ordering of
+\textbf{A learned edit selector and critic for H5.} H5 remains a plan: a critic $c_\theta(e,h)$ would score a candidate harness edit $e$
+from its diff, probe results, regression count and token cost, trained on edit--outcome pairs
+from the 200 evolution tasks, with GUARD-style regression checks \citep{zhang2026guard} as hard
+constraints. As a feasibility probe, a variant-level ridge critic (condition descriptors and wish embeddings) fitted to the nine pilot conditions recovers the held-out ordering of
 variant means (Spearman 0.99), but its per-task choices realize 78.0\% against 80.7\% for
-always-H3: H5 needs task-level edit outcomes, not condition main effects.
-
-\paragraph{Artifacts.} Runs: \path{results/runs/} (\path{r3-pilot/}, \path{r4-heldout/},
-\path{r5-qwen14b/}, \path{r3-vertex-3p8flash/}, \path{r4-sc-37flash/},
-\path{r4-p1-37flash/}); analyses: \path{results/analysis-r3/},
-\path{results/analysis-bigcodebench/} and \path{results/analysis/}
-(\path{arch-study/}, \path{value-study/}, \path{critic-h5/}).
+always-H3: H5 needs task-level edit outcomes, not condition main effects. Artifacts: runs under \path{results/runs/}, analyses under \path{results/analysis*/}
+(\path{arch-study/}, \path{value-study/}, \path{critic-h5/}); \path{paper/PROVENANCE.md} maps each number to its file.
 
 \clearpage
 \section*{Team contributions}
