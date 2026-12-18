@@ -25,6 +25,9 @@ The extended measured report is [`paper/main.pdf`](paper/main.pdf) (source
 page 9 and references on pages 9–11; report-to-repo map in
 [`paper/final/REPO_REPORT_CROSSWALK.md`](paper/final/REPO_REPORT_CROSSWALK.md); the recovered
 E5 LoRA audit is [`notebooks/e5_lora_audit.ipynb`](notebooks/e5_lora_audit.ipynb)). The
+optional A100 run that closes the v2 detector-LoRA and neural value-regressor seams is
+[`notebooks/07_v2_lora_neural_value_a100.ipynb`](notebooks/07_v2_lora_neural_value_a100.ipynb);
+its results are not yet appended to the report. The
 accepted milestone is [`paper/milestone/main.pdf`](paper/milestone/main.pdf), preserved
 byte-identically under [`paper/milestone/submitted/`](paper/milestone/submitted/).
 
