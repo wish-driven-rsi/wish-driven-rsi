@@ -6,7 +6,12 @@ import openai
 import pytest
 
 from fakes import FakeEndpoint, error_response, native_response, text_response
-from wishrec.harness.config import EndpointConfig, frontier_config, generator_config
+from wishrec.harness.config import (
+    EndpointConfig,
+    _optional_thinking,
+    frontier_config,
+    generator_config,
+)
 from wishrec.harness.llm import (
     TEXT_PROTOCOL,
     LLMClient,
@@ -348,3 +353,84 @@ def test_is_context_overflow_recognises_context_length_errors(error):
 )
 def test_is_context_overflow_rejects_other_errors(error):
     assert is_context_overflow(error) is False
+
+
+def test_send_seed_defaults_true_and_reads_environment():
+    """``<PREFIX>_SEND_SEED`` toggles ``send_seed`` and the default is on."""
+    assert generator_config({}).send_seed is True
+    assert generator_config({"VLLM_SEND_SEED": "false"}).send_seed is False
+    assert generator_config({"VLLM_SEND_SEED": "true"}).send_seed is True
+
+
+def test_frontier_on_another_host_does_not_send_seed():
+    """A frontier fallback on a different host turns the seed off; the same host keeps it."""
+    other = frontier_config(
+        {"VLLM_BASE_URL": "http://local/v1", "VLLM_FRONTIER_BASE_URL": "https://f.test/v1"}
+    )
+    assert other.send_seed is False
+    same = frontier_config({"VLLM_BASE_URL": "http://local/v1"})
+    assert same.send_seed is True
+
+
+@pytest.mark.parametrize("raw", ["", "none", "None", " NULL ", "omit", "OMIT"])
+def test_optional_thinking_omit_words_return_none(raw):
+    """Empty and none/null/omit values (any case, padded) omit the thinking kwarg."""
+    assert _optional_thinking(raw, True) is None
+
+
+def test_optional_thinking_unset_uses_default_and_otherwise_parses_truthiness():
+    """Unset keeps the default; real values go through the usual boolean parsing."""
+    assert _optional_thinking(None, False) is False
+    assert _optional_thinking(None, None) is None
+    assert _optional_thinking("true", None) is True
+    assert _optional_thinking("false", True) is False
+
+
+def test_enable_thinking_env_can_omit_the_kwarg():
+    """``VLLM_ENABLE_THINKING=omit`` yields None, so no chat_template_kwargs is sent."""
+    assert generator_config({"VLLM_ENABLE_THINKING": "omit"}).enable_thinking is None
+    assert generator_config({"VLLM_ENABLE_THINKING": "true"}).enable_thinking is True
+
+
+def _call_with_extra(extra):
+    """A native response whose only tool call carries ``extra_content`` metadata."""
+    response = native_response(tool_calls=[("write_file", {"path": "a.py", "content": ""})])
+    call = response["choices"][0]["message"]["tool_calls"][0]
+    if extra is not None:
+        call["extra_content"] = extra
+    return response
+
+
+def test_native_tool_call_captures_extra_content_dict():
+    """A dict ``extra_content`` on a native tool call is kept on the ToolCall."""
+    extra = {"google": {"thought_signature": "sig"}}
+    with FakeEndpoint([_call_with_extra(extra)]) as endpoint:
+        result = LLMClient(EndpointConfig(base_url=endpoint.base_url)).chat(
+            [{"role": "user", "content": "hi"}], tools=schemas()
+        )
+    assert result.tool_calls[0].extra_content == extra
+
+
+@pytest.mark.parametrize("extra", [None, "not-a-dict", ["x"]])
+def test_native_tool_call_ignores_missing_or_non_dict_extra_content(extra):
+    """Missing or non-dict ``extra_content`` becomes None without raising."""
+    with FakeEndpoint([_call_with_extra(extra)]) as endpoint:
+        result = LLMClient(EndpointConfig(base_url=endpoint.base_url)).chat(
+            [{"role": "user", "content": "hi"}], tools=schemas()
+        )
+    assert result.tool_calls[0].name == "write_file"
+    assert result.tool_calls[0].extra_content is None
+
+
+def test_seed_is_sent_only_when_given_and_send_seed_is_enabled():
+    """The seed reaches the request only if one is passed and ``send_seed`` is true."""
+    with FakeEndpoint([text_response("a"), text_response("b"), text_response("c")]) as endpoint:
+        messages = [{"role": "user", "content": "hi"}]
+        LLMClient(EndpointConfig(base_url=endpoint.base_url)).chat(messages, seed=7)
+        LLMClient(EndpointConfig(base_url=endpoint.base_url, send_seed=False)).chat(
+            messages, seed=7
+        )
+        LLMClient(EndpointConfig(base_url=endpoint.base_url)).chat(messages, seed=None)
+    assert endpoint.requests[0]["seed"] == 7
+    assert "seed" not in endpoint.requests[1]
+    assert "seed" not in endpoint.requests[2]
