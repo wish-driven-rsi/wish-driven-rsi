@@ -222,7 +222,7 @@ check the 8-page body boundary (the PDF must exist; the expected output ends wit
 `"status": "ok"`):
 
 ```bash
-PYTHONPATH=src uv run --with pypdf python scripts/check_report.py
+PYTHONPATH=src uv run python scripts/check_report.py
 ```
 
 ### 6. Final-report studies (Gemini runs, analyses, Colab)

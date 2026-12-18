@@ -10,7 +10,7 @@ B2 any-of-five rate, P1 and the audit/BigCodeBench/critic values from those file
 Verify from the repo root:
 
 ```bash
-PYTHONPATH=src uv run --with pypdf python scripts/check_report.py
+PYTHONPATH=src uv run python scripts/check_report.py
 # {"tables": {"conditions": 9, "contrasts": 5, "arch": 8, "value": 8},
 #  "pdf_pages": 11, "body_pages": 8, "status": "ok"}
 ```

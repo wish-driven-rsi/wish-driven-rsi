@@ -143,7 +143,7 @@ P1) produce `results/runs/{r3-vertex-3p8flash,r3-vertex-3p7flash,r4-sc-37flash,r
 `value_analysis.py` and `p1_analysis.py` write `results/analysis/value-study/`; `critic_h5.py`
 writes `results/analysis/critic-h5/`. `check_report.py` recomputes every table, figure and
 headline number of `paper/main.pdf` from `results/` and checks the 8-page body
-(`PYTHONPATH=src uv run --with pypdf python scripts/check_report.py`); `paper/PROVENANCE.md`
+(`PYTHONPATH=src uv run python scripts/check_report.py`); `paper/PROVENANCE.md`
 maps numbers to sources. `colab/` holds notebooks that verify the digits and retrain the
 trained components (see `colab/README.md`).
 
