@@ -200,3 +200,6 @@ lists the few items that remain bundle-only (notably the Gemini token totals).
   The notebook's resampling axis is fixed in the current copy.
 - Original E5 LoRA fits ran locally; the matched E5 rerun ran on an A100. The v2 run returned an
   A100 session archive; no held-out or evolution tasks were used in either run.
+- **Raw archives:** the exact uploaded files (two result ZIPs, the A100 notebook ZIP and the E5
+  notebook) are preserved in `results/analysis/a100-results/` with `SHA256SUMS.txt` and a
+  `README.md` mapping each archive to the extracted files above.
