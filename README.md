@@ -19,7 +19,7 @@ condition, and a 100-task development split.
 The accepted final milestone is
 [`paper/milestone/main.pdf`](paper/milestone/main.pdf) (source:
 [`paper/milestone/main.tex`](paper/milestone/main.tex)): a two-page body with references on
-page 3. The extended measured report is [`paper/main.pdf`](paper/main.pdf). The submitted
+page 3. The final report is [`paper/main.pdf`](paper/main.pdf). The submitted
 milestone is preserved byte-identically under
 [`paper/milestone/submitted/`](paper/milestone/submitted/).
 
@@ -213,8 +213,57 @@ committed `paper/milestone/main.pdf`, which was compiled before the later `paper
 corrections (for example the ClarifyGPT and NeurIPS volume entries); PDF bytes also differ
 because pdfLaTeX embeds timestamps.
 
-The extended report [`paper/main.pdf`](paper/main.pdf) is compiled from
-[`paper/main.tex`](paper/main.tex) in `paper/` with the same pdfLaTeX/BibTeX sequence.
+The final report [`paper/main.pdf`](paper/main.pdf) is compiled from
+[`paper/main.tex`](paper/main.tex) in `paper/` with the same pdfLaTeX/BibTeX sequence. It
+includes the generated tables `paper/tables_conditions.tex`, `tables_arch.tex` and
+`tables_value.tex`. [`paper/PROVENANCE.md`](paper/PROVENANCE.md) maps every reported number
+to its source file. To recompute every table, figure and headline number from `results/` and
+check the 8-page body boundary (the PDF must exist; the expected output ends with
+`"status": "ok"`):
+
+```bash
+PYTHONPATH=src uv run --with pypdf python scripts/check_report.py
+```
+
+### 6. Final-report studies (Gemini runs, analyses, Colab)
+
+The final report adds four runs, three analyses and a set of Colab notebooks. The Gemini runs
+are API runs through Vertex AI; their unit traces and `results.jsonl` are committed, so every
+number is recomputable on CPU.
+
+| Run | Content |
+| --- | --- |
+| `results/runs/r3-vertex-3p8flash/` | Gemini 3.8 Flash, nine conditions, 100 tasks × 3 samples, on the older R2b levels, wishes and detector. |
+| `results/runs/r3-vertex-3p7flash/` | Gemini 3.7 Flash baselines H0, H2, H3, B1 (1,200 units used); the partial B3 arm is unused. |
+| `results/runs/r4-sc-37flash/` | Single-category conditions SC_SIG, SC_EX, SC_CON, SC_ERR on Gemini 3.7 Flash. |
+| `results/runs/r4-p1-37flash/` | Learned question policy P1 on Gemini 3.7 Flash. |
+
+| Analysis | Content |
+| --- | --- |
+| `results/analysis/arch-study/` | Detector architecture study on the 500 R2b train tasks: prior, TF-IDF, linear and MLP heads on Qwen3-Embedding-0.6B and EmbeddingGemma-2, linear and LoRA E5-base-v2. |
+| `results/analysis/value-study/` | Value-of-a-question predictors (ridge, logistic, pairwise ranker), P1 selections and results. |
+| `results/analysis/critic-h5/` | Ridge critic feasibility probe for the H5 harness-evolution idea. |
+
+Scripts (run from the repo root with `PYTHONPATH=src`): `run_vertex_full.py` launches the nine
+conditions on Gemini; `run_value_study.py` runs the SC and P1 conditions; `value_analysis.py`
+and `p1_analysis.py` write the value-study files; `arch_study_frozen.py`,
+`arch_study_lora.py` and `arch_finalize.py` run the architecture study; `critic_h5.py` writes
+the critic probe; `check_report.py` verifies the report.
+
+**Gemini endpoint settings.** The harness reaches Gemini through its OpenAI-compatible
+endpoint. Set `VLLM_BASE_URL`, `VLLM_API_KEY` and `VLLM_MODEL` (or the `VLLM_FRONTIER_*`
+equivalents) as for vLLM, plus:
+
+- `VLLM_SEND_SEED=false` (or `VLLM_FRONTIER_SEND_SEED=false`) omits the OpenAI sampling seed,
+  which Gemini's endpoint does not accept.
+- `VLLM_ENABLE_THINKING=none` omits vLLM's `chat_template_kwargs` entirely.
+- Tool calls replay Gemini's `extra_content` thought signatures on later turns.
+
+`scripts/run_vertex_full.py` sets these itself and refreshes the gcloud OAuth token.
+
+**Colab.** [`colab/`](colab/) holds six notebooks (milestone verification, reported-digit
+check, detector architecture retrain, value-policy recomputation, harness smoke test, full
+Qwen pilot) and `arch_study_colab_lib.py`; see [`colab/README.md`](colab/README.md).
 
 ## Development
 
@@ -239,13 +288,18 @@ and data flow.
 | `results/runs/r2b-pilot/` | committed | Earlier v1 GPU run; kept as the first measurement. |
 | `results/runs/r2b-local-dry-run/` | committed | CPU-only fake-endpoint verification summary; its `.local-dry-run` output is gitignored. |
 | `results/runs/r3-local-dry-run/` | committed | The same check on the v2 levels (r3 path); its `.local-dry-run-r3` output is gitignored. |
+| `results/runs/r3-vertex-3p8flash/`, `r3-vertex-3p7flash/`, `r4-sc-37flash/`, `r4-p1-37flash/` | committed | Gemini API runs for the final report, with unit traces and `results.jsonl`; not reproducible without Vertex access and a paid quota. |
+| `results/analysis/{arch-study,value-study,critic-h5}/` | committed | Architecture, value-of-a-question and H5 critic analyses; produced by the matching `scripts/` files. |
+| `colab/` | committed | Verification and reproduction notebooks. |
+| `paper/tables_*.tex`, `paper/PROVENANCE.md` | committed | Generated report tables and the number-to-source map. |
 | `data/raw/`, `data/derived/levels/`, `data/manifest.json` | committed | Pinned benchmark files and the materialized visible/hidden tests; `make levels` verifies them and `python -m wishrec.materialize --check-only` checks their hashes. |
 | `data/cache/`, `data/raw/_hf-cache/` | regenerated | Gitignored validation and download caches. |
 | `.venv/` | regenerated | Created by `uv sync --frozen`. |
 
 The only steps that require a GPU are the pilot runs themselves, r3 and the earlier R2b (vLLM serving Qwen3-8B-AWQ). The
 committed traces make their analysis reproducible, and the local fake-endpoint dry run checks
-the same harness path without a GPU. No paid API is used anywhere.
+the same harness path without a GPU. The Qwen runs use no paid API. The Gemini runs listed
+above were paid Vertex AI calls; their committed traces make them reproducible offline.
 
 ## Conditions
 
@@ -254,7 +308,11 @@ specification, ceiling), H0 (plain wish loop), H1 (acceptance tests first), H2 (
 clarification), H3 (detector-targeted clarification), H4 (five sibling functions with
 doctests), B2 (five direct samples instead of questions), B3 (one call, wish and stub only),
 and H3⁻ (H3's questions with the answers withheld). H5, offline harness evolution, remains
-future work. A loop unit whose conversation outgrows the model's context window ends at that
+future work (a ridge-critic feasibility probe is in `results/analysis/critic-h5/`). The value study adds
+single-category conditions SC_SIG, SC_EX, SC_CON and SC_ERR (the H3 loop with only one
+requirement category asked up front: signature, examples, constraints, error behaviour) and P1,
+the learned policy that asks the top categories ranked by a logistic value model. They run
+with `scripts/run_value_study.py` on Gemini 3.7 Flash, not through `runner`. A loop unit whose conversation outgrows the model's context window ends at that
 point like the turn cap (`context_cap_hit`) and is scored on its final workspace.
 
 ## Repository layout
@@ -264,9 +322,11 @@ src/wishrec/            level builder, parser, datasets, artifacts
 src/wishrec/harness/    ReAct loop, tools, conditions, stakeholder, vLLM client, runner
 src/wishrec/detector/   frozen encoder, linear head, calibration, policy, evaluation
 notebooks/              clean R2b, r3 and r4 (held-out) notebooks, short Colab runbook
-results/                levels (v1, v2), detectors, r3 and R2b runs, analyses, dry runs
+results/                levels (v1, v2), detectors, Qwen and Gemini runs, analyses, dry runs
+colab/                  verification and reproduction notebooks (see colab/README.md)
+scripts/                dry run, Gemini launchers, final-report analyses, check_report.py
 paper/milestone/        accepted final milestone; submitted/ preserved byte-identically
-paper/main.pdf          extended measured report
+paper/main.pdf          final report (tables_*.tex inputs; PROVENANCE.md maps numbers to files)
 PLAN.md                 final milestone plan and verification
 PROJECT.md              data, harness, detector and pilot design
 ARCHITECTURE.md         module boundaries and data flow
