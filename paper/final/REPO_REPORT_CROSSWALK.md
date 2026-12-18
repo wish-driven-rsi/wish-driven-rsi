@@ -39,7 +39,8 @@ post-merge `main` CI are green** (Repo hygiene, Lint, Type-check, Test Python 3.
 | §4.7 neural value model | pairwise 0.613 (73/119), top-1 80.7%, mean selected 78.6% vs logistic 0.647 (77/119), 80.7%, 78.3% | `results/analysis/v2-lora-value/*` | yes: recomputed from saved value OOF arrays |
 
 The matched E5 rerun (`colab/06_e5_lora_audit.ipynb`, full mode) and v2 run
-(`colab/07_v2_lora_neural_value_a100.ipynb`, full mode) were returned on 2026-12-17; the
+(`colab/07_v2_lora_neural_value_a100.ipynb`, full mode) were returned on 2026-12-17; the exact
+uploaded archives are retained under `results/analysis/a100-results/` (with SHA-256 sums); the
 original E5 LoRA fits ran locally. The archived v2 bootstrap CI is [−0.0931, −0.0195]; an
 axis-corrected recomputation gives [−0.0935, −0.0194] (see `PROVENANCE.md` §7).
 
