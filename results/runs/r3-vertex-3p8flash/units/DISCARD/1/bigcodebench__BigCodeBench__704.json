@@ -1,0 +1,500 @@
+{
+  "api_error": "",
+  "bucket": "None",
+  "condition": "DISCARD",
+  "config_hash": "7aa065caa52d9990416213b1edd0c4ea04a0b1899c3933bc2e6b0ca5def3ae95",
+  "created_at": "2026-12-17T19:34:36+00:00",
+  "detector_questions": [
+    {
+      "answer": null,
+      "category": "constraints",
+      "label": "constraints and edge cases",
+      "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+      "score": 0.939062
+    },
+    {
+      "answer": null,
+      "category": "signature_types",
+      "label": "signature and types",
+      "question": "What are the exact function signature, parameter types, and return type?",
+      "score": 0.499004
+    },
+    {
+      "answer": null,
+      "category": "error_behaviour",
+      "label": "error behaviour",
+      "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+      "score": 0.247964
+    }
+  ],
+  "duration_s": 167.807,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "None",
+    "duration_s": 0.33,
+    "exception": "",
+    "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.007s\n\nOK",
+    "pass": true,
+    "timed_out": false
+  },
+  "final_solution": "import pandas as pd\nfrom itertools import combinations\n\nMIN_PERCENTAGE = 0.75\n\ndef task_func(data, cols=None, percentage=MIN_PERCENTAGE):\n    \"\"\"\n    Identify all pairs of columns in the DataFrame that have an absolute\n    correlation value exceeding a specified threshold.\n\n    Parameters\n    ----------\n    data : array-like or pd.DataFrame\n        The input data.\n    cols : list, optional\n        Column names.\n    percentage : float, optional\n        Threshold for absolute correlation. Defaults to MIN_PERCENTAGE (0.75).\n\n    Returns\n    -------\n    list of tuple\n        Pairs of column names whose absolute correlation exceeds `percentage`.\n    \"\"\"\n    if data is None:\n        return []\n\n    # Handle case where cols is passed as the percentage (i.e. task_func(data, 0.8))\n    if isinstance(cols, (int, float)) and percentage == MIN_PERCENTAGE:\n        percentage = cols\n        cols = None\n\n    if percentage is None:\n        percentage = MIN_PERCENTAGE\n    else:\n        percentage = float(percentage)\n\n    if cols is not None:\n        cols = list(cols)\n\n    if isinstance(data, pd.DataFrame):\n        if cols is None:\n            cols = list(data.columns)\n            df = data.copy()\n        elif all(c in data.columns for c in cols):\n            df = data[cols].copy()\n        elif len(data.columns) == len(cols):\n            df = data.copy()\n            df.columns = cols\n        else:\n            df = pd.DataFrame(data, columns=cols)\n    else:\n        df = pd.DataFrame(data, columns=cols)\n        if cols is None:\n            cols = list(df.columns)\n\n    if len(cols) < 2 or df.empty or len(df) < 2:\n        return []\n\n    # Convert columns to numeric if possible\n    for c in df.columns:\n        try:\n            df[c] = pd.to_numeric(df[c])\n        except (ValueError, TypeError):\n            pass\n\n    try:\n        corr = df.corr(numeric_only=True)\n    except TypeError:\n        corr = df.corr()\n\n    corr = corr.clip(-1.0, 1.0).abs()\n\n    result = []\n    for col1, col2 in combinations(cols, 2):\n        if col1 in corr.columns and col2 in corr.columns:\n            val = corr.loc[col1, col2]\n            if hasattr(val, 'iloc'):\n                val = val.iloc[0]\n                if hasattr(val, 'iloc'):\n                    val = val.iloc[0]\n            if pd.notna(val) and float(val) > percentage:\n                result.append((col1, col2))\n\n    return result\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 0.33,
+  "hidden_output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.007s\n\nOK",
+  "llm_calls": [
+    {
+      "content": "That is not specified.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 299,
+        "output_tokens": 5,
+        "total_tokens": 846
+      }
+    },
+    {
+      "content": "The function signature, parameter types, and return type are as follows:\n\n**Signature:**\n`task_func(data, cols, percentage)`\n\n**Parameters:**\n- `data` (list): List of lists with the data, where the length of the inner list equals the number of columns\n- `cols` (list): List of column names\n- `percentage` (float): The threshold for the absolute correlation\n\n**Returns:**\n- `corr_combinations` (list): A list of tuples where each tuple contains two column names.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 291,
+        "output_tokens": 113,
+        "total_tokens": 685
+      }
+    },
+    {
+      "content": "That is not specified.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 298,
+        "output_tokens": 5,
+        "total_tokens": 491
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import pandas as pd\\nfrom itertools import combinations\\n\\nMIN_PERCENTAGE = 0.75\\n\\ndef task_func(data, cols, percentage=MIN_PERCENTAGE):\\n    df = pd.DataFrame(data, columns=cols)\\n    corr = df.corr().abs()\\n    result = []\\n    for col1, col2 in combinations(cols, 2):\\n        if corr.loc[col1, col2] > percentage:\\n            result.append((col1, col2))\\n    return result\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 852,
+        "output_tokens": 138,
+        "total_tokens": 1779
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1788,
+        "output_tokens": 12,
+        "total_tokens": 1806
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import pandas as pd\\nfrom itertools import combinations\\n\\nMIN_PERCENTAGE = 0.75\\n\\ndef task_func(data, cols=None, percentage=MIN_PERCENTAGE):\\n    if percentage is None:\\n        percentage = MIN_PERCENTAGE\\n\\n    if isinstance(data, pd.DataFrame):\\n        df = data[cols] if cols is not None else data\\n        if cols is None:\\n            cols = list(df.columns)\\n    else:\\n        df = pd.DataFrame(data, columns=cols)\\n        if cols is None:\\n            cols = list(df.columns)\\n\\n    if len(cols) < 2 or df.empty or len(df) < 2:\\n        return []\\n\\n    # Calculate correlation matrix\\n    try:\\n        corr = df.corr(numeric_only=True).abs()\\n    except TypeError:\\n        corr = df.corr().abs()\\n\\n    result = []\\n    for col1, col2 in combinations(cols, 2):\\n        if col1 in corr.columns and col2 in corr.columns:\\n            val = corr.loc[col1, col2]\\n            if pd.notna(val) and val > percentage:\\n                result.append((col1, col2))\\n    return result\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1817,
+        "output_tokens": 307,
+        "total_tokens": 5408
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 5417,
+        "output_tokens": 12,
+        "total_tokens": 5438
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import pandas as pd\\nfrom itertools import combinations\\n\\nMIN_PERCENTAGE = 0.75\\n\\ndef task_func(data, cols=None, percentage=MIN_PERCENTAGE):\\n    \\\"\\\"\\\"\\n    Identify all pairs of columns in the DataFrame that have an absolute\\n    correlation value exceeding a specified threshold.\\n\\n    Parameters\\n    ----------\\n    data : array-like or pd.DataFrame\\n        The input data.\\n    cols : list, optional\\n        Column names.\\n    percentage : float, optional\\n        Threshold for absolute correlation. Defaults to MIN_PERCENTAGE (0.75).\\n\\n    Returns\\n    -------\\n    list of tuple\\n        Pairs of column names whose absolute correlation exceeds `percentage`.\\n    \\\"\\\"\\\"\\n    if data is None:\\n        return []\\n\\n    # Handle case where cols is passed as the percentage (i.e. task_func(data, 0.8))\\n    if isinstance(cols, (int, float)) and percentage == MIN_PERCENTAGE:\\n        percentage = cols\\n        cols = None\\n\\n    if percentage is None:\\n        percentage = MIN_PERCENTAGE\\n    else:\\n        percentage = float(percentage)\\n\\n    if cols is not None:\\n        cols = list(cols)\\n\\n    if isinstance(data, pd.DataFrame):\\n        if cols is None:\\n            cols = list(data.columns)\\n            df = data.copy()\\n        elif all(c in data.columns for c in cols):\\n            df = data[cols].copy()\\n        elif len(data.columns) == len(cols):\\n            df = data.copy()\\n            df.columns = cols\\n        else:\\n            df = pd.DataFrame(data, columns=cols)\\n    else:\\n        df = pd.DataFrame(data, columns=cols)\\n        if cols is None:\\n            cols = list(df.columns)\\n\\n    if len(cols) < 2 or df.empty or len(df) < 2:\\n        return []\\n\\n    # Convert columns to numeric if possible\\n    for c in df.columns:\\n        try:\\n            df[c] = pd.to_numeric(df[c])\\n        except (ValueError, TypeError):\\n            pass\\n\\n    try:\\n        corr = df.corr(numeric_only=True)\\n    except TypeError:\\n        corr = df.cor",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 5449,
+        "output_tokens": 685,
+        "total_tokens": 13030
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 13040,
+        "output_tokens": 12,
+        "total_tokens": 13061
+      }
+    },
+    {
+      "content": "Implemented `task_func` to identify pairs of columns whose absolute correlation exceeds the given threshold, using `itertools.combinations` and defensive handling for edge cases.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 13072,
+        "output_tokens": 33,
+        "total_tokens": 13394
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder is unavailable and no answers are available in this condition.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nIdentify all pairs of columns in the DataFrame that have an absolute correlation value exceeding a specified threshold.\n\n## Questions asked to the stakeholder\n\nThe stakeholder was asked the following questions, but the answers are unavailable. Code defensively for these categories:\n\n- **constraints**: What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?\n- **signature_types**: What are the exact function signature, parameter types, and return type?\n- **error_behaviour**: What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?\n\n## Starting file (solution.py)\n\n```python\nimport pandas as pd\n\nfrom itertools import combinations\n\nMIN_PERCENTAGE = 0.75\n\ndef task_func(data, cols, percentage):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\n\nclass TestCases(unittest.TestCase):\n\n    def test_case_1(self):\n        self.assertEqual(task_func([[5.1, 5.0, 1.4], [4.9, 4.8, 1.4], [4.7, 4.6, 2.0]], ['x', 'y', 'z'], 0.9), [('x', 'y')])\n\n    def test_case_2(self):\n        self.assertEqual(task_func([[5.1, 5.0, 1.4], [4.9, 4.8, 1.4], [4.7, 4.6, 2.0]], ['x', 'y', 'z'], 0.5), [('x', 'y'), ('x', 'z'), ('y', 'z')])\n\n    def test_case_3(self):\n        self.assertEqual(task_func([[5.1, 5.0, 1.4], [4.9, 4.8, 1.4], [4.7, 4.6, 2.0]], ['x', 'y', 'z'], 0.1), [('x', 'y'), ('x', 'z'), ('y', 'z')])\n```\n\nThe questions above were asked, but the answers are unavailable. Implement `solution.py`, coding defensively for those categories.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import pandas as pd\\nfrom itertools import combinations\\n\\nMIN_PERCENTAGE = 0.75\\n\\ndef task_func(data, cols, percentage=MIN_PERCENTAGE):\\n    df = pd.DataFrame(data, columns=cols)\\n    corr = df.corr().abs()\\n    result = []\\n    for col1, col2 in combinations(cols, 2):\\n        if corr.loc[col1, col2] > percentage:\\n            result.append((col1, col2))\\n    return result\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_2201225344171444044",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 367 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_2201225344171444044"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1+sQLe0zNYYqsG9wzek7jBWIgshIHhMGKa09ySfRDHyB6SByFbkOEMGtlYbcGSkbXxiWVLc0yt3lxS9hXyAYYmMvYmcfv/WC9nTkP97/MrT+iq8onQwNLZiR+ESFNOknIOfAf31o3+UB55sLyNWp6qNjve7k3+KkaC2UH0STINghY7CLIpN4qg1CZbbBNSCiBm3NUldQ27aEhPXRhQGdHCuO2fZ7vtJJdmcR9XegYis"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_10771676178093425351",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_10771676178093425351"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import pandas as pd\\nfrom itertools import combinations\\n\\nMIN_PERCENTAGE = 0.75\\n\\ndef task_func(data, cols=None, percentage=MIN_PERCENTAGE):\\n    if percentage is None:\\n        percentage = MIN_PERCENTAGE\\n\\n    if isinstance(data, pd.DataFrame):\\n        df = data[cols] if cols is not None else data\\n        if cols is None:\\n            cols = list(df.columns)\\n    else:\\n        df = pd.DataFrame(data, columns=cols)\\n        if cols is None:\\n            cols = list(df.columns)\\n\\n    if len(cols) < 2 or df.empty or len(df) < 2:\\n        return []\\n\\n    # Calculate correlation matrix\\n    try:\\n        corr = df.corr(numeric_only=True).abs()\\n    except TypeError:\\n        corr = df.corr().abs()\\n\\n    result = []\\n    for col1, col2 in combinations(cols, 2):\\n        if col1 in corr.columns and col2 in corr.columns:\\n            val = corr.loc[col1, col2]\\n            if pd.notna(val) and val > percentage:\\n                result.append((col1, col2))\\n    return result\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_8612684886297403211",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 959 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_8612684886297403211"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a18BInA596IjDEcH0iXU1VvZ84/wO2/PS/txm7AnW60u4sGzKWWgnNR4n3Cf5eUo+0mvmuDA4jg7A2wb6ikWkfoV0TzobOKNi7DhioVyLa93ChE+MouF5+jP7bl9s9GDniiG5Egtkw8TuUcT9JgDy1EaCHONyts7EljdW5+wDcyYeEOVP7/FC1b1EpPa7x/4twvq8sx/HO7InPmDrn0myEIG38hwkfuLeEGk4eK45dX+BNDzXW3S"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_4482628381866370021",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_4482628381866370021"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import pandas as pd\\nfrom itertools import combinations\\n\\nMIN_PERCENTAGE = 0.75\\n\\ndef task_func(data, cols=None, percentage=MIN_PERCENTAGE):\\n    \\\"\\\"\\\"\\n    Identify all pairs of columns in the DataFrame that have an absolute\\n    correlation value exceeding a specified threshold.\\n\\n    Parameters\\n    ----------\\n    data : array-like or pd.DataFrame\\n        The input data.\\n    cols : list, optional\\n        Column names.\\n    percentage : float, optional\\n        Threshold for absolute correlation. Defaults to MIN_PERCENTAGE (0.75).\\n\\n    Returns\\n    -------\\n    list of tuple\\n        Pairs of column names whose absolute correlation exceeds `percentage`.\\n    \\\"\\\"\\\"\\n    if data is None:\\n        return []\\n\\n    # Handle case where cols is passed as the percentage (i.e. task_func(data, 0.8))\\n    if isinstance(cols, (int, float)) and percentage == MIN_PERCENTAGE:\\n        percentage = cols\\n        cols = None\\n\\n    if percentage is None:\\n        percentage = MIN_PERCENTAGE\\n    else:\\n        percentage = float(percentage)\\n\\n    if cols is not None:\\n        cols = list(cols)\\n\\n    if isinstance(data, pd.DataFrame):\\n        if cols is None:\\n            cols = list(data.columns)\\n            df = data.copy()\\n        elif all(c in data.columns for c in cols):\\n            df = data[cols].copy()\\n        elif len(data.columns) == len(cols):\\n            df = data.copy()\\n            df.columns = cols\\n        else:\\n            df = pd.DataFrame(data, columns=cols)\\n    else:\\n        df = pd.DataFrame(data, columns=cols)\\n        if cols is None:\\n            cols = list(df.columns)\\n\\n    if len(cols) < 2 or df.empty or len(df) < 2:\\n        return []\\n\\n    # Convert columns to numeric if possible\\n    for c in df.columns:\\n        try:\\n            df[c] = pd.to_numeric(df[c])\\n        except (ValueError, TypeError):\\n            pass\\n\\n    try:\\n        corr = df.corr(numeric_only=True)\\n    except TypeError:\\n        corr = df.corr()\\n\\n    corr = corr.clip(-1.0, 1.0).abs()\\n\\n    result = []\\n    for col1, col2 in combinations(cols, 2):\\n        if col1 in corr.columns and col2 in corr.columns:\\n            val = corr.loc[col1, col2]\\n            if hasattr(val, 'iloc'):\\n                val = val.iloc[0]\\n                if hasattr(val, 'iloc'):\\n                    val = val.iloc[0]\\n            if pd.notna(val) and float(val) > percentage:\\n                result.append((col1, col2))\\n\\n    return result\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_3467506278578081914",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 2386 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_3467506278578081914"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a19r2ht6b/vVm9zmfKyz85M505aiWh+tL5aWYQ11xBOmIJq0+GCUdLo7wyRVIaTvbomJOL6uf+NK51v6nMGFJnwWUV2OV6Ff0936rZWao1JBXyPs7a6iACl6Cz6tR74zj1u2XYfI7ehHByylOb2HRdALbagayLW4mMhOgkYkF1Otm4u888m4TlEMQpazozvaAgKNRTf0K5DTzWzw9viekKXI1jcw0Oibbqch1q4l+U3k90M6DJgw"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_4434999458335654408",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_4434999458335654408"
+    },
+    {
+      "content": "Implemented `task_func` to identify pairs of columns whose absolute correlation exceeds the given threshold, using `itertools.combinations` and defensive handling for edge cases.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": true,
+  "questions": 3,
+  "run_id": "r3-vertex-3p8flash",
+  "sample_index": 1,
+  "seed": 20261122,
+  "self_check": null,
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/704",
+  "stakeholder_answers": [
+    {
+      "answer": null,
+      "category": "constraints"
+    },
+    {
+      "answer": null,
+      "category": "signature_types"
+    },
+    {
+      "answer": null,
+      "category": "error_behaviour"
+    }
+  ],
+  "started_at": "2026-12-17T19:31:49+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/704",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import pandas as pd\nfrom itertools import combinations\n\nMIN_PERCENTAGE = 0.75\n\ndef task_func(data, cols, percentage=MIN_PERCENTAGE):\n    df = pd.DataFrame(data, columns=cols)\n    corr = df.corr().abs()\n    result = []\n    for col1, col2 in combinations(cols, 2):\n        if corr.loc[col1, col2] > percentage:\n            result.append((col1, col2))\n    return result\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 367 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import pandas as pd\nfrom itertools import combinations\n\nMIN_PERCENTAGE = 0.75\n\ndef task_func(data, cols=None, percentage=MIN_PERCENTAGE):\n    if percentage is None:\n        percentage = MIN_PERCENTAGE\n\n    if isinstance(data, pd.DataFrame):\n        df = data[cols] if cols is not None else data\n        if cols is None:\n            cols = list(df.columns)\n    else:\n        df = pd.DataFrame(data, columns=cols)\n        if cols is None:\n            cols = list(df.columns)\n\n    if len(cols) < 2 or df.empty or len(df) < 2:\n        return []\n\n    # Calculate correlation matrix\n    try:\n        corr = df.corr(numeric_only=True).abs()\n    except TypeError:\n        corr = df.corr().abs()\n\n    result = []\n    for col1, col2 in combinations(cols, 2):\n        if col1 in corr.columns and col2 in corr.columns:\n            val = corr.loc[col1, col2]\n            if pd.notna(val) and val > percentage:\n                result.append((col1, col2))\n    return result\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 959 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import pandas as pd\nfrom itertools import combinations\n\nMIN_PERCENTAGE = 0.75\n\ndef task_func(data, cols=None, percentage=MIN_PERCENTAGE):\n    \"\"\"\n    Identify all pairs of columns in the DataFrame that have an absolute\n    correlation value exceeding a specified threshold.\n\n    Parameters\n    ----------\n    data : array-like or pd.DataFrame\n        The input data.\n    cols : list, optional\n        Column names.\n    percentage : float, optional\n        Threshold for absolute correlation. Defaults to MIN_PERCENTAGE (0.75).\n\n    Returns\n    -------\n    list of tuple\n        Pairs of column names whose absolute correlation exceeds `percentage`.\n    \"\"\"\n    if data is None:\n        return []\n\n    # Handle case where cols is passed as the percentage (i.e. task_func(data, 0.8))\n    if isinstance(cols, (int, float)) and percentage == MIN_PERCENTAGE:\n        percentage = cols\n        cols = None\n\n    if percentage is None:\n        percentage = MIN_PERCENTAGE\n    else:\n        percentage = float(percentage)\n\n    if cols is not None:\n        cols = list(cols)\n\n    if isinstance(data, pd.DataFrame):\n        if cols is None:\n            cols = list(data.columns)\n            df = data.copy()\n        elif all(c in data.columns for c in cols):\n            df = data[cols].copy()\n        elif len(data.columns) == len(cols):\n            df = data.copy()\n            df.columns = cols\n        else:\n            df = pd.DataFrame(data, columns=cols)\n    else:\n        df = pd.DataFrame(data, columns=cols)\n        if cols is None:\n            cols = list(df.columns)\n\n    if len(cols) < 2 or df.empty or len(df) < 2:\n        return []\n\n    # Convert columns to numeric if possible\n    for c in df.columns:\n        try:\n            df[c] = pd.to_numeric(df[c])\n        except (ValueError, TypeError):\n            pass\n\n    try:\n        corr = df.corr(numeric_only=True)\n    except TypeError:\n        corr = df.corr()\n\n    corr = corr.clip(-1.0, 1.0).abs()\n\n    result = []\n    for col1, col2 in combinations(cols, 2):\n        if col1 in corr.columns and col2 in corr.columns:\n            val = corr.loc[col1, col2]\n            if hasattr(val, 'iloc'):\n                val = val.iloc[0]\n                if hasattr(val, 'iloc'):\n                    val = val.iloc[0]\n            if pd.notna(val) and float(val) > percentage:\n                result.append((col1, col2))\n\n    return result\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 2386 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 0.423,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.003s\n\nOK"
+      },
+      {
+        "duration_s": 0.377,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.004s\n\nOK"
+      },
+      {
+        "duration_s": 0.398,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.006s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 10,
+    "input_tokens": 42323,
+    "output_tokens": 1322,
+    "total_tokens": 55938
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": null,
+          "category": "constraints",
+          "label": "constraints and edge cases",
+          "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+          "score": 0.939062
+        },
+        {
+          "answer": null,
+          "category": "signature_types",
+          "label": "signature and types",
+          "question": "What are the exact function signature, parameter types, and return type?",
+          "score": 0.499004
+        },
+        {
+          "answer": null,
+          "category": "error_behaviour",
+          "label": "error behaviour",
+          "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+          "score": 0.247964
+        }
+      ]
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 7
+}

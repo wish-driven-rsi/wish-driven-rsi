@@ -1,0 +1,396 @@
+{
+  "api_error": "",
+  "bucket": "None",
+  "condition": "H1",
+  "config_hash": "7aa065caa52d9990416213b1edd0c4ea04a0b1899c3933bc2e6b0ca5def3ae95",
+  "created_at": "2026-12-17T09:29:06+00:00",
+  "detector_questions": [],
+  "duration_s": 651.367,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "None",
+    "duration_s": 0.086,
+    "exception": "",
+    "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.002s\n\nOK",
+    "pass": true,
+    "timed_out": false
+  },
+  "final_solution": "import subprocess\nimport os\nimport random\n\ndef task_func(directory, file_list):\n    \"\"\"\n    Select a random file from the specified directory and execute it as a subprocess.\n\n    Parameters:\n    directory (str): The directory where the files are located.\n    file_list (list): The list of file names to choose from.\n\n    Returns:\n    int or None: The exit code of the subprocess, or None if the file list is empty or an exception occurs.\n    \"\"\"\n    if not file_list:\n        return None\n\n    try:\n        selected_file = random.choice(file_list)\n        file_path = os.path.join(directory, selected_file)\n        process = subprocess.Popen(file_path)\n        process.wait()\n        return process.returncode\n    except Exception:\n        return None\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 0.086,
+  "hidden_output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.002s\n\nOK",
+  "llm_calls": [
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import unittest\\nimport subprocess\\nfrom unittest.mock import patch, MagicMock\\nimport random\\nfrom solution import task_func\\n\\nclass AcceptanceTests(unittest.TestCase):\\n    def test_valid_execution(self):\\n        random.seed(42)\\n        directory = '/tmp'\\n        file_list = ['run.sh', 'start.sh']\\n        with patch('subprocess.Popen') as mock_popen:\\n            mock_proc = MagicMock()\\n            mock_proc.wait.return_value = None\\n            mock_proc.returncode = 1\\n            mock_popen.return_value = mock_proc\\n            res = task_func(directory, file_list)\\n            self.assertEqual(res, 1)\\n            mock_proc.wait.assert_called_once()\\n\\n    def test_empty_list(self):\\n        res = task_func('/tmp', [])\\n        self.assertIsNone(res)\\n\\n    def test_exception_handling(self):\\n        with patch('subprocess.Popen', side_effect=OSError('Not found')):\\n            res = task_func('/tmp', ['missing.exe'])\\n            self.assertIsNone(res)\\n\\n    def test_random_selection(self):\\n        random.seed(123)\\n        with patch('subprocess.Popen') as mock_popen:\\n            mock_proc = MagicMock()\\n            mock_proc.wait.return_value = None\\n            mock_proc.returncode = 0\\n            mock_popen.return_value = mock_proc\\n            task_func('my_dir', ['a.py', 'b.py'])\\n            # Verify Popen was called\\n            self.assertTrue(mock_popen.called)\\n\",\"path\":\"acceptance_tests.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 756,
+        "output_tokens": 410,
+        "total_tokens": 2533
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import subprocess\\nimport os\\nimport random\\n\\ndef task_func(directory, file_list):\\n    if not file_list:\\n        return None\\n    try:\\n        selected = random.choice(file_list)\\n        path = os.path.join(directory, selected)\\n        proc = subprocess.Popen(path)\\n        proc.wait()\\n        return proc.returncode\\n    except Exception:\\n        return None\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 2545,
+        "output_tokens": 118,
+        "total_tokens": 7154
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 7163,
+        "output_tokens": 12,
+        "total_tokens": 7184
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import unittest\\nimport subprocess\\nfrom unittest.mock import patch, MagicMock\\nimport random\\nfrom solution import task_func\\n\\nclass AcceptanceTests(unittest.TestCase):\\n\\n    def test_valid_input(self):\\n        random.seed(0)\\n        directory = 'valid_dir'\\n        file_list = ['script1.bat', 'script2.bat']\\n        with patch('subprocess.Popen') as mock_popen:\\n            mock_process = MagicMock()\\n            mock_process.wait.return_value = None\\n            mock_process.returncode = 0\\n            mock_popen.return_value = mock_process\\n            result = task_func(directory, file_list)\\n            self.assertEqual(result, 0)\\n            mock_popen.assert_called_once()\\n            mock_process.wait.assert_called_once()\\n\\n    def test_non_zero_return_code(self):\\n        random.seed(0)\\n        directory = 'dir'\\n        file_list = ['run.sh']\\n        with patch('subprocess.Popen') as mock_popen:\\n            mock_process = MagicMock()\\n            mock_process.wait.return_value = None\\n            mock_process.returncode = 127\\n            mock_popen.return_value = mock_process\\n            result = task_func(directory, file_list)\\n            self.assertEqual(result, 127)\\n\\n    def test_empty_file_list(self):\\n        random.seed(0)\\n        directory = 'valid_dir'\\n        file_list = []\\n        result = task_func(directory, file_list)\\n        self.assertIsNone(result)\\n\\n    def test_none_file_list(self):\\n        result = task_func('valid_dir', None)\\n        self.assertIsNone(result)\\n\\n    def test_popen_exception(self):\\n        random.seed(0)\\n        directory = 'invalid_dir'\\n        file_list = ['script1.bat']\\n        with patch('subprocess.Popen', side_effect=Exception('Error')):\\n            result = task_func(directory, file_list)\\n            self.assertIsNone(result)\\n\\n    def test_wait_exception(self):\\n        random.seed(0)\\n        directory = 'valid_dir'\\n        file_list = ['script1.bat']\\n        with patch",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 7195,
+        "output_tokens": 827,
+        "total_tokens": 9364
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import subprocess\\nimport os\\nimport random\\n\\ndef task_func(directory, file_list):\\n    \\\"\\\"\\\"\\n    Select a random file from the specified directory and execute it as a subprocess.\\n\\n    Parameters:\\n    directory (str): The directory where the files are located.\\n    file_list (list): The list of file names to choose from.\\n\\n    Returns:\\n    int or None: The exit code of the subprocess, or None if the file list is empty or an exception occurs.\\n    \\\"\\\"\\\"\\n    if not file_list:\\n        return None\\n\\n    try:\\n        selected_file = random.choice(file_list)\\n        file_path = os.path.join(directory, selected_file)\\n        process = subprocess.Popen(file_path)\\n        process.wait()\\n        return process.returncode\\n    except Exception:\\n        return None\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 9376,
+        "output_tokens": 214,
+        "total_tokens": 9599
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 9608,
+        "output_tokens": 12,
+        "total_tokens": 9629
+      }
+    },
+    {
+      "content": "Implemented `task_func` to select a random file, execute it using `subprocess.Popen`, wait for completion, and return its exit code or `None` on failure.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 9640,
+        "output_tokens": 36,
+        "total_tokens": 9693
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. You cannot ask the stakeholder questions in this condition.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nSelect a random file from the specified directory and execute it as a subprocess.\n\n## Starting file (solution.py)\n\n```python\nimport subprocess\n\nimport os\n\nimport random\n\ndef task_func(directory, file_list):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nimport subprocess\nfrom unittest.mock import patch, MagicMock\nimport random\n\nclass TestCases(unittest.TestCase):\n\n    def test_valid_input(self):\n        random.seed(0)\n        directory = 'valid_dir'\n        file_list = ['script1.bat', 'script2.bat']\n        with patch('subprocess.Popen') as mock_popen:\n            mock_process = MagicMock()\n            mock_process.wait.return_value = None\n            mock_process.returncode = 0\n            mock_popen.return_value = mock_process\n            result = task_func(directory, file_list)\n            self.assertEqual(result, 0)\n\n    def test_empty_file_list(self):\n        random.seed(0)\n        directory = 'valid_dir'\n        file_list = []\n        result = task_func(directory, file_list)\n        self.assertIsNone(result)\n\n    def test_invalid_directory(self):\n        random.seed(0)\n        directory = 'invalid_dir'\n        file_list = ['script1.bat']\n        with patch('subprocess.Popen', side_effect=Exception('Error')):\n            result = task_func(directory, file_list)\n            self.assertIsNone(result)\n```\n\nBefore implementing, write your acceptance tests to `acceptance_tests.py` with write_file. Then implement `solution.py` and run the visible tests.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import unittest\\nimport subprocess\\nfrom unittest.mock import patch, MagicMock\\nimport random\\nfrom solution import task_func\\n\\nclass AcceptanceTests(unittest.TestCase):\\n    def test_valid_execution(self):\\n        random.seed(42)\\n        directory = '/tmp'\\n        file_list = ['run.sh', 'start.sh']\\n        with patch('subprocess.Popen') as mock_popen:\\n            mock_proc = MagicMock()\\n            mock_proc.wait.return_value = None\\n            mock_proc.returncode = 1\\n            mock_popen.return_value = mock_proc\\n            res = task_func(directory, file_list)\\n            self.assertEqual(res, 1)\\n            mock_proc.wait.assert_called_once()\\n\\n    def test_empty_list(self):\\n        res = task_func('/tmp', [])\\n        self.assertIsNone(res)\\n\\n    def test_exception_handling(self):\\n        with patch('subprocess.Popen', side_effect=OSError('Not found')):\\n            res = task_func('/tmp', ['missing.exe'])\\n            self.assertIsNone(res)\\n\\n    def test_random_selection(self):\\n        random.seed(123)\\n        with patch('subprocess.Popen') as mock_popen:\\n            mock_proc = MagicMock()\\n            mock_proc.wait.return_value = None\\n            mock_proc.returncode = 0\\n            mock_popen.return_value = mock_proc\\n            task_func('my_dir', ['a.py', 'b.py'])\\n            # Verify Popen was called\\n            self.assertTrue(mock_popen.called)\\n\",\"path\":\"acceptance_tests.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_16194570710891761462",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1373 characters to acceptance_tests.py.",
+      "role": "tool",
+      "tool_call_id": "call_16194570710891761462"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import subprocess\\nimport os\\nimport random\\n\\ndef task_func(directory, file_list):\\n    if not file_list:\\n        return None\\n    try:\\n        selected = random.choice(file_list)\\n        path = os.path.join(directory, selected)\\n        proc = subprocess.Popen(path)\\n        proc.wait()\\n        return proc.returncode\\n    except Exception:\\n        return None\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_10900369317697893191",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 355 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_10900369317697893191"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1/S0ZJZ7JY49I81mPCmMgbJQlC8UnQb1YDRhwuRg5azZyZOeNQcbOV7lYLZhgH0bPN6KsyeAjxSVbTYQM1gjF3uBXw1GNcSOgsObw4xL1ezHrhIKH5sOVciwkmXDaR2nlxojsK6ujsswWrQSCLdYyTLvrbTNFyB4undZCFsWxmorQBl2opBuscWNUG6pCoRg/wGqH7oddmxAFzjxwrCUGuSMHF1ipwFVY0X5WZjFxBEFEWXuWpu"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_17948674480903565798",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_17948674480903565798"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import unittest\\nimport subprocess\\nfrom unittest.mock import patch, MagicMock\\nimport random\\nfrom solution import task_func\\n\\nclass AcceptanceTests(unittest.TestCase):\\n\\n    def test_valid_input(self):\\n        random.seed(0)\\n        directory = 'valid_dir'\\n        file_list = ['script1.bat', 'script2.bat']\\n        with patch('subprocess.Popen') as mock_popen:\\n            mock_process = MagicMock()\\n            mock_process.wait.return_value = None\\n            mock_process.returncode = 0\\n            mock_popen.return_value = mock_process\\n            result = task_func(directory, file_list)\\n            self.assertEqual(result, 0)\\n            mock_popen.assert_called_once()\\n            mock_process.wait.assert_called_once()\\n\\n    def test_non_zero_return_code(self):\\n        random.seed(0)\\n        directory = 'dir'\\n        file_list = ['run.sh']\\n        with patch('subprocess.Popen') as mock_popen:\\n            mock_process = MagicMock()\\n            mock_process.wait.return_value = None\\n            mock_process.returncode = 127\\n            mock_popen.return_value = mock_process\\n            result = task_func(directory, file_list)\\n            self.assertEqual(result, 127)\\n\\n    def test_empty_file_list(self):\\n        random.seed(0)\\n        directory = 'valid_dir'\\n        file_list = []\\n        result = task_func(directory, file_list)\\n        self.assertIsNone(result)\\n\\n    def test_none_file_list(self):\\n        result = task_func('valid_dir', None)\\n        self.assertIsNone(result)\\n\\n    def test_popen_exception(self):\\n        random.seed(0)\\n        directory = 'invalid_dir'\\n        file_list = ['script1.bat']\\n        with patch('subprocess.Popen', side_effect=Exception('Error')):\\n            result = task_func(directory, file_list)\\n            self.assertIsNone(result)\\n\\n    def test_wait_exception(self):\\n        random.seed(0)\\n        directory = 'valid_dir'\\n        file_list = ['script1.bat']\\n        with patch('subprocess.Popen') as mock_popen:\\n            mock_process = MagicMock()\\n            mock_process.wait.side_effect = OSError('Process wait failed')\\n            mock_popen.return_value = mock_process\\n            result = task_func(directory, file_list)\\n            self.assertIsNone(result)\\n\\n    def test_path_construction(self):\\n        random.seed(42)\\n        directory = '/home/user/scripts'\\n        file_list = ['test.py']\\n        with patch('subprocess.Popen') as mock_popen:\\n            mock_process = MagicMock()\\n            mock_process.wait.return_value = None\\n            mock_process.returncode = 0\\n            mock_popen.return_value = mock_process\\n            result = task_func(directory, file_list)\\n            self.assertEqual(result, 0)\\n            import os\\n            expected_path = os.path.join(directory, 'test.py')\\n            mock_popen.assert_called_once_with(expected_path)\\n\\nif __name__ == '__main__':\\n    unittest.main()\\n\",\"path\":\"acceptance_tests.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_6169089599933840066",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 2881 characters to acceptance_tests.py.",
+      "role": "tool",
+      "tool_call_id": "call_6169089599933840066"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a19IHlQbmeicK9I+3PEQAN4P5bFt5KO8rlf0SCu/qamAVTXqYjfBZZZtaZABtVML5CUzOUMmip2ziAEd7zgKEcNcVHIQ9rzs/cFOArd7goH84SUhq70en173PZDeCaioRmy5LPL/jq3G9WlMnF9V24exdoihNn9OaD7JtQvtdpFBg3m6F/39rL9jxPHDO9X4Gy6cl9DJWmhKWNLH4i9Say/dJHfTeNcluiwpQMPec4ob"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import subprocess\\nimport os\\nimport random\\n\\ndef task_func(directory, file_list):\\n    \\\"\\\"\\\"\\n    Select a random file from the specified directory and execute it as a subprocess.\\n\\n    Parameters:\\n    directory (str): The directory where the files are located.\\n    file_list (list): The list of file names to choose from.\\n\\n    Returns:\\n    int or None: The exit code of the subprocess, or None if the file list is empty or an exception occurs.\\n    \\\"\\\"\\\"\\n    if not file_list:\\n        return None\\n\\n    try:\\n        selected_file = random.choice(file_list)\\n        file_path = os.path.join(directory, selected_file)\\n        process = subprocess.Popen(file_path)\\n        process.wait()\\n        return process.returncode\\n    except Exception:\\n        return None\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_3299455808866941403",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 751 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_3299455808866941403"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a18H8WDai6/Pda65Mvg3lN65XvSAiQfjQuriFtM375zz67aDF6cKuJuWF6o9egBKVfIF1AAkq2VrgPZBHgi/tWG8GItZEXr3yb74V/Cwye7uv3GNpkxrlGT9awn4HVl59aLmIho0lD4aXmJeYCxyZemw/4JcX/X+Kqr/U1dHqjf5bu/15Nrh5TA+CUdpAMNBsm7x//QGt7bfui+DXhw8G3Mfr2Kd8O7Fky2TWk98O2+aEz8/ezFu"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_5508770395104143032",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_5508770395104143032"
+    },
+    {
+      "content": "Implemented `task_func` to select a random file, execute it using `subprocess.Popen`, wait for completion, and return its exit code or `None` on failure.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": true,
+  "questions": 0,
+  "run_id": "r3-vertex-3p8flash",
+  "sample_index": 0,
+  "seed": 20261121,
+  "self_check": null,
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/320",
+  "stakeholder_answers": [],
+  "started_at": "2026-12-17T09:18:15+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/320",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import unittest\nimport subprocess\nfrom unittest.mock import patch, MagicMock\nimport random\nfrom solution import task_func\n\nclass AcceptanceTests(unittest.TestCase):\n    def test_valid_execution(self):\n        random.seed(42)\n        directory = '/tmp'\n        file_list = ['run.sh', 'start.sh']\n        with patch('subprocess.Popen') as mock_popen:\n            mock_proc = MagicMock()\n            mock_proc.wait.return_value = None\n            mock_proc.returncode = 1\n            mock_popen.return_value = mock_proc\n            res = task_func(directory, file_list)\n            self.assertEqual(res, 1)\n            mock_proc.wait.assert_called_once()\n\n    def test_empty_list(self):\n        res = task_func('/tmp', [])\n        self.assertIsNone(res)\n\n    def test_exception_handling(self):\n        with patch('subprocess.Popen', side_effect=OSError('Not found')):\n            res = task_func('/tmp', ['missing.exe'])\n            self.assertIsNone(res)\n\n    def test_random_selection(self):\n        random.seed(123)\n        with patch('subprocess.Popen') as mock_popen:\n            mock_proc = MagicMock()\n            mock_proc.wait.return_value = None\n            mock_proc.returncode = 0\n            mock_popen.return_value = mock_proc\n            task_func('my_dir', ['a.py', 'b.py'])\n            # Verify Popen was called\n            self.assertTrue(mock_popen.called)\n",
+          "path": "acceptance_tests.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1373 characters to acceptance_tests.py."
+      },
+      {
+        "arguments": {
+          "content": "import subprocess\nimport os\nimport random\n\ndef task_func(directory, file_list):\n    if not file_list:\n        return None\n    try:\n        selected = random.choice(file_list)\n        path = os.path.join(directory, selected)\n        proc = subprocess.Popen(path)\n        proc.wait()\n        return proc.returncode\n    except Exception:\n        return None\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 355 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import unittest\nimport subprocess\nfrom unittest.mock import patch, MagicMock\nimport random\nfrom solution import task_func\n\nclass AcceptanceTests(unittest.TestCase):\n\n    def test_valid_input(self):\n        random.seed(0)\n        directory = 'valid_dir'\n        file_list = ['script1.bat', 'script2.bat']\n        with patch('subprocess.Popen') as mock_popen:\n            mock_process = MagicMock()\n            mock_process.wait.return_value = None\n            mock_process.returncode = 0\n            mock_popen.return_value = mock_process\n            result = task_func(directory, file_list)\n            self.assertEqual(result, 0)\n            mock_popen.assert_called_once()\n            mock_process.wait.assert_called_once()\n\n    def test_non_zero_return_code(self):\n        random.seed(0)\n        directory = 'dir'\n        file_list = ['run.sh']\n        with patch('subprocess.Popen') as mock_popen:\n            mock_process = MagicMock()\n            mock_process.wait.return_value = None\n            mock_process.returncode = 127\n            mock_popen.return_value = mock_process\n            result = task_func(directory, file_list)\n            self.assertEqual(result, 127)\n\n    def test_empty_file_list(self):\n        random.seed(0)\n        directory = 'valid_dir'\n        file_list = []\n        result = task_func(directory, file_list)\n        self.assertIsNone(result)\n\n    def test_none_file_list(self):\n        result = task_func('valid_dir', None)\n        self.assertIsNone(result)\n\n    def test_popen_exception(self):\n        random.seed(0)\n        directory = 'invalid_dir'\n        file_list = ['script1.bat']\n        with patch('subprocess.Popen', side_effect=Exception('Error')):\n            result = task_func(directory, file_list)\n            self.assertIsNone(result)\n\n    def test_wait_exception(self):\n        random.seed(0)\n        directory = 'valid_dir'\n        file_list = ['script1.bat']\n        with patch('subprocess.Popen') as mock_popen:\n            mock_process = MagicMock()\n            mock_process.wait.side_effect = OSError('Process wait failed')\n            mock_popen.return_value = mock_process\n            result = task_func(directory, file_list)\n            self.assertIsNone(result)\n\n    def test_path_construction(self):\n        random.seed(42)\n        directory = '/home/user/scripts'\n        file_list = ['test.py']\n        with patch('subprocess.Popen') as mock_popen:\n            mock_process = MagicMock()\n            mock_process.wait.return_value = None\n            mock_process.returncode = 0\n            mock_popen.return_value = mock_process\n            result = task_func(directory, file_list)\n            self.assertEqual(result, 0)\n            import os\n            expected_path = os.path.join(directory, 'test.py')\n            mock_popen.assert_called_once_with(expected_path)\n\nif __name__ == '__main__':\n    unittest.main()\n",
+          "path": "acceptance_tests.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 2881 characters to acceptance_tests.py."
+      },
+      {
+        "arguments": {
+          "content": "import subprocess\nimport os\nimport random\n\ndef task_func(directory, file_list):\n    \"\"\"\n    Select a random file from the specified directory and execute it as a subprocess.\n\n    Parameters:\n    directory (str): The directory where the files are located.\n    file_list (list): The list of file names to choose from.\n\n    Returns:\n    int or None: The exit code of the subprocess, or None if the file list is empty or an exception occurs.\n    \"\"\"\n    if not file_list:\n        return None\n\n    try:\n        selected_file = random.choice(file_list)\n        file_path = os.path.join(directory, selected_file)\n        process = subprocess.Popen(file_path)\n        process.wait()\n        return process.returncode\n    except Exception:\n        return None\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 751 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 0.066,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.001s\n\nOK"
+      },
+      {
+        "duration_s": 0.094,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.001s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 7,
+    "input_tokens": 46283,
+    "output_tokens": 1629,
+    "total_tokens": 55156
+  },
+  "trace_events": [],
+  "turn_cap_hit": false,
+  "turns": 7
+}

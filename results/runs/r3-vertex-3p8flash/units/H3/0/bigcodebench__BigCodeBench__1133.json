@@ -1,0 +1,523 @@
+{
+  "api_error": "",
+  "bucket": "None",
+  "condition": "H3",
+  "config_hash": "7aa065caa52d9990416213b1edd0c4ea04a0b1899c3933bc2e6b0ca5def3ae95",
+  "created_at": "2026-12-17T11:32:56+00:00",
+  "detector_questions": [
+    {
+      "answer": "The specification defines the following error behavior:\n- A `RuntimeError` must be raised if there is an error fetching data from the API or writing to the file.\n\nSpecific handling for empty inputs, duplicates, ordering, or bounds is not specified.",
+      "category": "constraints",
+      "label": "constraints and edge cases",
+      "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+      "score": 0.995259
+    },
+    {
+      "answer": "Based on the specification:\n\n**Function Signature:**\n`task_func(API_URL, endpoint, PREFIX)`\n\n**Parameters and Types:**\n- `API_URL` (`str`): The base URL of the API.\n- `endpoint` (`str`): The specific API endpoint to retrieve data from.\n- `PREFIX` (`str`): The prefix to prepend to the filename for the output JSON file.\n\n**Return Type:**\n- `str`: The filename into which the JSON data was written.",
+      "category": "signature_types",
+      "label": "signature and types",
+      "question": "What are the exact function signature, parameter types, and return type?",
+      "score": 0.499004
+    },
+    {
+      "answer": "That is not specified.",
+      "category": "error_behaviour",
+      "label": "error behaviour",
+      "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+      "score": 0.277129
+    }
+  ],
+  "duration_s": 989.251,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "None",
+    "duration_s": 0.12,
+    "exception": "",
+    "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.003s\n\nOK",
+    "pass": true,
+    "timed_out": false
+  },
+  "final_solution": "import json\nimport requests\n\ndef task_func(API_URL, endpoint, PREFIX):\n    if endpoint:\n        url = f\"{API_URL.rstrip('/')}/{endpoint.lstrip('/')}\"\n    else:\n        url = API_URL\n\n    filename = f\"{PREFIX}{endpoint}.json\"\n\n    try:\n        response = requests.get(url)\n        if hasattr(response, 'raise_for_status') and callable(response.raise_for_status):\n            response.raise_for_status()\n        if hasattr(response, 'status_code') and isinstance(response.status_code, int) and response.status_code != 200:\n            raise RuntimeError(f\"Failed to fetch data from API: HTTP {response.status_code}\")\n        data = response.json()\n    except Exception as e:\n        if isinstance(e, RuntimeError):\n            raise\n        raise RuntimeError(f\"Error fetching data from API: {e}\") from e\n\n    try:\n        with open(filename, 'w') as f:\n            json.dump(data, f)\n    except Exception as e:\n        raise RuntimeError(f\"Error writing to file: {e}\") from e\n\n    return filename\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 0.12,
+  "hidden_output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.003s\n\nOK",
+  "llm_calls": [
+    {
+      "content": "The specification defines the following error behavior:\n- A `RuntimeError` must be raised if there is an error fetching data from the API or writing to the file.\n\nSpecific handling for empty inputs, duplicates, ordering, or bounds is not specified.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 286,
+        "output_tokens": 51,
+        "total_tokens": 827
+      }
+    },
+    {
+      "content": "Based on the specification:\n\n**Function Signature:**\n`task_func(API_URL, endpoint, PREFIX)`\n\n**Parameters and Types:**\n- `API_URL` (`str`): The base URL of the API.\n- `endpoint` (`str`): The specific API endpoint to retrieve data from.\n- `PREFIX` (`str`): The prefix to prepend to the filename for the output JSON file.\n\n**Return Type:**\n- `str`: The filename into which the JSON data was written.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 278,
+        "output_tokens": 108,
+        "total_tokens": 743
+      }
+    },
+    {
+      "content": "That is not specified.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 285,
+        "output_tokens": 5,
+        "total_tokens": 670
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import json\\nimport requests\\nfrom urllib.parse import urljoin\\n\\ndef task_func(API_URL, endpoint, PREFIX):\\n    url = urljoin(API_URL, endpoint)\\n    filename = f\\\"{PREFIX}{endpoint}.json\\\"\\n    \\n    try:\\n        response = requests.get(url)\\n        response.raise_for_status()\\n        data = response.json()\\n    except Exception as e:\\n        raise RuntimeError(f\\\"Error fetching data from API: {e}\\\") from e\\n\\n    try:\\n        with open(filename, 'w') as f:\\n            json.dump(data, f)\\n    except Exception as e:\\n        raise RuntimeError(f\\\"Error writing to file: {e}\\\") from e\\n\\n    return filename\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1247,
+        "output_tokens": 190,
+        "total_tokens": 2845
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 2854,
+        "output_tokens": 12,
+        "total_tokens": 2872
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import json\\nimport requests\\n\\ndef task_func(API_URL, endpoint, PREFIX):\\n    if endpoint:\\n        url = f\\\"{API_URL.rstrip('/')}/{endpoint.lstrip('/')}\\\"\\n    else:\\n        url = API_URL\\n        \\n    filename = f\\\"{PREFIX}{endpoint}.json\\\"\\n\\n    try:\\n        response = requests.get(url)\\n        if response.status_code != 200:\\n            raise RuntimeError(f\\\"Failed to fetch data from API: HTTP {response.status_code}\\\")\\n        data = response.json()\\n    except Exception as e:\\n        if isinstance(e, RuntimeError):\\n            raise\\n        raise RuntimeError(f\\\"Error fetching data from API: {e}\\\") from e\\n\\n    try:\\n        with open(filename, 'w') as f:\\n            json.dump(data, f)\\n    except Exception as e:\\n        raise RuntimeError(f\\\"Error writing to file: {e}\\\") from e\\n\\n    return filename\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 2883,
+        "output_tokens": 242,
+        "total_tokens": 10986
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 10995,
+        "output_tokens": 12,
+        "total_tokens": 11016
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import json\\nimport requests\\n\\ndef task_func(API_URL, endpoint, PREFIX):\\n    if endpoint:\\n        url = f\\\"{API_URL.rstrip('/')}/{endpoint.lstrip('/')}\\\"\\n    else:\\n        url = API_URL\\n\\n    filename = f\\\"{PREFIX}{endpoint}.json\\\"\\n\\n    try:\\n        response = requests.get(url)\\n        if hasattr(response, 'raise_for_status') and callable(response.raise_for_status):\\n            response.raise_for_status()\\n        if hasattr(response, 'status_code') and isinstance(response.status_code, int) and response.status_code != 200:\\n            raise RuntimeError(f\\\"Failed to fetch data from API: HTTP {response.status_code}\\\")\\n        data = response.json()\\n    except Exception as e:\\n        if isinstance(e, RuntimeError):\\n            raise\\n        raise RuntimeError(f\\\"Error fetching data from API: {e}\\\") from e\\n\\n    try:\\n        with open(filename, 'w') as f:\\n            json.dump(data, f)\\n    except Exception as e:\\n        raise RuntimeError(f\\\"Error writing to file: {e}\\\") from e\\n\\n    return filename\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 11027,
+        "output_tokens": 296,
+        "total_tokens": 13707
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 13716,
+        "output_tokens": 12,
+        "total_tokens": 13732
+      }
+    },
+    {
+      "content": "I have implemented `task_func` in `solution.py` to retrieve JSON data from the specified endpoint, save it to the prefixed file, and handle API and file-writing errors by raising a `RuntimeError`.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 13743,
+        "output_tokens": 45,
+        "total_tokens": 13902
+      }
+    },
+    {
+      "content": "OK",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "self_check",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 620,
+        "output_tokens": 1,
+        "total_tokens": 1494
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder's answers to the detector-selected questions are in the Requirements block below. No further stakeholder questions are available.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nRetrieve JSON data from the specified API endpoint and save it to a file named by combining the provided prefix with the endpoint name and appending '.json'.\n\n## Requirements (from stakeholder answers)\n- **constraints**: The specification defines the following error behavior:\n- A `RuntimeError` must be raised if there is an error fetching data from the API or writing to the file.\n\nSpecific handling for empty inputs, duplicates, ordering, or bounds is not specified.\n- **signature_types**: Based on the specification:\n\n**Function Signature:**\n`task_func(API_URL, endpoint, PREFIX)`\n\n**Parameters and Types:**\n- `API_URL` (`str`): The base URL of the API.\n- `endpoint` (`str`): The specific API endpoint to retrieve data from.\n- `PREFIX` (`str`): The prefix to prepend to the filename for the output JSON file.\n\n**Return Type:**\n- `str`: The filename into which the JSON data was written.\n- **error_behaviour**: That is not specified.\n\n## Categories with no answer\n\nNo stakeholder answer was available for: error_behaviour. Code defensively for these categories.\n\n## Starting file (solution.py)\n\n```python\nimport json\n\nimport requests\n\ndef task_func(API_URL, endpoint, PREFIX):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nfrom unittest.mock import patch, Mock\nimport os\nimport json\n\nclass TestCases(unittest.TestCase):\n\n    def tearDown(self):\n        for filename in ('PREFIX_data.json', 'PREFIX_empty.json', 'PREFIX_temp.json'):\n            if os.path.exists(filename):\n                os.remove(filename)\n\n    @patch('requests.get')\n    def test_successful_data_fetch(self, mock_get):\n        mock_data = {'name': 'test', 'value': 123}\n        mock_get.return_value = Mock(status_code=200, json=lambda: mock_data)\n        api_url = 'https://fakeapi.com/'\n        endpoint = 'data'\n        prefix = 'PREFIX_'\n        expected_filename = prefix + endpoint + '.json'\n        result = task_func(api_url, endpoint, prefix)\n        self.assertEqual(result, expected_filename)\n        with open(result, 'r') as file:\n            data = json.load(file)\n        self.assertEqual(data, mock_data)\n\n    @patch('requests.get')\n    def test_empty_response_handling(self, mock_get):\n        mock_get.return_value = Mock(status_code=200, json=lambda: {})\n        api_url = 'https://fakeapi.com/'\n        endpoint = 'empty'\n        prefix = 'PREFIX_'\n        expected_filename = prefix + endpoint + '.json'\n        with patch('os.path.join', return_value=expected_filename):\n            result = task_func(api_url, endpoint, prefix)\n        self.assertEqual(result, expected_filename)\n\n    @patch('requests.get')\n    def test_successful_data_fetch_different_filename(self, mock_get):\n        mock_data = {'name': 'test', 'value': 123}\n        mock_get.return_value = Mock(status_code=200, json=lambda: mock_data)\n        api_url = 'https://fakeapi.com/'\n        endpoint = 'temp'\n        prefix = 'PREFIX_'\n        expected_filename = prefix + endpoint + '.json'\n        with patch('os.path.join', return_value=expected_filename):\n            result = task_func(api_url, endpoint, prefix)\n        self.assertEqual(result, expected_filename)\n```\n\nUse the Requirements above as acceptance criteria. Implement `solution.py`, run the visible tests, and stop when done. No further questions are available.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import json\\nimport requests\\nfrom urllib.parse import urljoin\\n\\ndef task_func(API_URL, endpoint, PREFIX):\\n    url = urljoin(API_URL, endpoint)\\n    filename = f\\\"{PREFIX}{endpoint}.json\\\"\\n    \\n    try:\\n        response = requests.get(url)\\n        response.raise_for_status()\\n        data = response.json()\\n    except Exception as e:\\n        raise RuntimeError(f\\\"Error fetching data from API: {e}\\\") from e\\n\\n    try:\\n        with open(filename, 'w') as f:\\n            json.dump(data, f)\\n    except Exception as e:\\n        raise RuntimeError(f\\\"Error writing to file: {e}\\\") from e\\n\\n    return filename\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_8176818272450089327",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 593 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_8176818272450089327"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a19wVgS7W0bEuJazPjDmYQ2yCvAcoqaxK2AEB8QFolKlNOHAgOvusGIZpi4DXOG4qTLMfaCrIEHmx4upps5nN+GLdrzQHQci0xaQhPomgX5Psk2cjaOZrdHvtdIByuZlFSfIMTLtIIWJwNMu06ugfRaS9CqrflUsNVQgzj9xK4mYXNM2uZohmjqkJohEqSSv74MoOTTOMAziwAuO1GzzmaaiWewbYFeCs2HQ1PY//WIO"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_1012220616947932729",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_1012220616947932729"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import json\\nimport requests\\n\\ndef task_func(API_URL, endpoint, PREFIX):\\n    if endpoint:\\n        url = f\\\"{API_URL.rstrip('/')}/{endpoint.lstrip('/')}\\\"\\n    else:\\n        url = API_URL\\n        \\n    filename = f\\\"{PREFIX}{endpoint}.json\\\"\\n\\n    try:\\n        response = requests.get(url)\\n        if response.status_code != 200:\\n            raise RuntimeError(f\\\"Failed to fetch data from API: HTTP {response.status_code}\\\")\\n        data = response.json()\\n    except Exception as e:\\n        if isinstance(e, RuntimeError):\\n            raise\\n        raise RuntimeError(f\\\"Error fetching data from API: {e}\\\") from e\\n\\n    try:\\n        with open(filename, 'w') as f:\\n            json.dump(data, f)\\n    except Exception as e:\\n        raise RuntimeError(f\\\"Error writing to file: {e}\\\") from e\\n\\n    return filename\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_2506649639917905697",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 795 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_2506649639917905697"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a18r3+UMnFoyz+6WVvtBRt5IkjeWFmLdPcCvMIGrQc32tdzEMMT15Bbf0GpHrXI/LxS6xMiN5hf7bRl0AUVGABjSxU9E0CCo7i+sM/HG3eJGlFXEqmANaxmA/mm83HEJyAlClU0PSVpQluw+46l0IfrP4VVXYN4vwukQ7d6sJ/7L9InawJekY5fa/O9QvjprG/jmPbxPx2e26FUJL/ISKoQltFb0lERLarQUODFQTO+FK+kRt8lS"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_448428957780577261",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_448428957780577261"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import json\\nimport requests\\n\\ndef task_func(API_URL, endpoint, PREFIX):\\n    if endpoint:\\n        url = f\\\"{API_URL.rstrip('/')}/{endpoint.lstrip('/')}\\\"\\n    else:\\n        url = API_URL\\n\\n    filename = f\\\"{PREFIX}{endpoint}.json\\\"\\n\\n    try:\\n        response = requests.get(url)\\n        if hasattr(response, 'raise_for_status') and callable(response.raise_for_status):\\n            response.raise_for_status()\\n        if hasattr(response, 'status_code') and isinstance(response.status_code, int) and response.status_code != 200:\\n            raise RuntimeError(f\\\"Failed to fetch data from API: HTTP {response.status_code}\\\")\\n        data = response.json()\\n    except Exception as e:\\n        if isinstance(e, RuntimeError):\\n            raise\\n        raise RuntimeError(f\\\"Error fetching data from API: {e}\\\") from e\\n\\n    try:\\n        with open(filename, 'w') as f:\\n            json.dump(data, f)\\n    except Exception as e:\\n        raise RuntimeError(f\\\"Error writing to file: {e}\\\") from e\\n\\n    return filename\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_12832174955963788495",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 996 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_12832174955963788495"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1+TCPvPH/IZZls7Wr/6HWF3wtrgUKDpa9z+XPDh6QweUzzhJc+G5K7KSoCJU2b5g3sKDgWuUZVa/8Yo88RMPgqWarRnKd2PGSXNjtqDij6ht9otNt3JTbZxYtrvH9+ts8YOeThJBhGfET/FuaJ1TF/sidPArzHdaOrAXG2LA1mvkkPc45HGXIudHBe6FRrisnqEl8Xi2C3FVvYiKfkaXLbsBejnq27e5Q=="
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_12058157461432792241",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_12058157461432792241"
+    },
+    {
+      "content": "I have implemented `task_func` in `solution.py` to retrieve JSON data from the specified endpoint, save it to the prefixed file, and handle API and file-writing errors by raising a `RuntimeError`.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": true,
+  "questions": 3,
+  "run_id": "r3-vertex-3p8flash",
+  "sample_index": 0,
+  "seed": 20261121,
+  "self_check": {
+    "content": "OK",
+    "tool_calls": [],
+    "wrote": false
+  },
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/1133",
+  "stakeholder_answers": [
+    {
+      "answer": "The specification defines the following error behavior:\n- A `RuntimeError` must be raised if there is an error fetching data from the API or writing to the file.\n\nSpecific handling for empty inputs, duplicates, ordering, or bounds is not specified.",
+      "category": "constraints"
+    },
+    {
+      "answer": "Based on the specification:\n\n**Function Signature:**\n`task_func(API_URL, endpoint, PREFIX)`\n\n**Parameters and Types:**\n- `API_URL` (`str`): The base URL of the API.\n- `endpoint` (`str`): The specific API endpoint to retrieve data from.\n- `PREFIX` (`str`): The prefix to prepend to the filename for the output JSON file.\n\n**Return Type:**\n- `str`: The filename into which the JSON data was written.",
+      "category": "signature_types"
+    },
+    {
+      "answer": "That is not specified.",
+      "category": "error_behaviour"
+    }
+  ],
+  "started_at": "2026-12-17T11:16:27+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/1133",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import json\nimport requests\nfrom urllib.parse import urljoin\n\ndef task_func(API_URL, endpoint, PREFIX):\n    url = urljoin(API_URL, endpoint)\n    filename = f\"{PREFIX}{endpoint}.json\"\n    \n    try:\n        response = requests.get(url)\n        response.raise_for_status()\n        data = response.json()\n    except Exception as e:\n        raise RuntimeError(f\"Error fetching data from API: {e}\") from e\n\n    try:\n        with open(filename, 'w') as f:\n            json.dump(data, f)\n    except Exception as e:\n        raise RuntimeError(f\"Error writing to file: {e}\") from e\n\n    return filename\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 593 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import json\nimport requests\n\ndef task_func(API_URL, endpoint, PREFIX):\n    if endpoint:\n        url = f\"{API_URL.rstrip('/')}/{endpoint.lstrip('/')}\"\n    else:\n        url = API_URL\n        \n    filename = f\"{PREFIX}{endpoint}.json\"\n\n    try:\n        response = requests.get(url)\n        if response.status_code != 200:\n            raise RuntimeError(f\"Failed to fetch data from API: HTTP {response.status_code}\")\n        data = response.json()\n    except Exception as e:\n        if isinstance(e, RuntimeError):\n            raise\n        raise RuntimeError(f\"Error fetching data from API: {e}\") from e\n\n    try:\n        with open(filename, 'w') as f:\n            json.dump(data, f)\n    except Exception as e:\n        raise RuntimeError(f\"Error writing to file: {e}\") from e\n\n    return filename\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 795 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import json\nimport requests\n\ndef task_func(API_URL, endpoint, PREFIX):\n    if endpoint:\n        url = f\"{API_URL.rstrip('/')}/{endpoint.lstrip('/')}\"\n    else:\n        url = API_URL\n\n    filename = f\"{PREFIX}{endpoint}.json\"\n\n    try:\n        response = requests.get(url)\n        if hasattr(response, 'raise_for_status') and callable(response.raise_for_status):\n            response.raise_for_status()\n        if hasattr(response, 'status_code') and isinstance(response.status_code, int) and response.status_code != 200:\n            raise RuntimeError(f\"Failed to fetch data from API: HTTP {response.status_code}\")\n        data = response.json()\n    except Exception as e:\n        if isinstance(e, RuntimeError):\n            raise\n        raise RuntimeError(f\"Error fetching data from API: {e}\") from e\n\n    try:\n        with open(filename, 'w') as f:\n            json.dump(data, f)\n    except Exception as e:\n        raise RuntimeError(f\"Error writing to file: {e}\") from e\n\n    return filename\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 996 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 0.138,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK"
+      },
+      {
+        "duration_s": 0.146,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK"
+      },
+      {
+        "duration_s": 0.136,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 11,
+    "input_tokens": 57934,
+    "output_tokens": 974,
+    "total_tokens": 72794
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": "The specification defines the following error behavior:\n- A `RuntimeError` must be raised if there is an error fetching data from the API or writing to the file.\n\nSpecific handling for empty inputs, duplicates, ordering, or bounds is not specified.",
+          "category": "constraints",
+          "label": "constraints and edge cases",
+          "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+          "score": 0.995259
+        },
+        {
+          "answer": "Based on the specification:\n\n**Function Signature:**\n`task_func(API_URL, endpoint, PREFIX)`\n\n**Parameters and Types:**\n- `API_URL` (`str`): The base URL of the API.\n- `endpoint` (`str`): The specific API endpoint to retrieve data from.\n- `PREFIX` (`str`): The prefix to prepend to the filename for the output JSON file.\n\n**Return Type:**\n- `str`: The filename into which the JSON data was written.",
+          "category": "signature_types",
+          "label": "signature and types",
+          "question": "What are the exact function signature, parameter types, and return type?",
+          "score": 0.499004
+        },
+        {
+          "answer": "That is not specified.",
+          "category": "error_behaviour",
+          "label": "error behaviour",
+          "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+          "score": 0.277129
+        }
+      ]
+    },
+    {
+      "content": "OK",
+      "event": "self_check",
+      "tool_calls": [],
+      "wrote": false
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 7
+}

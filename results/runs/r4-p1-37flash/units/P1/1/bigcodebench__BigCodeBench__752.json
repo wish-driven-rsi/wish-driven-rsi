@@ -1,0 +1,329 @@
+{
+  "api_error": "",
+  "bucket": "AssertionError",
+  "condition": "P1",
+  "detector_questions": [
+    {
+      "answer": "The implementation must handle the following constraints and error cases:\n\n- Raise a `ValueError` if `data` is not a DataFrame.\n- Raise a `ValueError` if `data` is empty.\n- Raise a `ValueError` if `target_column` is not a column of `data`.\n- Raise a `ValueError` if `data` contains values that are not numeric.\n- Raise a `ValueError` if `random_state` is not an integer.\n- Raise a `ValueError` if `test_size` is not between 0 and 1.",
+      "category": "constraints",
+      "label": "constraints and edge cases",
+      "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+      "score": 1.0
+    },
+    {
+      "answer": "Here is an example from the specification:\n\nInput:\n- `data`: A pandas DataFrame with 100 rows generated using `rng = np.random.default_rng(seed=42)`:\n  - `'x1'`: `rng.random(100)`\n  - `'x2'`: `rng.random(100)`\n  - `'y'`: `rng.random(100)`\n- `target_column`: `'y'`\n- `random_state`: `2`\n- `test_size`: `0.3`\n\nExpected Output:\n`-0.25486317198996633`",
+      "category": "examples",
+      "label": "examples",
+      "question": "Can you give a concrete example: an input and the exact expected output?",
+      "score": 0.99
+    },
+    {
+      "answer": "Based on the specification:\n\n**Parameters and types:**\n- `data` (`DataFrame`): The input data for training.\n- `target_column` (`str`): The column to predict.\n- `random_state` (`int`): The seed for the train-test split. Defaults to `0`.\n- `test_size` (`float`): Fractional size of the test set. Defaults to `0.2`.\n\n**Return type:**\n- `float`: The model's score.\n\n*(Note: In the examples, the function is named `task_func` with the signature `task_func(data, target_column, random_state=0, test_size=0.2)`.)*",
+      "category": "signature_types",
+      "label": "signature and types",
+      "question": "What are the exact function signature, parameter types, and return type?",
+      "score": 0.98
+    }
+  ],
+  "duration_s": 300.227,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "AssertionError",
+    "duration_s": 1.389,
+    "exception": "AssertionError",
+    "output_tail": ".........F\n======================================================================\nFAIL: test_case_test_size (hidden_test.TestCases.test_case_test_size)\ntest sizes out of allowed range\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-_3u2tkvf/hidden_test.py\", line 18, in test_case_test_size\n    self.assertRaises(Exception, task_func, data, 'y', 5)\nAssertionError: Exception not raised by task_func\n\n----------------------------------------------------------------------\nRan 10 tests in 0.066s\n\nFAILED (failures=1)",
+    "pass": false,
+    "timed_out": false
+  },
+  "final_solution": "import pandas as pd\nimport numpy as np\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LinearRegression\n\n\ndef task_func(data, target_column, random_state=0, test_size=0.2):\n    if not isinstance(data, pd.DataFrame):\n        raise ValueError(\"data must be a pandas DataFrame.\")\n    \n    if data.empty:\n        raise ValueError(\"data cannot be empty.\")\n    \n    if target_column not in data.columns:\n        raise ValueError(f\"target_column '{target_column}' is not in data columns.\")\n    \n    # Check numeric values\n    for col in data.columns:\n        if not pd.api.types.is_numeric_dtype(data[col]) or pd.api.types.is_bool_dtype(data[col]):\n            raise ValueError(\"data contains values that are not numeric.\")\n    \n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\n        raise ValueError(\"random_state must be an integer.\")\n    \n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\n        raise ValueError(\"test_size must be a float between 0 and 1.\")\n    \n    X = data.drop(columns=[target_column])\n    y = data[target_column]\n    \n    X_train, X_test, y_train, y_test = train_test_split(\n        X, y, test_size=test_size, random_state=random_state\n    )\n    \n    model = LinearRegression()\n    model.fit(X_train, y_train)\n    \n    score = model.score(X_test, y_test)\n    return float(score)\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 1.389,
+  "hidden_output_tail": ".........F\n======================================================================\nFAIL: test_case_test_size (hidden_test.TestCases.test_case_test_size)\ntest sizes out of allowed range\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-_3u2tkvf/hidden_test.py\", line 18, in test_case_test_size\n    self.assertRaises(Exception, task_func, data, 'y', 5)\nAssertionError: Exception not raised by task_func\n\n----------------------------------------------------------------------\nRan 10 tests in 0.066s\n\nFAILED (failures=1)",
+  "llm_calls": [
+    {
+      "content": "The implementation must handle the following constraints and error cases:\n\n- Raise a `ValueError` if `data` is not a DataFrame.\n- Raise a `ValueError` if `data` is empty.\n- Raise a `ValueError` if `target_column` is not a column of `data`.\n- Raise a `ValueError` if `data` contains values that are not numeric.\n- Raise a `ValueError` if `random_state` is not an integer.\n- Raise a `ValueError` if `test_size` is not between 0 and 1.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 493,
+        "output_tokens": 120,
+        "total_tokens": 846
+      }
+    },
+    {
+      "content": "Here is an example from the specification:\n\nInput:\n- `data`: A pandas DataFrame with 100 rows generated using `rng = np.random.default_rng(seed=42)`:\n  - `'x1'`: `rng.random(100)`\n  - `'x2'`: `rng.random(100)`\n  - `'y'`: `rng.random(100)`\n- `target_column`: `'y'`\n- `random_state`: `2`\n- `test_size`: `0.3`\n\nExpected Output:\n`-0.25486317198996633`",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 486,
+        "output_tokens": 152,
+        "total_tokens": 850
+      }
+    },
+    {
+      "content": "Based on the specification:\n\n**Parameters and types:**\n- `data` (`DataFrame`): The input data for training.\n- `target_column` (`str`): The column to predict.\n- `random_state` (`int`): The seed for the train-test split. Defaults to `0`.\n- `test_size` (`float`): Fractional size of the test set. Defaults to `0.2`.\n\n**Return type:**\n- `float`: The model's score.\n\n*(Note: In the examples, the function is named `task_func` with the signature `task_func(data, target_column, random_state=0, test_size=0.2)`.)*",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 485,
+        "output_tokens": 155,
+        "total_tokens": 831
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import pandas as pd\\nimport numpy as np\\nfrom sklearn.model_selection import train_test_split\\nfrom sklearn.linear_model import LinearRegression\\n\\n\\ndef task_func(data, target_column, test_size=0.2, random_state=0):\\n    if not isinstance(data, pd.DataFrame):\\n        raise ValueError(\\\"data must be a pandas DataFrame.\\\")\\n    \\n    if data.empty:\\n        raise ValueError(\\\"data cannot be empty.\\\")\\n    \\n    if target_column not in data.columns:\\n        raise ValueError(f\\\"target_column '{target_column}' is not in data columns.\\\")\\n    \\n    # Check numeric values\\n    for col in data.columns:\\n        if not pd.api.types.is_numeric_dtype(data[col]) or pd.api.types.is_bool_dtype(data[col]):\\n            raise ValueError(\\\"data contains values that are not numeric.\\\")\\n    \\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\\n        raise ValueError(\\\"random_state must be an integer.\\\")\\n    \\n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\\n        raise ValueError(\\\"test_size must be a float between 0 and 1.\\\")\\n    \\n    X = data.drop(columns=[target_column])\\n    y = data[target_column]\\n    \\n    X_train, X_test, y_train, y_test = train_test_split(\\n        X, y, test_size=test_size, random_state=random_state\\n    )\\n    \\n    model = LinearRegression()\\n    model.fit(X_train, y_train)\\n    \\n    score = model.score(X_test, y_test)\\n    return float(score)\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1403,
+        "output_tokens": 449,
+        "total_tokens": 3712
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 3722,
+        "output_tokens": 12,
+        "total_tokens": 3742
+      }
+    },
+    {
+      "content": "I have implemented `task_func` in `solution.py` to validate inputs, perform train-test split, fit a linear regression model, and return its evaluation score.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 3753,
+        "output_tokens": 36,
+        "total_tokens": 4597
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "self_check",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import pandas as pd\\nimport numpy as np\\nfrom sklearn.model_selection import train_test_split\\nfrom sklearn.linear_model import LinearRegression\\n\\n\\ndef task_func(data, target_column, random_state=0, test_size=0.2):\\n    if not isinstance(data, pd.DataFrame):\\n        raise ValueError(\\\"data must be a pandas DataFrame.\\\")\\n    \\n    if data.empty:\\n        raise ValueError(\\\"data cannot be empty.\\\")\\n    \\n    if target_column not in data.columns:\\n        raise ValueError(f\\\"target_column '{target_column}' is not in data columns.\\\")\\n    \\n    # Check numeric values\\n    for col in data.columns:\\n        if not pd.api.types.is_numeric_dtype(data[col]) or pd.api.types.is_bool_dtype(data[col]):\\n            raise ValueError(\\\"data contains values that are not numeric.\\\")\\n    \\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\\n        raise ValueError(\\\"random_state must be an integer.\\\")\\n    \\n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\\n        raise ValueError(\\\"test_size must be a float between 0 and 1.\\\")\\n    \\n    X = data.drop(columns=[target_column])\\n    y = data[target_column]\\n    \\n    X_train, X_test, y_train, y_test = train_test_split(\\n        X, y, test_size=test_size, random_state=random_state\\n    )\\n    \\n    model = LinearRegression()\\n    model.fit(X_train, y_train)\\n    \\n    score = model.score(X_test, y_test)\\n    return float(score)\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1034,
+        "output_tokens": 449,
+        "total_tokens": 2254
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder's answers to the selected questions are in the Requirements block below. No further stakeholder questions are available.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nTrain a linear regression model using the provided DataFrame as training data, with the target_column as the target variable, and return the model's score on the test set after splitting the data into training and test sets using the specified test_size and random_state parameters.\n\n## Requirements (from stakeholder answers)\n- **constraints**: The implementation must handle the following constraints and error cases:\n\n- Raise a `ValueError` if `data` is not a DataFrame.\n- Raise a `ValueError` if `data` is empty.\n- Raise a `ValueError` if `target_column` is not a column of `data`.\n- Raise a `ValueError` if `data` contains values that are not numeric.\n- Raise a `ValueError` if `random_state` is not an integer.\n- Raise a `ValueError` if `test_size` is not between 0 and 1.\n- **examples**: Here is an example from the specification:\n\nInput:\n- `data`: A pandas DataFrame with 100 rows generated using `rng = np.random.default_rng(seed=42)`:\n  - `'x1'`: `rng.random(100)`\n  - `'x2'`: `rng.random(100)`\n  - `'y'`: `rng.random(100)`\n- `target_column`: `'y'`\n- `random_state`: `2`\n- `test_size`: `0.3`\n\nExpected Output:\n`-0.25486317198996633`\n- **signature_types**: Based on the specification:\n\n**Parameters and types:**\n- `data` (`DataFrame`): The input data for training.\n- `target_column` (`str`): The column to predict.\n- `random_state` (`int`): The seed for the train-test split. Defaults to `0`.\n- `test_size` (`float`): Fractional size of the test set. Defaults to `0.2`.\n\n**Return type:**\n- `float`: The model's score.\n\n*(Note: In the examples, the function is named `task_func` with the signature `task_func(data, target_column, random_state=0, test_size=0.2)`.)*\n\n## Starting file (solution.py)\n\n```python\nimport pandas as pd\n\nfrom sklearn.model_selection import train_test_split\n\nfrom sklearn.linear_model import LinearRegression\n\nimport numpy as np\n\ndef task_func(data, target_column, test_size=0.2, random_state=0):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nimport pandas as pd\nimport numpy as np\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LinearRegression\n\nclass TestCases(unittest.TestCase):\n\n    def test_case_test_size(self):\n        \"\"\"test sizes out of allowed range\"\"\"\n        rng = np.random.default_rng(seed=0)\n        data = pd.DataFrame({'x1': rng.random(100), 'x2': rng.random(100), 'y': rng.random(100)})\n        self.assertRaises(Exception, task_func, data, 'y', 5)\n        self.assertRaises(Exception, task_func, data, 'y', -1)\n        self.assertRaises(Exception, task_func, data, 'y', 0)\n        self.assertRaises(Exception, task_func, data, 'y', 1)\n\n    def test_case_random_state(self):\n        \"\"\"random_state not an integer\"\"\"\n        rng = np.random.default_rng(seed=0)\n        data = pd.DataFrame({'x1': rng.random(100), 'x2': rng.random(100), 'y': rng.random(100)})\n        self.assertRaises(Exception, task_func, data, 'y', 0.2, 'a')\n        self.assertRaises(Exception, task_func, data, 'y', 0.2, [1, 2])\n        self.assertRaises(Exception, task_func, data, 'y', 0.2, {'a': 2})\n\n    def test_case_df(self):\n        \"\"\"non DataFrame input\"\"\"\n        df = 3\n        target_column = 'test'\n        self.assertRaises(Exception, task_func, df, target_column)\n```\n\nUse the Requirements above as acceptance criteria. Implement `solution.py`, run the visible tests, and stop when done. No further questions are available.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import pandas as pd\\nimport numpy as np\\nfrom sklearn.model_selection import train_test_split\\nfrom sklearn.linear_model import LinearRegression\\n\\n\\ndef task_func(data, target_column, test_size=0.2, random_state=0):\\n    if not isinstance(data, pd.DataFrame):\\n        raise ValueError(\\\"data must be a pandas DataFrame.\\\")\\n    \\n    if data.empty:\\n        raise ValueError(\\\"data cannot be empty.\\\")\\n    \\n    if target_column not in data.columns:\\n        raise ValueError(f\\\"target_column '{target_column}' is not in data columns.\\\")\\n    \\n    # Check numeric values\\n    for col in data.columns:\\n        if not pd.api.types.is_numeric_dtype(data[col]) or pd.api.types.is_bool_dtype(data[col]):\\n            raise ValueError(\\\"data contains values that are not numeric.\\\")\\n    \\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\\n        raise ValueError(\\\"random_state must be an integer.\\\")\\n    \\n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\\n        raise ValueError(\\\"test_size must be a float between 0 and 1.\\\")\\n    \\n    X = data.drop(columns=[target_column])\\n    y = data[target_column]\\n    \\n    X_train, X_test, y_train, y_test = train_test_split(\\n        X, y, test_size=test_size, random_state=random_state\\n    )\\n    \\n    model = LinearRegression()\\n    model.fit(X_train, y_train)\\n    \\n    score = model.score(X_test, y_test)\\n    return float(score)\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_13570313785662719430",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1435 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_13570313785662719430"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a19BH5kkmHzQjWINJa2Amh22kYuxO/ENYUR4tenBcw+7jJXGrgnKB8Az7q549qjib2H/8uJPjI2k5pdh29tvnIte0jXWLKjZhz86K4Jahf+3AP+5a4uO6Bq4+gnnFe9OMjeinn6s+A7b7j5zh9vbAsmNSxqwBQdGh81vQ5DgOvxOCuNt5wioD9fAKbVLILQcT8hf7SUKxCHlA9mmwkvINO06PIejY0llBYg0cSq8DUX0Dw=="
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_11167856123934327044",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_11167856123934327044"
+    },
+    {
+      "content": "I have implemented `task_func` in `solution.py` to validate inputs, perform train-test split, fit a linear regression model, and return its evaluation score.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": false,
+  "questions": 3,
+  "run_id": "r4-p1-37flash",
+  "sample_index": 1,
+  "seed": 20261122,
+  "self_check": {
+    "content": "",
+    "tool_calls": [
+      "write_file"
+    ],
+    "wrote": true
+  },
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/752",
+  "stakeholder_answers": [
+    {
+      "answer": "The implementation must handle the following constraints and error cases:\n\n- Raise a `ValueError` if `data` is not a DataFrame.\n- Raise a `ValueError` if `data` is empty.\n- Raise a `ValueError` if `target_column` is not a column of `data`.\n- Raise a `ValueError` if `data` contains values that are not numeric.\n- Raise a `ValueError` if `random_state` is not an integer.\n- Raise a `ValueError` if `test_size` is not between 0 and 1.",
+      "category": "constraints"
+    },
+    {
+      "answer": "Here is an example from the specification:\n\nInput:\n- `data`: A pandas DataFrame with 100 rows generated using `rng = np.random.default_rng(seed=42)`:\n  - `'x1'`: `rng.random(100)`\n  - `'x2'`: `rng.random(100)`\n  - `'y'`: `rng.random(100)`\n- `target_column`: `'y'`\n- `random_state`: `2`\n- `test_size`: `0.3`\n\nExpected Output:\n`-0.25486317198996633`",
+      "category": "examples"
+    },
+    {
+      "answer": "Based on the specification:\n\n**Parameters and types:**\n- `data` (`DataFrame`): The input data for training.\n- `target_column` (`str`): The column to predict.\n- `random_state` (`int`): The seed for the train-test split. Defaults to `0`.\n- `test_size` (`float`): Fractional size of the test set. Defaults to `0.2`.\n\n**Return type:**\n- `float`: The model's score.\n\n*(Note: In the examples, the function is named `task_func` with the signature `task_func(data, target_column, random_state=0, test_size=0.2)`.)*",
+      "category": "signature_types"
+    }
+  ],
+  "started_at": "2026-12-17T22:39:45+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/752",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import pandas as pd\nimport numpy as np\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LinearRegression\n\n\ndef task_func(data, target_column, test_size=0.2, random_state=0):\n    if not isinstance(data, pd.DataFrame):\n        raise ValueError(\"data must be a pandas DataFrame.\")\n    \n    if data.empty:\n        raise ValueError(\"data cannot be empty.\")\n    \n    if target_column not in data.columns:\n        raise ValueError(f\"target_column '{target_column}' is not in data columns.\")\n    \n    # Check numeric values\n    for col in data.columns:\n        if not pd.api.types.is_numeric_dtype(data[col]) or pd.api.types.is_bool_dtype(data[col]):\n            raise ValueError(\"data contains values that are not numeric.\")\n    \n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\n        raise ValueError(\"random_state must be an integer.\")\n    \n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\n        raise ValueError(\"test_size must be a float between 0 and 1.\")\n    \n    X = data.drop(columns=[target_column])\n    y = data[target_column]\n    \n    X_train, X_test, y_train, y_test = train_test_split(\n        X, y, test_size=test_size, random_state=random_state\n    )\n    \n    model = LinearRegression()\n    model.fit(X_train, y_train)\n    \n    score = model.score(X_test, y_test)\n    return float(score)\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1435 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import pandas as pd\nimport numpy as np\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LinearRegression\n\n\ndef task_func(data, target_column, random_state=0, test_size=0.2):\n    if not isinstance(data, pd.DataFrame):\n        raise ValueError(\"data must be a pandas DataFrame.\")\n    \n    if data.empty:\n        raise ValueError(\"data cannot be empty.\")\n    \n    if target_column not in data.columns:\n        raise ValueError(f\"target_column '{target_column}' is not in data columns.\")\n    \n    # Check numeric values\n    for col in data.columns:\n        if not pd.api.types.is_numeric_dtype(data[col]) or pd.api.types.is_bool_dtype(data[col]):\n            raise ValueError(\"data contains values that are not numeric.\")\n    \n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\n        raise ValueError(\"random_state must be an integer.\")\n    \n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\n        raise ValueError(\"test_size must be a float between 0 and 1.\")\n    \n    X = data.drop(columns=[target_column])\n    y = data[target_column]\n    \n    X_train, X_test, y_train, y_test = train_test_split(\n        X, y, test_size=test_size, random_state=random_state\n    )\n    \n    model = LinearRegression()\n    model.fit(X_train, y_train)\n    \n    score = model.score(X_test, y_test)\n    return float(score)\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1435 characters to solution.py."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 1.286,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 7,
+    "input_tokens": 11376,
+    "output_tokens": 1373,
+    "total_tokens": 16832
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": "The implementation must handle the following constraints and error cases:\n\n- Raise a `ValueError` if `data` is not a DataFrame.\n- Raise a `ValueError` if `data` is empty.\n- Raise a `ValueError` if `target_column` is not a column of `data`.\n- Raise a `ValueError` if `data` contains values that are not numeric.\n- Raise a `ValueError` if `random_state` is not an integer.\n- Raise a `ValueError` if `test_size` is not between 0 and 1.",
+          "category": "constraints",
+          "label": "constraints and edge cases",
+          "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+          "score": 1.0
+        },
+        {
+          "answer": "Here is an example from the specification:\n\nInput:\n- `data`: A pandas DataFrame with 100 rows generated using `rng = np.random.default_rng(seed=42)`:\n  - `'x1'`: `rng.random(100)`\n  - `'x2'`: `rng.random(100)`\n  - `'y'`: `rng.random(100)`\n- `target_column`: `'y'`\n- `random_state`: `2`\n- `test_size`: `0.3`\n\nExpected Output:\n`-0.25486317198996633`",
+          "category": "examples",
+          "label": "examples",
+          "question": "Can you give a concrete example: an input and the exact expected output?",
+          "score": 0.99
+        },
+        {
+          "answer": "Based on the specification:\n\n**Parameters and types:**\n- `data` (`DataFrame`): The input data for training.\n- `target_column` (`str`): The column to predict.\n- `random_state` (`int`): The seed for the train-test split. Defaults to `0`.\n- `test_size` (`float`): Fractional size of the test set. Defaults to `0.2`.\n\n**Return type:**\n- `float`: The model's score.\n\n*(Note: In the examples, the function is named `task_func` with the signature `task_func(data, target_column, random_state=0, test_size=0.2)`.)*",
+          "category": "signature_types",
+          "label": "signature and types",
+          "question": "What are the exact function signature, parameter types, and return type?",
+          "score": 0.98
+        }
+      ]
+    },
+    {
+      "content": "",
+      "event": "self_check",
+      "tool_calls": [
+        "write_file"
+      ],
+      "wrote": true
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 3
+}

@@ -1,0 +1,345 @@
+{
+  "api_error": "",
+  "bucket": "None",
+  "condition": "H1",
+  "config_hash": "7aa065caa52d9990416213b1edd0c4ea04a0b1899c3933bc2e6b0ca5def3ae95",
+  "created_at": "2026-12-17T16:47:30+00:00",
+  "detector_questions": [],
+  "duration_s": 83.711,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "None",
+    "duration_s": 1.981,
+    "exception": "",
+    "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.186s\n\nOK",
+    "pass": true,
+    "timed_out": false
+  },
+  "final_solution": "import pandas as pd\nimport matplotlib.pyplot as plt\nfrom sklearn.preprocessing import MinMaxScaler\n\nPLOT_TITLE = 'Scaled Values'\n\ndef task_func(data_dict):\n    df = pd.DataFrame(data_dict).dropna()\n    if df.empty:\n        fig, ax = plt.subplots()\n        return pd.DataFrame(), ax\n\n    scaler = MinMaxScaler()\n    scaled_data = scaler.fit_transform(df)\n    scaled_df = pd.DataFrame(scaled_data, columns=df.columns, index=df.index)\n\n    fig, ax = plt.subplots()\n    scaled_df.plot(ax=ax)\n    ax.set_title(PLOT_TITLE)\n    return scaled_df, ax\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 1.981,
+  "hidden_output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.186s\n\nOK",
+  "llm_calls": [
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import unittest\\nimport pandas as pd\\nimport matplotlib.pyplot as plt\\nfrom solution import task_func\\n\\nclass AcceptanceTests(unittest.TestCase):\\n    def test_empty(self):\\n        df, ax = task_func({})\\n        self.assertTrue(df.empty)\\n        self.assertIsNotNone(ax)\\n\\n    def test_all_none(self):\\n        data = {'a': [None, None], 'b': [None, None]}\\n        df, ax = task_func(data)\\n        self.assertTrue(df.empty)\\n        self.assertIsNotNone(ax)\\n\\n    def test_normal(self):\\n        data = {'a': [1, 2, 3], 'b': [4, 5, 6]}\\n        df, ax = task_func(data)\\n        self.assertEqual(ax.get_title(), 'Scaled Values')\\n        self.assertFalse(df.empty)\\n        self.assertEqual(df.shape, (3, 2))\\n        self.assertIsNotNone(ax)\\n\",\"path\":\"acceptance_tests.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 817,
+        "output_tokens": 260,
+        "total_tokens": 2030
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import pandas as pd\\nimport matplotlib.pyplot as plt\\nfrom sklearn.preprocessing import MinMaxScaler\\n\\nPLOT_TITLE = 'Scaled Values'\\n\\ndef task_func(data_dict):\\n    df = pd.DataFrame(data_dict).dropna()\\n    if df.empty:\\n        fig, ax = plt.subplots()\\n        return pd.DataFrame(), ax\\n\\n    scaler = MinMaxScaler()\\n    scaled_data = scaler.fit_transform(df)\\n    scaled_df = pd.DataFrame(scaled_data, columns=df.columns, index=df.index)\\n\\n    fig, ax = plt.subplots()\\n    scaled_df.plot(ax=ax)\\n    ax.set_title(PLOT_TITLE)\\n    return scaled_df, ax\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 2041,
+        "output_tokens": 188,
+        "total_tokens": 3351
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 3360,
+        "output_tokens": 12,
+        "total_tokens": 3381
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import unittest\\nimport pandas as pd\\nimport numpy as np\\nfrom matplotlib.axes import Axes\\nfrom solution import task_func, PLOT_TITLE\\n\\nclass AcceptanceTests(unittest.TestCase):\\n    def test_empty_data(self):\\n        result_df, result_ax = task_func({})\\n        self.assertIsInstance(result_df, pd.DataFrame)\\n        self.assertTrue(result_df.empty)\\n        self.assertIsInstance(result_ax, Axes)\\n\\n    def test_all_none_data(self):\\n        data = {'a': [None, None], 'b': [None, None]}\\n        result_df, result_ax = task_func(data)\\n        self.assertIsInstance(result_df, pd.DataFrame)\\n        self.assertTrue(result_df.empty)\\n        self.assertIsInstance(result_ax, Axes)\\n\\n    def test_normal_data(self):\\n        data = {'a': [1, 2, 3], 'b': [4, 5, 6]}\\n        result_df, result_ax = task_func(data)\\n        self.assertEqual(result_ax.get_title(), PLOT_TITLE)\\n        self.assertFalse(result_df.empty)\\n        self.assertEqual(result_df.shape, (3, 2))\\n        self.assertIsInstance(result_ax, Axes)\\n        # Check scaled values: [1, 2, 3] -> [0, 0.5, 1], [4, 5, 6] -> [0, 0.5, 1]\\n        np.testing.assert_allclose(result_df['a'].values, [0.0, 0.5, 1.0])\\n        np.testing.assert_allclose(result_df['b'].values, [0.0, 0.5, 1.0])\\n\\n    def test_single_column(self):\\n        data = {'x': [10, 20, 30, 40]}\\n        result_df, result_ax = task_func(data)\\n        self.assertEqual(result_ax.get_title(), PLOT_TITLE)\\n        self.assertEqual(result_df.shape, (4, 1))\\n        np.testing.assert_allclose(result_df['x'].values, [0.0, 1/3, 2/3, 1.0])\\n\\n    def test_negative_and_floats(self):\\n        data = {'c1': [-10.0, 0.0, 10.0], 'c2': [100.0, 200.0, 300.0]}\\n        result_df, result_ax = task_func(data)\\n        self.assertEqual(result_ax.get_title(), PLOT_TITLE)\\n        self.assertEqual(result_df.shape, (3, 2))\\n        np.testing.assert_allclose(result_df['c1'].values, [0.0, 0.5, 1.0])\\n        np.testing.assert_allclose(result_df['c2'].values",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 3392,
+        "output_tokens": 865,
+        "total_tokens": 10032
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 10044,
+        "output_tokens": 12,
+        "total_tokens": 10375
+      }
+    },
+    {
+      "content": "The task has been solved by scaling dictionary values using `MinMaxScaler`, plotting the results with pandas/matplotlib, and handling empty/None input cases gracefully.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 10386,
+        "output_tokens": 31,
+        "total_tokens": 10437
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. You cannot ask the stakeholder questions in this condition.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nScales the values in a given dictionary using MinMaxScaler and visualizes the scaled data.\n\n## Starting file (solution.py)\n\n```python\nimport pandas as pd\n\nimport matplotlib.pyplot as plt\n\nfrom sklearn.preprocessing import MinMaxScaler\n\nPLOT_TITLE = 'Scaled Values'\n\ndef task_func(data_dict):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nimport pandas as pd\n\nclass TestCases(unittest.TestCase):\n    \"\"\"Unit tests for the function.\"\"\"\n\n    def test_empty_data(self):\n        \"\"\"\n        Test with an empty dictionary. Should return an empty DataFrame and a plot object.\n        \"\"\"\n        result_df, result_ax = task_func({})\n        self.assertTrue(result_df.empty)\n        self.assertIsNotNone(result_ax)\n\n    def test_all_none_data(self):\n        \"\"\"\n        Test with a dictionary where all values are None. Should return an empty DataFrame and a plot object.\n        \"\"\"\n        data = {'a': [None, None], 'b': [None, None]}\n        result_df, result_ax = task_func(data)\n        self.assertTrue(result_df.empty)\n        self.assertIsNotNone(result_ax)\n\n    def test_normal_data(self):\n        \"\"\"\n        Test with a normal data dictionary. Should return a non-empty DataFrame and a plot object.\n        \"\"\"\n        data = {'a': [1, 2, 3], 'b': [4, 5, 6]}\n        result_df, result_ax = task_func(data)\n        self.assertEqual(result_ax.get_title(), 'Scaled Values')\n        self.assertFalse(result_df.empty)\n        self.assertEqual(result_df.shape, (3, 2))\n        self.assertIsNotNone(result_ax)\n```\n\nBefore implementing, write your acceptance tests to `acceptance_tests.py` with write_file. Then implement `solution.py` and run the visible tests.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import unittest\\nimport pandas as pd\\nimport matplotlib.pyplot as plt\\nfrom solution import task_func\\n\\nclass AcceptanceTests(unittest.TestCase):\\n    def test_empty(self):\\n        df, ax = task_func({})\\n        self.assertTrue(df.empty)\\n        self.assertIsNotNone(ax)\\n\\n    def test_all_none(self):\\n        data = {'a': [None, None], 'b': [None, None]}\\n        df, ax = task_func(data)\\n        self.assertTrue(df.empty)\\n        self.assertIsNotNone(ax)\\n\\n    def test_normal(self):\\n        data = {'a': [1, 2, 3], 'b': [4, 5, 6]}\\n        df, ax = task_func(data)\\n        self.assertEqual(ax.get_title(), 'Scaled Values')\\n        self.assertFalse(df.empty)\\n        self.assertEqual(df.shape, (3, 2))\\n        self.assertIsNotNone(ax)\\n\",\"path\":\"acceptance_tests.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_5590077202067528651",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 728 characters to acceptance_tests.py.",
+      "role": "tool",
+      "tool_call_id": "call_5590077202067528651"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import pandas as pd\\nimport matplotlib.pyplot as plt\\nfrom sklearn.preprocessing import MinMaxScaler\\n\\nPLOT_TITLE = 'Scaled Values'\\n\\ndef task_func(data_dict):\\n    df = pd.DataFrame(data_dict).dropna()\\n    if df.empty:\\n        fig, ax = plt.subplots()\\n        return pd.DataFrame(), ax\\n\\n    scaler = MinMaxScaler()\\n    scaled_data = scaler.fit_transform(df)\\n    scaled_df = pd.DataFrame(scaled_data, columns=df.columns, index=df.index)\\n\\n    fig, ax = plt.subplots()\\n    scaled_df.plot(ax=ax)\\n    ax.set_title(PLOT_TITLE)\\n    return scaled_df, ax\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_7236567232866146628",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 542 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_7236567232866146628"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1+YW1QuwkprZHsq63WmafLhBJ2216vcw3vhv5XNOPaFJDYKF3dhXhRUnzRIt8/ORsgfI1dev5hUFTrm74RkPlJsJIYQqyD2DQRLieZS7wLdJ5gqAGSXkyT3e7SD+VrF3blms4H+J8HAPrLBSyb2ngKtKrN8FHbGBoBxdi7+8vJP12bbcL8DB9fM9PQh6pf1Xyw7AoB6Nrouh1tpAROV0KEcVlZPbXUZjRfK+FVDEoXMlo88XpWn"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_2423677749862380022",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_2423677749862380022"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import unittest\\nimport pandas as pd\\nimport numpy as np\\nfrom matplotlib.axes import Axes\\nfrom solution import task_func, PLOT_TITLE\\n\\nclass AcceptanceTests(unittest.TestCase):\\n    def test_empty_data(self):\\n        result_df, result_ax = task_func({})\\n        self.assertIsInstance(result_df, pd.DataFrame)\\n        self.assertTrue(result_df.empty)\\n        self.assertIsInstance(result_ax, Axes)\\n\\n    def test_all_none_data(self):\\n        data = {'a': [None, None], 'b': [None, None]}\\n        result_df, result_ax = task_func(data)\\n        self.assertIsInstance(result_df, pd.DataFrame)\\n        self.assertTrue(result_df.empty)\\n        self.assertIsInstance(result_ax, Axes)\\n\\n    def test_normal_data(self):\\n        data = {'a': [1, 2, 3], 'b': [4, 5, 6]}\\n        result_df, result_ax = task_func(data)\\n        self.assertEqual(result_ax.get_title(), PLOT_TITLE)\\n        self.assertFalse(result_df.empty)\\n        self.assertEqual(result_df.shape, (3, 2))\\n        self.assertIsInstance(result_ax, Axes)\\n        # Check scaled values: [1, 2, 3] -> [0, 0.5, 1], [4, 5, 6] -> [0, 0.5, 1]\\n        np.testing.assert_allclose(result_df['a'].values, [0.0, 0.5, 1.0])\\n        np.testing.assert_allclose(result_df['b'].values, [0.0, 0.5, 1.0])\\n\\n    def test_single_column(self):\\n        data = {'x': [10, 20, 30, 40]}\\n        result_df, result_ax = task_func(data)\\n        self.assertEqual(result_ax.get_title(), PLOT_TITLE)\\n        self.assertEqual(result_df.shape, (4, 1))\\n        np.testing.assert_allclose(result_df['x'].values, [0.0, 1/3, 2/3, 1.0])\\n\\n    def test_negative_and_floats(self):\\n        data = {'c1': [-10.0, 0.0, 10.0], 'c2': [100.0, 200.0, 300.0]}\\n        result_df, result_ax = task_func(data)\\n        self.assertEqual(result_ax.get_title(), PLOT_TITLE)\\n        self.assertEqual(result_df.shape, (3, 2))\\n        np.testing.assert_allclose(result_df['c1'].values, [0.0, 0.5, 1.0])\\n        np.testing.assert_allclose(result_df['c2'].values, [0.0, 0.5, 1.0])\\n\\n    def test_plot_lines(self):\\n        data = {'a': [1, 2, 3], 'b': [4, 5, 6]}\\n        _, result_ax = task_func(data)\\n        lines = result_ax.get_lines()\\n        self.assertEqual(len(lines), 2)\\n\\nif __name__ == '__main__':\\n    unittest.main()\\n\",\"path\":\"acceptance_tests.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_14094249808165744391",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 2208 characters to acceptance_tests.py.",
+      "role": "tool",
+      "tool_call_id": "call_14094249808165744391"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1/1sdfUKdedyq8FTQgv2tKtbclULXEQkTdfhOQgbrqFHKm5703FbqLIMS/1YJBzPax3sXq6Yz0VWsc5Af66G6/rJm4tF8/Ajl+7iayIvQKw/DRPP11h6O2UihwV9xNfE+qFHqs/9Bj2ZGb8dPJbIj0wVh5Yy9MD4Ofz/1ZppA9ySWeMQwT1t+vpOR3o4z2tqPPX1qRLpfR/UA6E4lY/Qd1hrlX1UFKKJKvnE311Af8GbnVeTHC+9uMO+fO6BWVDQEZGb9g8zmAZwIZT57lphYzZMjt1LitOc/7yQzaPTguDooXSgFL5UJOs+bxtnJYVYfTdQUk6UislMvGgrkWwg1OSorhyp7fmvu/rXETv/mtH5yFiQt6/Z+PYwjGNHu6S5imYbxsOTkGoofja4JtPyslVRE1PMl3mVJh2wuZfb/AcejsKlsn8N7rkmlEsUQtdoDiDtKXuYXTGLElWu3BoAuMNxgIsDfIUxpa73fz8rZPBhvhuA6GJ+ftCJjSk1oSDgOPSrNy9q+WQGOwpbccw66/yiNO5B50f62PhXj4pMijBEumRI2sRutY9Rr0xnVRL/w9ThXP2cCOaxNXw+54uz6BGytFgQUJeBGWJo/3ttB/5YjVf6XeGMwxgHu+MTFKiQ1E9D1WzmnEMxUfuj4okAdNIjonwMRPDKBrZTOzIqJEr9adEdcwmhS362aoFqUxgvrr7FjEb285+02oiAat8AfBiHwoQ1AOd+8ZEo8l8x3SuJ6Xw+idm3sKMvsz0cBzSsP7gfNWWiEx7YdkR+yCT4jV8RwVkKn8VSaSCh2CJeaWd5K30hLC0EDMwLIWslm8wOvZENiEr85NGLuotq4kWoUV1yXKAxRnmA2lmXLv7xRRnwZgif1fpChPCDXsINWXNef4FWQcCfUElCXInOMeFhPRg38IlnlhXrI0d/PvJd7b9Ty5Btg1cvkt9TTRFMArn1xVZhPp+i7n97DCFElf9oC8n/L4rpYYU1O/KPFD/YgHxmwpvXbivxd4V+w6KWM2LD533ZxuHMeOtxjAwrqX0JsNRlxY621ktmSdsI0fXXWF/olzGMSZMBqcSiQpNxCp0PSFwGaqSZo2yxy34JQFWsrLzZtov6Eok3DQhazilsL5VL1QWAWc4hVk6pF7lOUAp3guwM84BKWigkk27C51u8S6WW0dDgOsx/N2P/UpgW1f9nYhiWyY1MHkUeIiB4q3ufXtLtDJ9fcGYVYp4E2xdpfNZBtx/xcBvW2Sk0yDQwRuX8JwgfYeOPchynYBNeFWHVtVn/ndbiQeFTfxHD18M3PLwY5VzWLNoYfYHE9QeMwYJlLYRrD7TB/2T7oAxJZVWP5O3Pt3rZKCdLML8He4KChqd8k+IHzwv4/6b+U/BgWBd27rH9DEpz4DXzJsFmwKiomMUGTQwp3hyCiRZyiyYtL0Vumb5xbfQaIxTHMBsqZQZ9AA7OVOPv5i/b3vYNsaF5NjWidThglDU4MD78CfEQ9jmNkSE5o5TZom1ie+zhykKenOJGDVEQw=="
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_5352709216669658677",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_5352709216669658677"
+    },
+    {
+      "content": "The task has been solved by scaling dictionary values using `MinMaxScaler`, plotting the results with pandas/matplotlib, and handling empty/None input cases gracefully.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": true,
+  "questions": 0,
+  "run_id": "r3-vertex-3p8flash",
+  "sample_index": 2,
+  "seed": 20261123,
+  "self_check": null,
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/1025",
+  "stakeholder_answers": [],
+  "started_at": "2026-12-17T16:46:06+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/1025",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import unittest\nimport pandas as pd\nimport matplotlib.pyplot as plt\nfrom solution import task_func\n\nclass AcceptanceTests(unittest.TestCase):\n    def test_empty(self):\n        df, ax = task_func({})\n        self.assertTrue(df.empty)\n        self.assertIsNotNone(ax)\n\n    def test_all_none(self):\n        data = {'a': [None, None], 'b': [None, None]}\n        df, ax = task_func(data)\n        self.assertTrue(df.empty)\n        self.assertIsNotNone(ax)\n\n    def test_normal(self):\n        data = {'a': [1, 2, 3], 'b': [4, 5, 6]}\n        df, ax = task_func(data)\n        self.assertEqual(ax.get_title(), 'Scaled Values')\n        self.assertFalse(df.empty)\n        self.assertEqual(df.shape, (3, 2))\n        self.assertIsNotNone(ax)\n",
+          "path": "acceptance_tests.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 728 characters to acceptance_tests.py."
+      },
+      {
+        "arguments": {
+          "content": "import pandas as pd\nimport matplotlib.pyplot as plt\nfrom sklearn.preprocessing import MinMaxScaler\n\nPLOT_TITLE = 'Scaled Values'\n\ndef task_func(data_dict):\n    df = pd.DataFrame(data_dict).dropna()\n    if df.empty:\n        fig, ax = plt.subplots()\n        return pd.DataFrame(), ax\n\n    scaler = MinMaxScaler()\n    scaled_data = scaler.fit_transform(df)\n    scaled_df = pd.DataFrame(scaled_data, columns=df.columns, index=df.index)\n\n    fig, ax = plt.subplots()\n    scaled_df.plot(ax=ax)\n    ax.set_title(PLOT_TITLE)\n    return scaled_df, ax\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 542 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import unittest\nimport pandas as pd\nimport numpy as np\nfrom matplotlib.axes import Axes\nfrom solution import task_func, PLOT_TITLE\n\nclass AcceptanceTests(unittest.TestCase):\n    def test_empty_data(self):\n        result_df, result_ax = task_func({})\n        self.assertIsInstance(result_df, pd.DataFrame)\n        self.assertTrue(result_df.empty)\n        self.assertIsInstance(result_ax, Axes)\n\n    def test_all_none_data(self):\n        data = {'a': [None, None], 'b': [None, None]}\n        result_df, result_ax = task_func(data)\n        self.assertIsInstance(result_df, pd.DataFrame)\n        self.assertTrue(result_df.empty)\n        self.assertIsInstance(result_ax, Axes)\n\n    def test_normal_data(self):\n        data = {'a': [1, 2, 3], 'b': [4, 5, 6]}\n        result_df, result_ax = task_func(data)\n        self.assertEqual(result_ax.get_title(), PLOT_TITLE)\n        self.assertFalse(result_df.empty)\n        self.assertEqual(result_df.shape, (3, 2))\n        self.assertIsInstance(result_ax, Axes)\n        # Check scaled values: [1, 2, 3] -> [0, 0.5, 1], [4, 5, 6] -> [0, 0.5, 1]\n        np.testing.assert_allclose(result_df['a'].values, [0.0, 0.5, 1.0])\n        np.testing.assert_allclose(result_df['b'].values, [0.0, 0.5, 1.0])\n\n    def test_single_column(self):\n        data = {'x': [10, 20, 30, 40]}\n        result_df, result_ax = task_func(data)\n        self.assertEqual(result_ax.get_title(), PLOT_TITLE)\n        self.assertEqual(result_df.shape, (4, 1))\n        np.testing.assert_allclose(result_df['x'].values, [0.0, 1/3, 2/3, 1.0])\n\n    def test_negative_and_floats(self):\n        data = {'c1': [-10.0, 0.0, 10.0], 'c2': [100.0, 200.0, 300.0]}\n        result_df, result_ax = task_func(data)\n        self.assertEqual(result_ax.get_title(), PLOT_TITLE)\n        self.assertEqual(result_df.shape, (3, 2))\n        np.testing.assert_allclose(result_df['c1'].values, [0.0, 0.5, 1.0])\n        np.testing.assert_allclose(result_df['c2'].values, [0.0, 0.5, 1.0])\n\n    def test_plot_lines(self):\n        data = {'a': [1, 2, 3], 'b': [4, 5, 6]}\n        _, result_ax = task_func(data)\n        lines = result_ax.get_lines()\n        self.assertEqual(len(lines), 2)\n\nif __name__ == '__main__':\n    unittest.main()\n",
+          "path": "acceptance_tests.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 2208 characters to acceptance_tests.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 2.081,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.108s\n\nOK"
+      },
+      {
+        "duration_s": 2.211,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.171s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 6,
+    "input_tokens": 30040,
+    "output_tokens": 1368,
+    "total_tokens": 39606
+  },
+  "trace_events": [],
+  "turn_cap_hit": false,
+  "turns": 6
+}

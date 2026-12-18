@@ -1,0 +1,249 @@
+{
+  "api_error": "",
+  "bucket": "None",
+  "condition": "SC_ERR",
+  "detector_questions": [
+    {
+      "answer": "If any exception is raised during the request, the function will return \"Invalid url input\". No specific status code should be raised.",
+      "category": "error_behaviour",
+      "label": "error behaviour",
+      "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+      "score": 0.20072059810582252
+    }
+  ],
+  "duration_s": 133.041,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "None",
+    "duration_s": 0.171,
+    "exception": "",
+    "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.001s\n\nOK",
+    "pass": true,
+    "timed_out": false
+  },
+  "final_solution": "import re\nimport json\nimport requests\n\ndef task_func(data_url):\n    try:\n        response = requests.get(data_url)\n        data = response.json()\n        names = data.get('names', [])\n        result = [name for name in names if not (isinstance(name, str) and re.match(r'^\\[.*\\]$', name))]\n        return result\n    except Exception:\n        return 'Invalid url input'\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 0.171,
+  "hidden_output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.001s\n\nOK",
+  "llm_calls": [
+    {
+      "content": "If any exception is raised during the request, the function will return \"Invalid url input\". No specific status code should be raised.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 335,
+        "output_tokens": 26,
+        "total_tokens": 494
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import re\\nimport json\\nimport requests\\n\\ndef task_func(data_url):\\n    try:\\n        response = requests.get(data_url)\\n        data = response.json()\\n        names = data.get('names', [])\\n        result = [name for name in names if not (isinstance(name, str) and re.match(r'^\\\\[.*\\\\]$', name))]\\n        return result\\n    except Exception:\\n        return 'Invalid url input'\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 929,
+        "output_tokens": 127,
+        "total_tokens": 2155
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 2164,
+        "output_tokens": 12,
+        "total_tokens": 2185
+      }
+    },
+    {
+      "content": "Implemented `task_func` to fetch JSON data from the URL, filter names not enclosed in square brackets, and handle exceptions.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 2196,
+        "output_tokens": 26,
+        "total_tokens": 2728
+      }
+    },
+    {
+      "content": "OK",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "self_check",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 301,
+        "output_tokens": 1,
+        "total_tokens": 503
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder's answers to the selected questions are in the Requirements block below. No further stakeholder questions are available.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nFetch data from the specified URL and extract all names from the JSON-formatted response that are not enclosed within square brackets.\n\n## Requirements (from stakeholder answers)\n- **error_behaviour**: If any exception is raised during the request, the function will return \"Invalid url input\". No specific status code should be raised.\n\n## Starting file (solution.py)\n\n```python\nimport re\n\nimport json\n\nimport requests\n\ndef task_func(data_url):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nfrom unittest.mock import patch\nimport json\nimport requests\n\nclass TestCases(unittest.TestCase):\n\n    def mock_requests_get(url):\n        if url == 'https://api.example.com/data':\n            response = requests.Response()\n            response._content = json.dumps({'names': ['John', 'Doe', 'Alice']}).encode('utf-8')\n            return response\n        elif url == 'https://api.example.com/other_data':\n            response = requests.Response()\n            response._content = json.dumps({'names': ['Bob', '[Adam]', 'Eve']}).encode('utf-8')\n            return response\n        elif url == 'https://api.example.com/data_1':\n            response = requests.Response()\n            response._content = json.dumps({'names': ['Billy']}).encode('utf-8')\n            return response\n        else:\n            return ''\n\n    @patch('requests.get', side_effect=mock_requests_get)\n    def test_case_1(self, mock_get):\n        context = 'https://api.example.com/data'\n        result = task_func(context)\n        self.assertListEqual(result, ['John', 'Doe', 'Alice'])\n\n    @patch('requests.get', side_effect=mock_requests_get)\n    def test_case_2(self, mock_get):\n        context = 'https://api.example.com/other_data'\n        result = task_func(context)\n        self.assertListEqual(result, ['Bob', 'Eve'])\n\n    @patch('requests.get', side_effect=mock_requests_get)\n    def test_case_3(self, mock_get):\n        context = ''\n        result = task_func(context)\n        self.assertEqual(result, 'Invalid url input')\n```\n\nUse the Requirements above as acceptance criteria. Implement `solution.py`, run the visible tests, and stop when done. No further questions are available.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import re\\nimport json\\nimport requests\\n\\ndef task_func(data_url):\\n    try:\\n        response = requests.get(data_url)\\n        data = response.json()\\n        names = data.get('names', [])\\n        result = [name for name in names if not (isinstance(name, str) and re.match(r'^\\\\[.*\\\\]$', name))]\\n        return result\\n    except Exception:\\n        return 'Invalid url input'\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_14893382156198428129",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 368 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_14893382156198428129"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1/YPhOoi8BZRDgM5HDGmpKSB3rWiL4a4yXtF/7avuBXNrDhC7VCOlSxaUe99KmrKdIwo6p/MVYRYXcOIGYL0/xDeCp6IHa6ivQYeNy82I503XDM4NhWclcp14hnCjwqajPtuXzY1m7YezYouU9Khi4xDdM+WG5Rn9bBwBnGu8lZTak8I1FnrJg5DHPg8A8easCzzvPHsyQAosq4vGKaZ5iO0ygCM+5azu0BnRvv9a2aHuL1FhU="
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_6663907532044361944",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_6663907532044361944"
+    },
+    {
+      "content": "Implemented `task_func` to fetch JSON data from the URL, filter names not enclosed in square brackets, and handle exceptions.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": true,
+  "questions": 1,
+  "run_id": "r4-sc-37flash",
+  "sample_index": 0,
+  "seed": 20261121,
+  "self_check": {
+    "content": "OK",
+    "tool_calls": [],
+    "wrote": false
+  },
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/189",
+  "stakeholder_answers": [
+    {
+      "answer": "If any exception is raised during the request, the function will return \"Invalid url input\". No specific status code should be raised.",
+      "category": "error_behaviour"
+    }
+  ],
+  "started_at": "2026-12-17T21:43:06+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/189",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import re\nimport json\nimport requests\n\ndef task_func(data_url):\n    try:\n        response = requests.get(data_url)\n        data = response.json()\n        names = data.get('names', [])\n        result = [name for name in names if not (isinstance(name, str) and re.match(r'^\\[.*\\]$', name))]\n        return result\n    except Exception:\n        return 'Invalid url input'\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 368 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 0.27,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.001s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 5,
+    "input_tokens": 5925,
+    "output_tokens": 192,
+    "total_tokens": 8065
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": "If any exception is raised during the request, the function will return \"Invalid url input\". No specific status code should be raised.",
+          "category": "error_behaviour",
+          "label": "error behaviour",
+          "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+          "score": 0.20072059810582252
+        }
+      ]
+    },
+    {
+      "content": "OK",
+      "event": "self_check",
+      "tool_calls": [],
+      "wrote": false
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 3
+}

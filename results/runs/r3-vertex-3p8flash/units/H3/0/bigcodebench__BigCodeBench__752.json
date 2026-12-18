@@ -1,0 +1,436 @@
+{
+  "api_error": "",
+  "bucket": "AssertionError",
+  "condition": "H3",
+  "config_hash": "7aa065caa52d9990416213b1edd0c4ea04a0b1899c3933bc2e6b0ca5def3ae95",
+  "created_at": "2026-12-17T12:08:51+00:00",
+  "detector_questions": [
+    {
+      "answer": "The implementation should handle the following constraints and error cases:\n\nA `ValueError` must be raised if:\n- `data` is not a DataFrame.\n- `data` is empty.\n- `target_column` is not a column of `data`.\n- `data` contains values that are not numeric.\n- `random_state` is not an integer.\n- `test_size` is not between 0 and 1.\n\nHandling of duplicates or ordering is not specified.",
+      "category": "constraints",
+      "label": "constraints and edge cases",
+      "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+      "score": 0.958556
+    },
+    {
+      "answer": "Based on the specification:\n\n**Function Name:**\n`task_func` (as shown in the examples)\n\n**Parameters and Types:**\n- `data` (DataFrame): The input data for training.\n- `target_column` (str): The column to predict.\n- `random_state` (int): The seed for the train-test split. Defaults to 0.\n- `test_size` (float): Fractional size of the test set. Defaults to 0.2.\n\n**Return Type:**\n- `float`: The model's score.",
+      "category": "signature_types",
+      "label": "signature and types",
+      "question": "What are the exact function signature, parameter types, and return type?",
+      "score": 0.499004
+    },
+    {
+      "answer": "A `ValueError` should be raised in the following cases:\n- If `data` is not a DataFrame.\n- If `data` is empty.\n- If `target_column` is not a column of `data`.\n- If `data` contains values that are not numeric.\n- If `random_state` is not an integer.\n- If `test_size` is not between 0 and 1.",
+      "category": "error_behaviour",
+      "label": "error behaviour",
+      "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+      "score": 0.29894
+    }
+  ],
+  "duration_s": 559.219,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "AssertionError",
+    "duration_s": 1.237,
+    "exception": "AssertionError",
+    "output_tail": ".........F\n======================================================================\nFAIL: test_case_test_size (hidden_test.TestCases.test_case_test_size)\ntest sizes out of allowed range\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-oeo6z8we/hidden_test.py\", line 18, in test_case_test_size\n    self.assertRaises(Exception, task_func, data, 'y', 5)\nAssertionError: Exception not raised by task_func\n\n----------------------------------------------------------------------\nRan 10 tests in 0.053s\n\nFAILED (failures=1)",
+    "pass": false,
+    "timed_out": false
+  },
+  "final_solution": "import pandas as pd\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LinearRegression\nimport numpy as np\n\ndef task_func(data, target_column, random_state=0, test_size=0.2):\n    if not isinstance(data, pd.DataFrame):\n        raise ValueError(\"data is not a DataFrame\")\n    if data.empty:\n        raise ValueError(\"data is empty\")\n    if target_column not in data.columns:\n        raise ValueError(\"target_column is not a column of data\")\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\n        raise ValueError(\"random_state is not an integer\")\n    if not isinstance(test_size, (int, float, np.floating)) or isinstance(test_size, bool) or not (0 < test_size < 1):\n        raise ValueError(\"test_size is not between 0 and 1\")\n    \n    if data.isna().any().any():\n        raise ValueError(\"data contains values that are not numeric\")\n\n    for col in data.columns:\n        if pd.api.types.is_bool_dtype(data[col].dtype):\n            raise ValueError(\"data contains values that are not numeric\")\n        if not pd.api.types.is_numeric_dtype(data[col].dtype):\n            if not data[col].apply(lambda x: isinstance(x, (int, float, np.number)) and not isinstance(x, bool)).all():\n                raise ValueError(\"data contains values that are not numeric\")\n            \n    X = data.drop(columns=[target_column]).astype(float)\n    y = data[target_column].astype(float)\n    \n    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state)\n    \n    model = LinearRegression()\n    model.fit(X_train, y_train)\n    score = model.score(X_test, y_test)\n    return float(score)\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 1.237,
+  "hidden_output_tail": ".........F\n======================================================================\nFAIL: test_case_test_size (hidden_test.TestCases.test_case_test_size)\ntest sizes out of allowed range\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-oeo6z8we/hidden_test.py\", line 18, in test_case_test_size\n    self.assertRaises(Exception, task_func, data, 'y', 5)\nAssertionError: Exception not raised by task_func\n\n----------------------------------------------------------------------\nRan 10 tests in 0.053s\n\nFAILED (failures=1)",
+  "llm_calls": [
+    {
+      "content": "The implementation should handle the following constraints and error cases:\n\nA `ValueError` must be raised if:\n- `data` is not a DataFrame.\n- `data` is empty.\n- `target_column` is not a column of `data`.\n- `data` contains values that are not numeric.\n- `random_state` is not an integer.\n- `test_size` is not between 0 and 1.\n\nHandling of duplicates or ordering is not specified.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 493,
+        "output_tokens": 104,
+        "total_tokens": 774
+      }
+    },
+    {
+      "content": "Based on the specification:\n\n**Function Name:**\n`task_func` (as shown in the examples)\n\n**Parameters and Types:**\n- `data` (DataFrame): The input data for training.\n- `target_column` (str): The column to predict.\n- `random_state` (int): The seed for the train-test split. Defaults to 0.\n- `test_size` (float): Fractional size of the test set. Defaults to 0.2.\n\n**Return Type:**\n- `float`: The model's score.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 485,
+        "output_tokens": 122,
+        "total_tokens": 1035
+      }
+    },
+    {
+      "content": "A `ValueError` should be raised in the following cases:\n- If `data` is not a DataFrame.\n- If `data` is empty.\n- If `target_column` is not a column of `data`.\n- If `data` contains values that are not numeric.\n- If `random_state` is not an integer.\n- If `test_size` is not between 0 and 1.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 492,
+        "output_tokens": 91,
+        "total_tokens": 705
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import pandas as pd\\nfrom sklearn.model_selection import train_test_split\\nfrom sklearn.linear_model import LinearRegression\\nimport numpy as np\\n\\ndef task_func(data, target_column, test_size=0.2, random_state=0):\\n    if not isinstance(data, pd.DataFrame):\\n        raise ValueError(\\\"data is not a DataFrame\\\")\\n    if data.empty:\\n        raise ValueError(\\\"data is empty\\\")\\n    if target_column not in data.columns:\\n        raise ValueError(\\\"target_column is not a column of data\\\")\\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\\n        raise ValueError(\\\"random_state is not an integer\\\")\\n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\\n        raise ValueError(\\\"test_size is not between 0 and 1\\\")\\n    \\n    for col in data.columns:\\n        if not pd.api.types.is_numeric_dtype(data[col].dtype) or pd.api.types.is_bool_dtype(data[col].dtype):\\n            raise ValueError(\\\"data contains values that are not numeric\\\")\\n            \\n    X = data.drop(columns=[target_column])\\n    y = data[target_column]\\n    \\n    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state)\\n    \\n    model = LinearRegression()\\n    model.fit(X_train, y_train)\\n    score = model.score(X_test, y_test)\\n    return float(score)\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1297,
+        "output_tokens": 423,
+        "total_tokens": 3655
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 3665,
+        "output_tokens": 12,
+        "total_tokens": 3684
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import pandas as pd\\nfrom sklearn.model_selection import train_test_split\\nfrom sklearn.linear_model import LinearRegression\\nimport numpy as np\\n\\ndef task_func(data, target_column, test_size=0.2, random_state=0):\\n    if not isinstance(data, pd.DataFrame):\\n        raise ValueError(\\\"data is not a DataFrame\\\")\\n    if data.empty:\\n        raise ValueError(\\\"data is empty\\\")\\n    if target_column not in data.columns:\\n        raise ValueError(\\\"target_column is not a column of data\\\")\\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\\n        raise ValueError(\\\"random_state is not an integer\\\")\\n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\\n        raise ValueError(\\\"test_size is not between 0 and 1\\\")\\n    \\n    if data.isna().any().any():\\n        raise ValueError(\\\"data contains values that are not numeric\\\")\\n\\n    for col in data.columns:\\n        if pd.api.types.is_bool_dtype(data[col].dtype):\\n            raise ValueError(\\\"data contains values that are not numeric\\\")\\n        if not pd.api.types.is_numeric_dtype(data[col].dtype):\\n            if not data[col].apply(lambda x: isinstance(x, (int, float, np.number)) and not isinstance(x, bool)).all():\\n                raise ValueError(\\\"data contains values that are not numeric\\\")\\n            \\n    X = data.drop(columns=[target_column])\\n    y = data[target_column]\\n    \\n    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state)\\n    \\n    model = LinearRegression()\\n    model.fit(X_train, y_train)\\n    score = model.score(X_test, y_test)\\n    return float(score)\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 3695,
+        "output_tokens": 498,
+        "total_tokens": 11627
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 11637,
+        "output_tokens": 12,
+        "total_tokens": 11656
+      }
+    },
+    {
+      "content": "Implemented `task_func` to validate inputs, train a linear regression model, and return its $R^2$ score on the test set.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 11667,
+        "output_tokens": 30,
+        "total_tokens": 11865
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "self_check",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import pandas as pd\\nfrom sklearn.model_selection import train_test_split\\nfrom sklearn.linear_model import LinearRegression\\nimport numpy as np\\n\\ndef task_func(data, target_column, random_state=0, test_size=0.2):\\n    if not isinstance(data, pd.DataFrame):\\n        raise ValueError(\\\"data is not a DataFrame\\\")\\n    if data.empty:\\n        raise ValueError(\\\"data is empty\\\")\\n    if target_column not in data.columns:\\n        raise ValueError(\\\"target_column is not a column of data\\\")\\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\\n        raise ValueError(\\\"random_state is not an integer\\\")\\n    if not isinstance(test_size, (int, float, np.floating)) or isinstance(test_size, bool) or not (0 < test_size < 1):\\n        raise ValueError(\\\"test_size is not between 0 and 1\\\")\\n    \\n    if data.isna().any().any():\\n        raise ValueError(\\\"data contains values that are not numeric\\\")\\n\\n    for col in data.columns:\\n        if pd.api.types.is_bool_dtype(data[col].dtype):\\n            raise ValueError(\\\"data contains values that are not numeric\\\")\\n        if not pd.api.types.is_numeric_dtype(data[col].dtype):\\n            if not data[col].apply(lambda x: isinstance(x, (int, float, np.number)) and not isinstance(x, bool)).all():\\n                raise ValueError(\\\"data contains values that are not numeric\\\")\\n            \\n    X = data.drop(columns=[target_column]).astype(float)\\n    y = data[target_column].astype(float)\\n    \\n    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state)\\n    \\n    model = LinearRegression()\\n    model.fit(X_train, y_train)\\n    score = model.score(X_test, y_test)\\n    return float(score)\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 975,
+        "output_tokens": 510,
+        "total_tokens": 5323
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder's answers to the detector-selected questions are in the Requirements block below. No further stakeholder questions are available.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nTrain a linear regression model using the provided DataFrame as training data, with the target_column as the target variable, and return the model's score on the test set after splitting the data into training and test sets using the specified test_size and random_state parameters.\n\n## Requirements (from stakeholder answers)\n- **constraints**: The implementation should handle the following constraints and error cases:\n\nA `ValueError` must be raised if:\n- `data` is not a DataFrame.\n- `data` is empty.\n- `target_column` is not a column of `data`.\n- `data` contains values that are not numeric.\n- `random_state` is not an integer.\n- `test_size` is not between 0 and 1.\n\nHandling of duplicates or ordering is not specified.\n- **signature_types**: Based on the specification:\n\n**Function Name:**\n`task_func` (as shown in the examples)\n\n**Parameters and Types:**\n- `data` (DataFrame): The input data for training.\n- `target_column` (str): The column to predict.\n- `random_state` (int): The seed for the train-test split. Defaults to 0.\n- `test_size` (float): Fractional size of the test set. Defaults to 0.2.\n\n**Return Type:**\n- `float`: The model's score.\n- **error_behaviour**: A `ValueError` should be raised in the following cases:\n- If `data` is not a DataFrame.\n- If `data` is empty.\n- If `target_column` is not a column of `data`.\n- If `data` contains values that are not numeric.\n- If `random_state` is not an integer.\n- If `test_size` is not between 0 and 1.\n\n## Starting file (solution.py)\n\n```python\nimport pandas as pd\n\nfrom sklearn.model_selection import train_test_split\n\nfrom sklearn.linear_model import LinearRegression\n\nimport numpy as np\n\ndef task_func(data, target_column, test_size=0.2, random_state=0):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nimport pandas as pd\nimport numpy as np\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LinearRegression\n\nclass TestCases(unittest.TestCase):\n\n    def test_case_test_size(self):\n        \"\"\"test sizes out of allowed range\"\"\"\n        rng = np.random.default_rng(seed=0)\n        data = pd.DataFrame({'x1': rng.random(100), 'x2': rng.random(100), 'y': rng.random(100)})\n        self.assertRaises(Exception, task_func, data, 'y', 5)\n        self.assertRaises(Exception, task_func, data, 'y', -1)\n        self.assertRaises(Exception, task_func, data, 'y', 0)\n        self.assertRaises(Exception, task_func, data, 'y', 1)\n\n    def test_case_random_state(self):\n        \"\"\"random_state not an integer\"\"\"\n        rng = np.random.default_rng(seed=0)\n        data = pd.DataFrame({'x1': rng.random(100), 'x2': rng.random(100), 'y': rng.random(100)})\n        self.assertRaises(Exception, task_func, data, 'y', 0.2, 'a')\n        self.assertRaises(Exception, task_func, data, 'y', 0.2, [1, 2])\n        self.assertRaises(Exception, task_func, data, 'y', 0.2, {'a': 2})\n\n    def test_case_df(self):\n        \"\"\"non DataFrame input\"\"\"\n        df = 3\n        target_column = 'test'\n        self.assertRaises(Exception, task_func, df, target_column)\n```\n\nUse the Requirements above as acceptance criteria. Implement `solution.py`, run the visible tests, and stop when done. No further questions are available.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import pandas as pd\\nfrom sklearn.model_selection import train_test_split\\nfrom sklearn.linear_model import LinearRegression\\nimport numpy as np\\n\\ndef task_func(data, target_column, test_size=0.2, random_state=0):\\n    if not isinstance(data, pd.DataFrame):\\n        raise ValueError(\\\"data is not a DataFrame\\\")\\n    if data.empty:\\n        raise ValueError(\\\"data is empty\\\")\\n    if target_column not in data.columns:\\n        raise ValueError(\\\"target_column is not a column of data\\\")\\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\\n        raise ValueError(\\\"random_state is not an integer\\\")\\n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\\n        raise ValueError(\\\"test_size is not between 0 and 1\\\")\\n    \\n    for col in data.columns:\\n        if not pd.api.types.is_numeric_dtype(data[col].dtype) or pd.api.types.is_bool_dtype(data[col].dtype):\\n            raise ValueError(\\\"data contains values that are not numeric\\\")\\n            \\n    X = data.drop(columns=[target_column])\\n    y = data[target_column]\\n    \\n    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state)\\n    \\n    model = LinearRegression()\\n    model.fit(X_train, y_train)\\n    score = model.score(X_test, y_test)\\n    return float(score)\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_13095753351780260654",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1339 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_13095753351780260654"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1+3zK4S/5LGYj5RPrZcfLBYGt0Fxrs/V9y5vHLSOzkBUe5yRGeQoLJ86Clyb+spH5upJ3vekFrubuSVPmWXBNpOO7s/yB6VAhf9ZMMFmh6cs1nEdjE5c2fphGh5LfwahIiqX7/iw1f9XY6xK8r4L8SFDJwTUwjf6ZYBDl8O/+gwqCH4Bn+HaYM3yBnfkUh9LlfWS/LgMYcX1BJGQNmISjtyuaDe48n2iCEKRDIh4g=="
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_6304179262766781175",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_6304179262766781175"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import pandas as pd\\nfrom sklearn.model_selection import train_test_split\\nfrom sklearn.linear_model import LinearRegression\\nimport numpy as np\\n\\ndef task_func(data, target_column, test_size=0.2, random_state=0):\\n    if not isinstance(data, pd.DataFrame):\\n        raise ValueError(\\\"data is not a DataFrame\\\")\\n    if data.empty:\\n        raise ValueError(\\\"data is empty\\\")\\n    if target_column not in data.columns:\\n        raise ValueError(\\\"target_column is not a column of data\\\")\\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\\n        raise ValueError(\\\"random_state is not an integer\\\")\\n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\\n        raise ValueError(\\\"test_size is not between 0 and 1\\\")\\n    \\n    if data.isna().any().any():\\n        raise ValueError(\\\"data contains values that are not numeric\\\")\\n\\n    for col in data.columns:\\n        if pd.api.types.is_bool_dtype(data[col].dtype):\\n            raise ValueError(\\\"data contains values that are not numeric\\\")\\n        if not pd.api.types.is_numeric_dtype(data[col].dtype):\\n            if not data[col].apply(lambda x: isinstance(x, (int, float, np.number)) and not isinstance(x, bool)).all():\\n                raise ValueError(\\\"data contains values that are not numeric\\\")\\n            \\n    X = data.drop(columns=[target_column])\\n    y = data[target_column]\\n    \\n    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state)\\n    \\n    model = LinearRegression()\\n    model.fit(X_train, y_train)\\n    score = model.score(X_test, y_test)\\n    return float(score)\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_431077077522902038",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1649 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_431077077522902038"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1/64PqqcDk10cRpYI8s5kero5WmCe1ScL7izH6Q+u/+PXhP5wzGEnuUa/tsb6hpxvCfie6CXgtFPUTi0eMxz80I0ny3prpmHl24mGjWoTeq3M09E2vkxNlcxOwoiWBJqv88XEm9jf1mxNcYNMdjqJ8M1XzkKzTXySJkRE0NnJhE6kMkZDSGs95axwUkwVG2PYIA88nzLU9Pm1s6CiUlDhlDIZdSEA6ztPw0"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_9270046435057131840",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_9270046435057131840"
+    },
+    {
+      "content": "Implemented `task_func` to validate inputs, train a linear regression model, and return its $R^2$ score on the test set.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": false,
+  "questions": 3,
+  "run_id": "r3-vertex-3p8flash",
+  "sample_index": 0,
+  "seed": 20261121,
+  "self_check": {
+    "content": "",
+    "tool_calls": [
+      "write_file"
+    ],
+    "wrote": true
+  },
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/752",
+  "stakeholder_answers": [
+    {
+      "answer": "The implementation should handle the following constraints and error cases:\n\nA `ValueError` must be raised if:\n- `data` is not a DataFrame.\n- `data` is empty.\n- `target_column` is not a column of `data`.\n- `data` contains values that are not numeric.\n- `random_state` is not an integer.\n- `test_size` is not between 0 and 1.\n\nHandling of duplicates or ordering is not specified.",
+      "category": "constraints"
+    },
+    {
+      "answer": "Based on the specification:\n\n**Function Name:**\n`task_func` (as shown in the examples)\n\n**Parameters and Types:**\n- `data` (DataFrame): The input data for training.\n- `target_column` (str): The column to predict.\n- `random_state` (int): The seed for the train-test split. Defaults to 0.\n- `test_size` (float): Fractional size of the test set. Defaults to 0.2.\n\n**Return Type:**\n- `float`: The model's score.",
+      "category": "signature_types"
+    },
+    {
+      "answer": "A `ValueError` should be raised in the following cases:\n- If `data` is not a DataFrame.\n- If `data` is empty.\n- If `target_column` is not a column of `data`.\n- If `data` contains values that are not numeric.\n- If `random_state` is not an integer.\n- If `test_size` is not between 0 and 1.",
+      "category": "error_behaviour"
+    }
+  ],
+  "started_at": "2026-12-17T11:59:32+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/752",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import pandas as pd\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LinearRegression\nimport numpy as np\n\ndef task_func(data, target_column, test_size=0.2, random_state=0):\n    if not isinstance(data, pd.DataFrame):\n        raise ValueError(\"data is not a DataFrame\")\n    if data.empty:\n        raise ValueError(\"data is empty\")\n    if target_column not in data.columns:\n        raise ValueError(\"target_column is not a column of data\")\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\n        raise ValueError(\"random_state is not an integer\")\n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\n        raise ValueError(\"test_size is not between 0 and 1\")\n    \n    for col in data.columns:\n        if not pd.api.types.is_numeric_dtype(data[col].dtype) or pd.api.types.is_bool_dtype(data[col].dtype):\n            raise ValueError(\"data contains values that are not numeric\")\n            \n    X = data.drop(columns=[target_column])\n    y = data[target_column]\n    \n    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state)\n    \n    model = LinearRegression()\n    model.fit(X_train, y_train)\n    score = model.score(X_test, y_test)\n    return float(score)\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1339 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import pandas as pd\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LinearRegression\nimport numpy as np\n\ndef task_func(data, target_column, test_size=0.2, random_state=0):\n    if not isinstance(data, pd.DataFrame):\n        raise ValueError(\"data is not a DataFrame\")\n    if data.empty:\n        raise ValueError(\"data is empty\")\n    if target_column not in data.columns:\n        raise ValueError(\"target_column is not a column of data\")\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\n        raise ValueError(\"random_state is not an integer\")\n    if not isinstance(test_size, (int, float)) or isinstance(test_size, bool) or not (0 < test_size < 1):\n        raise ValueError(\"test_size is not between 0 and 1\")\n    \n    if data.isna().any().any():\n        raise ValueError(\"data contains values that are not numeric\")\n\n    for col in data.columns:\n        if pd.api.types.is_bool_dtype(data[col].dtype):\n            raise ValueError(\"data contains values that are not numeric\")\n        if not pd.api.types.is_numeric_dtype(data[col].dtype):\n            if not data[col].apply(lambda x: isinstance(x, (int, float, np.number)) and not isinstance(x, bool)).all():\n                raise ValueError(\"data contains values that are not numeric\")\n            \n    X = data.drop(columns=[target_column])\n    y = data[target_column]\n    \n    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state)\n    \n    model = LinearRegression()\n    model.fit(X_train, y_train)\n    score = model.score(X_test, y_test)\n    return float(score)\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1649 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import pandas as pd\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LinearRegression\nimport numpy as np\n\ndef task_func(data, target_column, random_state=0, test_size=0.2):\n    if not isinstance(data, pd.DataFrame):\n        raise ValueError(\"data is not a DataFrame\")\n    if data.empty:\n        raise ValueError(\"data is empty\")\n    if target_column not in data.columns:\n        raise ValueError(\"target_column is not a column of data\")\n    if not isinstance(random_state, (int, np.integer)) or isinstance(random_state, bool):\n        raise ValueError(\"random_state is not an integer\")\n    if not isinstance(test_size, (int, float, np.floating)) or isinstance(test_size, bool) or not (0 < test_size < 1):\n        raise ValueError(\"test_size is not between 0 and 1\")\n    \n    if data.isna().any().any():\n        raise ValueError(\"data contains values that are not numeric\")\n\n    for col in data.columns:\n        if pd.api.types.is_bool_dtype(data[col].dtype):\n            raise ValueError(\"data contains values that are not numeric\")\n        if not pd.api.types.is_numeric_dtype(data[col].dtype):\n            if not data[col].apply(lambda x: isinstance(x, (int, float, np.number)) and not isinstance(x, bool)).all():\n                raise ValueError(\"data contains values that are not numeric\")\n            \n    X = data.drop(columns=[target_column]).astype(float)\n    y = data[target_column].astype(float)\n    \n    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state)\n    \n    model = LinearRegression()\n    model.fit(X_train, y_train)\n    score = model.score(X_test, y_test)\n    return float(score)\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1690 characters to solution.py."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 1.224,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK"
+      },
+      {
+        "duration_s": 1.17,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 9,
+    "input_tokens": 34406,
+    "output_tokens": 1802,
+    "total_tokens": 50324
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": "The implementation should handle the following constraints and error cases:\n\nA `ValueError` must be raised if:\n- `data` is not a DataFrame.\n- `data` is empty.\n- `target_column` is not a column of `data`.\n- `data` contains values that are not numeric.\n- `random_state` is not an integer.\n- `test_size` is not between 0 and 1.\n\nHandling of duplicates or ordering is not specified.",
+          "category": "constraints",
+          "label": "constraints and edge cases",
+          "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+          "score": 0.958556
+        },
+        {
+          "answer": "Based on the specification:\n\n**Function Name:**\n`task_func` (as shown in the examples)\n\n**Parameters and Types:**\n- `data` (DataFrame): The input data for training.\n- `target_column` (str): The column to predict.\n- `random_state` (int): The seed for the train-test split. Defaults to 0.\n- `test_size` (float): Fractional size of the test set. Defaults to 0.2.\n\n**Return Type:**\n- `float`: The model's score.",
+          "category": "signature_types",
+          "label": "signature and types",
+          "question": "What are the exact function signature, parameter types, and return type?",
+          "score": 0.499004
+        },
+        {
+          "answer": "A `ValueError` should be raised in the following cases:\n- If `data` is not a DataFrame.\n- If `data` is empty.\n- If `target_column` is not a column of `data`.\n- If `data` contains values that are not numeric.\n- If `random_state` is not an integer.\n- If `test_size` is not between 0 and 1.",
+          "category": "error_behaviour",
+          "label": "error behaviour",
+          "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+          "score": 0.29894
+        }
+      ]
+    },
+    {
+      "content": "",
+      "event": "self_check",
+      "tool_calls": [
+        "write_file"
+      ],
+      "wrote": true
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 5
+}
