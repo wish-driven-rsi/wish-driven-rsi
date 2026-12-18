@@ -1,0 +1,249 @@
+{
+  "api_error": "",
+  "bucket": "AssertionError",
+  "condition": "SC_EX",
+  "detector_questions": [
+    {
+      "answer": "Here is the example provided in the specification:\n\n```python\n>>> task_func(\"commands.csv\", \"/path/to/output_directory\")\n['/path/to/output_directory/command_1_output.txt', '/path/to/output_directory/command_2_output.txt', ...]\n```\n\nThe CSV file (`commands.csv`) contains shell commands in the first column with no headers. The function returns a list of file paths to the generated output files named `command_X_output.txt` (where X is the command index) saved in the specified output directory.",
+      "category": "examples",
+      "label": "examples",
+      "question": "Can you give a concrete example: an input and the exact expected output?",
+      "score": 0.9904795693395799
+    }
+  ],
+  "duration_s": 93.326,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "AssertionError",
+    "duration_s": 0.138,
+    "exception": "AssertionError",
+    "output_tail": "F.....\n======================================================================\nFAIL: test_command_failure_with_specific_exit_code (hidden_test.TestCases.test_command_failure_with_specific_exit_code)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-ryo_1yj5/hidden_test.py\", line 77, in test_command_failure_with_specific_exit_code\n    self.assertIn(\"Error executing command\", content)\nAssertionError: 'Error executing command' not found in '\\nExit code: 1\\n'\n\n----------------------------------------------------------------------\nRan 6 tests in 0.067s\n\nFAILED (failures=1)",
+    "pass": false,
+    "timed_out": false
+  },
+  "final_solution": "import subprocess\nimport csv\nimport os\n\ndef task_func(commands_file_path, output_dir_path):\n    \"\"\"\n    Read the list of shell commands from a CSV file and execute each command,\n    writing its output to a unique file in the specified output directory.\n    If a command fails, append the error message and exit code to the corresponding output file.\n\n    Parameters:\n    commands_file_path (str): The path to the CSV file containing the shell commands.\n    output_dir_path (str): The path to the directory where the output files should be saved.\n\n    Returns:\n    list: A list of file paths to the generated output files named command_X_output.txt.\n    \"\"\"\n    if not os.path.exists(commands_file_path):\n        raise FileNotFoundError(f\"File not found: {commands_file_path}\")\n\n    os.makedirs(output_dir_path, exist_ok=True)\n\n    output_files = []\n    with open(commands_file_path, 'r', newline='') as f:\n        reader = csv.reader(f)\n        for i, row in enumerate(reader, start=1):\n            if not row:\n                continue\n            command = row[0]\n            output_file = os.path.join(output_dir_path, f\"command_{i}_output.txt\")\n            output_files.append(output_file)\n\n            process = subprocess.run(\n                command,\n                shell=True,\n                capture_output=True,\n                text=True\n            )\n\n            with open(output_file, 'w') as out_f:\n                if process.stdout:\n                    out_f.write(process.stdout)\n                if process.returncode != 0:\n                    if process.stderr:\n                        out_f.write(process.stderr)\n                    out_f.write(f\"\\nExit code: {process.returncode}\\n\")\n\n    return output_files\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 0.138,
+  "hidden_output_tail": "F.....\n======================================================================\nFAIL: test_command_failure_with_specific_exit_code (hidden_test.TestCases.test_command_failure_with_specific_exit_code)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-ryo_1yj5/hidden_test.py\", line 77, in test_command_failure_with_specific_exit_code\n    self.assertIn(\"Error executing command\", content)\nAssertionError: 'Error executing command' not found in '\\nExit code: 1\\n'\n\n----------------------------------------------------------------------\nRan 6 tests in 0.067s\n\nFAILED (failures=1)",
+  "llm_calls": [
+    {
+      "content": "Here is the example provided in the specification:\n\n```python\n>>> task_func(\"commands.csv\", \"/path/to/output_directory\")\n['/path/to/output_directory/command_1_output.txt', '/path/to/output_directory/command_2_output.txt', ...]\n```\n\nThe CSV file (`commands.csv`) contains shell commands in the first column with no headers. The function returns a list of file paths to the generated output files named `command_X_output.txt` (where X is the command index) saved in the specified output directory.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 387,
+        "output_tokens": 128,
+        "total_tokens": 819
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import subprocess\\nimport csv\\nimport os\\n\\ndef task_func(commands_file_path, output_dir_path):\\n    \\\"\\\"\\\"\\n    Read the list of shell commands from a CSV file and execute each command,\\n    writing its output to a unique file in the specified output directory.\\n    If a command fails, append the error message and exit code to the corresponding output file.\\n\\n    Parameters:\\n    commands_file_path (str): The path to the CSV file containing the shell commands.\\n    output_dir_path (str): The path to the directory where the output files should be saved.\\n\\n    Returns:\\n    list: A list of file paths to the generated output files named command_X_output.txt.\\n    \\\"\\\"\\\"\\n    if not os.path.exists(commands_file_path):\\n        raise FileNotFoundError(f\\\"File not found: {commands_file_path}\\\")\\n\\n    os.makedirs(output_dir_path, exist_ok=True)\\n\\n    output_files = []\\n    with open(commands_file_path, 'r', newline='') as f:\\n        reader = csv.reader(f)\\n        for i, row in enumerate(reader, start=1):\\n            if not row:\\n                continue\\n            command = row[0]\\n            output_file = os.path.join(output_dir_path, f\\\"command_{i}_output.txt\\\")\\n            output_files.append(output_file)\\n\\n            process = subprocess.run(\\n                command,\\n                shell=True,\\n                capture_output=True,\\n                text=True\\n            )\\n\\n            with open(output_file, 'w') as out_f:\\n                if process.stdout:\\n                    out_f.write(process.stdout)\\n                if process.returncode != 0:\\n                    if process.stderr:\\n                        out_f.write(process.stderr)\\n                    out_f.write(f\\\"\\\\nExit code: {process.returncode}\\\\n\\\")\\n\\n    return output_files\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1116,
+        "output_tokens": 472,
+        "total_tokens": 6607
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 6617,
+        "output_tokens": 12,
+        "total_tokens": 6638
+      }
+    },
+    {
+      "content": "I have implemented `task_func` to read commands from the CSV file, execute them, write their outputs and any error messages/exit codes to output files in the target directory, and return the list of generated file paths.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 6649,
+        "output_tokens": 46,
+        "total_tokens": 7121
+      }
+    },
+    {
+      "content": "OK",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "self_check",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 746,
+        "output_tokens": 1,
+        "total_tokens": 1109
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder's answers to the selected questions are in the Requirements block below. No further stakeholder questions are available.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nRead the list of shell commands from a CSV file and execute each command, writing its output to a unique file in the specified output directory. If a command fails, append the error message and exit code to the corresponding output file.\n\n## Requirements (from stakeholder answers)\n- **examples**: Here is the example provided in the specification:\n\n```python\n>>> task_func(\"commands.csv\", \"/path/to/output_directory\")\n['/path/to/output_directory/command_1_output.txt', '/path/to/output_directory/command_2_output.txt', ...]\n```\n\nThe CSV file (`commands.csv`) contains shell commands in the first column with no headers. The function returns a list of file paths to the generated output files named `command_X_output.txt` (where X is the command index) saved in the specified output directory.\n\n## Starting file (solution.py)\n\n```python\nimport subprocess\n\nimport csv\n\nimport os\n\ndef task_func(commands_file_path, output_dir_path):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nimport tempfile\nimport shutil\nimport os\nimport csv\n\nclass TestCases(unittest.TestCase):\n\n    def setUp(self):\n        self.temp_dir = tempfile.mkdtemp()\n        self.output_dir_path = tempfile.mkdtemp()\n\n    def tearDown(self):\n        shutil.rmtree(self.temp_dir)\n        shutil.rmtree(self.output_dir_path)\n\n    def test_successful_command_execution(self):\n        commands_path = os.path.join(self.temp_dir, 'valid_commands.csv')\n        with open(commands_path, 'w', newline='') as file:\n            writer = csv.writer(file)\n            writer.writerow(['echo Hello'])\n        result = task_func(commands_path, self.output_dir_path)\n        self.assertEqual(len(result), 1)\n        with open(os.path.join(self.output_dir_path, result[0]), 'r') as f:\n            content = f.read()\n            self.assertIn('Hello', content)\n\n    def test_file_not_found(self):\n        with self.assertRaises(FileNotFoundError):\n            task_func(os.path.join(self.temp_dir, 'nonexistent.csv'), self.output_dir_path)\n\n    def test_invalid_command(self):\n        commands_path = os.path.join(self.temp_dir, 'invalid_command.csv')\n        with open(commands_path, 'w', newline='') as file:\n            writer = csv.writer(file)\n            writer.writerow(['invalid_command_xyz'])\n        result = task_func(commands_path, self.output_dir_path)\n        self.assertEqual(len(result), 1)\n        with open(os.path.join(self.output_dir_path, result[0]), 'r') as f:\n            content = f.read()\n            self.assertIn('invalid_command_xyz', content)\n            self.assertIn('not found', content)\n```\n\nUse the Requirements above as acceptance criteria. Implement `solution.py`, run the visible tests, and stop when done. No further questions are available.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import subprocess\\nimport csv\\nimport os\\n\\ndef task_func(commands_file_path, output_dir_path):\\n    \\\"\\\"\\\"\\n    Read the list of shell commands from a CSV file and execute each command,\\n    writing its output to a unique file in the specified output directory.\\n    If a command fails, append the error message and exit code to the corresponding output file.\\n\\n    Parameters:\\n    commands_file_path (str): The path to the CSV file containing the shell commands.\\n    output_dir_path (str): The path to the directory where the output files should be saved.\\n\\n    Returns:\\n    list: A list of file paths to the generated output files named command_X_output.txt.\\n    \\\"\\\"\\\"\\n    if not os.path.exists(commands_file_path):\\n        raise FileNotFoundError(f\\\"File not found: {commands_file_path}\\\")\\n\\n    os.makedirs(output_dir_path, exist_ok=True)\\n\\n    output_files = []\\n    with open(commands_file_path, 'r', newline='') as f:\\n        reader = csv.reader(f)\\n        for i, row in enumerate(reader, start=1):\\n            if not row:\\n                continue\\n            command = row[0]\\n            output_file = os.path.join(output_dir_path, f\\\"command_{i}_output.txt\\\")\\n            output_files.append(output_file)\\n\\n            process = subprocess.run(\\n                command,\\n                shell=True,\\n                capture_output=True,\\n                text=True\\n            )\\n\\n            with open(output_file, 'w') as out_f:\\n                if process.stdout:\\n                    out_f.write(process.stdout)\\n                if process.returncode != 0:\\n                    if process.stderr:\\n                        out_f.write(process.stderr)\\n                    out_f.write(f\\\"\\\\nExit code: {process.returncode}\\\\n\\\")\\n\\n    return output_files\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_13111180661840336705",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1728 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_13111180661840336705"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1+9pimYlQV8wWPV704+vfkWKB1H21R88WGVygV+db/M2zrXMiEPDvzLRe1oi9ayPp26Wt7hn9FBpYEwh0FZdJ4I1/lheKw5cd30J3fpfMBoYiybHSkmzbvnE3GmLi7AeMus7XTc8Pw4O4asF0w0MLebrEWH7WCAIf6kB5neZ29ksij/PLocn1mFPayRE1HaDMdIXJVcorpJQ6nGrcMP9avIPVkFZuuCSTduLBdXFAwmbPZXtMKS"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_3946472232501124433",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_3946472232501124433"
+    },
+    {
+      "content": "I have implemented `task_func` to read commands from the CSV file, execute them, write their outputs and any error messages/exit codes to output files in the target directory, and return the list of generated file paths.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": false,
+  "questions": 1,
+  "run_id": "r4-sc-37flash",
+  "sample_index": 0,
+  "seed": 20261121,
+  "self_check": {
+    "content": "OK",
+    "tool_calls": [],
+    "wrote": false
+  },
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/15",
+  "stakeholder_answers": [
+    {
+      "answer": "Here is the example provided in the specification:\n\n```python\n>>> task_func(\"commands.csv\", \"/path/to/output_directory\")\n['/path/to/output_directory/command_1_output.txt', '/path/to/output_directory/command_2_output.txt', ...]\n```\n\nThe CSV file (`commands.csv`) contains shell commands in the first column with no headers. The function returns a list of file paths to the generated output files named `command_X_output.txt` (where X is the command index) saved in the specified output directory.",
+      "category": "examples"
+    }
+  ],
+  "started_at": "2026-12-17T21:05:57+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/15",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import subprocess\nimport csv\nimport os\n\ndef task_func(commands_file_path, output_dir_path):\n    \"\"\"\n    Read the list of shell commands from a CSV file and execute each command,\n    writing its output to a unique file in the specified output directory.\n    If a command fails, append the error message and exit code to the corresponding output file.\n\n    Parameters:\n    commands_file_path (str): The path to the CSV file containing the shell commands.\n    output_dir_path (str): The path to the directory where the output files should be saved.\n\n    Returns:\n    list: A list of file paths to the generated output files named command_X_output.txt.\n    \"\"\"\n    if not os.path.exists(commands_file_path):\n        raise FileNotFoundError(f\"File not found: {commands_file_path}\")\n\n    os.makedirs(output_dir_path, exist_ok=True)\n\n    output_files = []\n    with open(commands_file_path, 'r', newline='') as f:\n        reader = csv.reader(f)\n        for i, row in enumerate(reader, start=1):\n            if not row:\n                continue\n            command = row[0]\n            output_file = os.path.join(output_dir_path, f\"command_{i}_output.txt\")\n            output_files.append(output_file)\n\n            process = subprocess.run(\n                command,\n                shell=True,\n                capture_output=True,\n                text=True\n            )\n\n            with open(output_file, 'w') as out_f:\n                if process.stdout:\n                    out_f.write(process.stdout)\n                if process.returncode != 0:\n                    if process.stderr:\n                        out_f.write(process.stderr)\n                    out_f.write(f\"\\nExit code: {process.returncode}\\n\")\n\n    return output_files\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1728 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 0.084,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.021s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 5,
+    "input_tokens": 15515,
+    "output_tokens": 659,
+    "total_tokens": 22294
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": "Here is the example provided in the specification:\n\n```python\n>>> task_func(\"commands.csv\", \"/path/to/output_directory\")\n['/path/to/output_directory/command_1_output.txt', '/path/to/output_directory/command_2_output.txt', ...]\n```\n\nThe CSV file (`commands.csv`) contains shell commands in the first column with no headers. The function returns a list of file paths to the generated output files named `command_X_output.txt` (where X is the command index) saved in the specified output directory.",
+          "category": "examples",
+          "label": "examples",
+          "question": "Can you give a concrete example: an input and the exact expected output?",
+          "score": 0.9904795693395799
+        }
+      ]
+    },
+    {
+      "content": "OK",
+      "event": "self_check",
+      "tool_calls": [],
+      "wrote": false
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 3
+}

@@ -1,0 +1,249 @@
+{
+  "api_error": "",
+  "bucket": "None",
+  "condition": "SC_CON",
+  "detector_questions": [
+    {
+      "answer": "Based on the specification, the implementation must handle the following constraints and error cases:\n\n- Raises `ValueError` if:\n  - The file does not exist.\n  - Required attributes defined in the schema are missing.\n  - Attribute types do not match the types defined in the schema.\n  - The email format does not match the provided regular expression.\n\nOther specific edge cases (such as empty inputs, duplicates, ordering, or bounds) are not specified.",
+      "category": "constraints",
+      "label": "constraints and edge cases",
+      "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+      "score": 0.9471651020210733
+    }
+  ],
+  "duration_s": 132.884,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "None",
+    "duration_s": 0.552,
+    "exception": "",
+    "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.016s\n\nOK",
+    "pass": true,
+    "timed_out": false
+  },
+  "final_solution": "import json\nimport os\nimport re\n\ndef task_func(file_path, attribute, INPUT_JSON={'type': 'object', 'properties': {'name': {'type': str}, 'age': {'type': int}, 'email': {'type': str}}, 'required': ['name', 'age', 'email']}, EMAIL_REGEX='^[a-z0-9]+[\\\\._]?[a-z0-9]+[@]\\\\w+[.]\\\\w{2,3}$'):\n    \"\"\"\n    Validate the structure and contents of a JSON file against predefined schema rules\n    and retrieve a specified attribute.\n\n    Parameters:\n    - file_path (str): Path to the JSON file.\n    - attribute (str): The attribute key to retrieve.\n    - INPUT_JSON (dict): Schema definition.\n    - EMAIL_REGEX (str): Regex pattern to validate email format.\n\n    Returns:\n    - The value of the requested attribute.\n\n    Raises:\n    - ValueError: If the file does not exist, required attributes are missing,\n                  types do not match, or email format is invalid.\n    \"\"\"\n    if not os.path.exists(file_path):\n        raise ValueError(f\"File {file_path} does not exist.\")\n\n    try:\n        with open(file_path, 'r', encoding='utf-8') as f:\n            data = json.load(f)\n    except Exception as e:\n        raise ValueError(f\"Failed to read or parse JSON file: {e}\")\n\n    if not isinstance(data, dict):\n        raise ValueError(\"JSON root must be an object.\")\n\n    # Check required attributes\n    required_keys = INPUT_JSON.get('required', [])\n    for req_key in required_keys:\n        if req_key not in data:\n            raise ValueError(f\"Missing required attribute: {req_key}\")\n\n    # Check properties types\n    properties = INPUT_JSON.get('properties', {})\n    for key, prop_def in properties.items():\n        if key in data:\n            expected_type = prop_def.get('type')\n            val = data[key]\n            if expected_type is not None:\n                if isinstance(expected_type, type):\n                    if expected_type is int:\n                        if not isinstance(val, int) or isinstance(val, bool):\n                            raise ValueError(f\"Attribute '{key}' must be of type {expected_type.__name__}.\")\n                    elif expected_type is float:\n                        if not isinstance(val, (int, float)) or isinstance(val, bool):\n                            raise ValueError(f\"Attribute '{key}' must be of type float.\")\n                    else:\n                        if not isinstance(val, expected_type):\n                            raise ValueError(f\"Attribute '{key}' must be of type {expected_type.__name__}.\")\n                elif isinstance(expected_type, str):\n                    exp = expected_type.lower()\n                    if exp in ('str', 'string') and not isinstance(val, str):\n                        raise ValueError(f\"Attribute '{key}' must be a string.\")\n                    elif exp in ('int', 'integer') and (not isinstance(val, int) or isinstance(val, bool)):\n                        raise ValueError(f\"Attribute '{key}' must be an integer.\")\n                    elif exp in ('float', 'number') and (not isinstance(val, (int, float)) or isinstance(val, bool)):\n                        raise ValueError(f\"Attribute '{key}' must be a number.\")\n                    elif exp in ('bool', 'boolean') and not isinstance(val, bool):\n                        raise ValueError(f\"Attribute '{key}' must be a boolean.\")\n                    elif exp in ('list', 'array') and not isinstance(val, list):\n                        raise ValueError(f\"Attribute '{key}' must be a list/array.\")\n                    elif exp in ('dict', 'object') and not isinstance(val, dict):\n                        raise ValueError(f\"Attribute '{key}' must be an object/dict.\")\n\n    # Check email format if email is in data\n    if 'email' in data:\n        email_val = data['email']\n        if not isinstance(email_val, str) or not re.search(EMAIL_REGEX, email_val):\n            raise ValueError(f\"Invalid email format: {email_val}\")\n\n    if attribute not in data:\n        raise ValueError(f\"Attribute '{attribute}' not found in data.\")\n\n    return data[attribute]\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 0.552,
+  "hidden_output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.016s\n\nOK",
+  "llm_calls": [
+    {
+      "content": "Based on the specification, the implementation must handle the following constraints and error cases:\n\n- Raises `ValueError` if:\n  - The file does not exist.\n  - Required attributes defined in the schema are missing.\n  - Attribute types do not match the types defined in the schema.\n  - The email format does not match the provided regular expression.\n\nOther specific edge cases (such as empty inputs, duplicates, ordering, or bounds) are not specified.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 428,
+        "output_tokens": 96,
+        "total_tokens": 815
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import json\\nimport os\\nimport re\\n\\ndef task_func(file_path, attribute, INPUT_JSON={'type': 'object', 'properties': {'name': {'type': str}, 'age': {'type': int}, 'email': {'type': str}}, 'required': ['name', 'age', 'email']}, EMAIL_REGEX='^[a-z0-9]+[\\\\\\\\._]?[a-z0-9]+[@]\\\\\\\\w+[.]\\\\\\\\w{2,3}$'):\\n    \\\"\\\"\\\"\\n    Validate the structure and contents of a JSON file against predefined schema rules\\n    and retrieve a specified attribute.\\n\\n    Parameters:\\n    - file_path (str): Path to the JSON file.\\n    - attribute (str): The attribute key to retrieve.\\n    - INPUT_JSON (dict): Schema definition.\\n    - EMAIL_REGEX (str): Regex pattern to validate email format.\\n\\n    Returns:\\n    - The value of the requested attribute.\\n\\n    Raises:\\n    - ValueError: If the file does not exist, required attributes are missing,\\n                  types do not match, or email format is invalid.\\n    \\\"\\\"\\\"\\n    if not os.path.exists(file_path):\\n        raise ValueError(f\\\"File {file_path} does not exist.\\\")\\n\\n    try:\\n        with open(file_path, 'r', encoding='utf-8') as f:\\n            data = json.load(f)\\n    except Exception as e:\\n        raise ValueError(f\\\"Failed to read or parse JSON file: {e}\\\")\\n\\n    if not isinstance(data, dict):\\n        raise ValueError(\\\"JSON root must be an object.\\\")\\n\\n    # Check required attributes\\n    required_keys = INPUT_JSON.get('required', [])\\n    for req_key in required_keys:\\n        if req_key not in data:\\n            raise ValueError(f\\\"Missing required attribute: {req_key}\\\")\\n\\n    # Check properties types\\n    properties = INPUT_JSON.get('properties', {})\\n    for key, prop_def in properties.items():\\n        if key in data:\\n            expected_type = prop_def.get('type')\\n            val = data[key]\\n            if expected_type is not None:\\n                if isinstance(expected_type, type):\\n                    if expected_type is int:\\n                        if not isinstance(val, int) or isinstance(val, bool",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1069,
+        "output_tokens": 1010,
+        "total_tokens": 5084
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 5094,
+        "output_tokens": 12,
+        "total_tokens": 5115
+      }
+    },
+    {
+      "content": "Implemented JSON file validation against the schema and email regex, returning the specified attribute or raising `ValueError` on validation failure.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 5126,
+        "output_tokens": 24,
+        "total_tokens": 5258
+      }
+    },
+    {
+      "content": "OK",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "self_check",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1252,
+        "output_tokens": 1,
+        "total_tokens": 1631
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder's answers to the selected questions are in the Requirements block below. No further stakeholder questions are available.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nValidate the structure and contents of a JSON file against predefined schema rules and retrieve a specified attribute, ensuring all required fields exist, match their defined types, and the email format is valid using a regular expression.\n\n## Requirements (from stakeholder answers)\n- **constraints**: Based on the specification, the implementation must handle the following constraints and error cases:\n\n- Raises `ValueError` if:\n  - The file does not exist.\n  - Required attributes defined in the schema are missing.\n  - Attribute types do not match the types defined in the schema.\n  - The email format does not match the provided regular expression.\n\nOther specific edge cases (such as empty inputs, duplicates, ordering, or bounds) are not specified.\n\n## Starting file (solution.py)\n\n```python\nimport json\n\nimport os\n\nimport re\n\ndef task_func(file_path, attribute, INPUT_JSON={'type': 'object', 'properties': {'name': {'type': str}, 'age': {'type': int}, 'email': {'type': str}}, 'required': ['name', 'age', 'email']}, EMAIL_REGEX='^[a-z0-9]+[\\\\._]?[a-z0-9]+[@]\\\\w+[.]\\\\w{2,3}$'):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nimport json\nimport os\nimport re\nEMAIL_REGEX = '(^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\\\.[a-zA-Z0-9-.]+$)'\n\nclass TestCases(unittest.TestCase):\n\n    def setUp(self):\n        self.filepath = '/tmp/test_data.json'\n        self.valid_data = {'name': 'John Doe', 'age': 30, 'email': 'john.doe@example.com'}\n        self.invalid_email_data = {'name': 'John Doe', 'age': 30, 'email': 'johndoe@example'}\n        with open(self.filepath, 'w') as file:\n            json.dump(self.valid_data, file)\n\n    def tearDown(self):\n        os.remove(self.filepath)\n\n    def test_case_valid_json(self):\n        result = task_func(self.filepath, 'name')\n        self.assertEqual(result, 'John Doe')\n\n    def test_case_invalid_email_format(self):\n        with open(self.filepath, 'w') as file:\n            json.dump(self.invalid_email_data, file)\n        with self.assertRaises(ValueError):\n            task_func(self.filepath, 'email')\n\n    def test_case_missing_attribute(self):\n        modified_data = self.valid_data.copy()\n        del modified_data['age']\n        with open(self.filepath, 'w') as file:\n            json.dump(modified_data, file)\n        with self.assertRaises(ValueError):\n            task_func(self.filepath, 'age')\n```\n\nUse the Requirements above as acceptance criteria. Implement `solution.py`, run the visible tests, and stop when done. No further questions are available.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import json\\nimport os\\nimport re\\n\\ndef task_func(file_path, attribute, INPUT_JSON={'type': 'object', 'properties': {'name': {'type': str}, 'age': {'type': int}, 'email': {'type': str}}, 'required': ['name', 'age', 'email']}, EMAIL_REGEX='^[a-z0-9]+[\\\\\\\\._]?[a-z0-9]+[@]\\\\\\\\w+[.]\\\\\\\\w{2,3}$'):\\n    \\\"\\\"\\\"\\n    Validate the structure and contents of a JSON file against predefined schema rules\\n    and retrieve a specified attribute.\\n\\n    Parameters:\\n    - file_path (str): Path to the JSON file.\\n    - attribute (str): The attribute key to retrieve.\\n    - INPUT_JSON (dict): Schema definition.\\n    - EMAIL_REGEX (str): Regex pattern to validate email format.\\n\\n    Returns:\\n    - The value of the requested attribute.\\n\\n    Raises:\\n    - ValueError: If the file does not exist, required attributes are missing,\\n                  types do not match, or email format is invalid.\\n    \\\"\\\"\\\"\\n    if not os.path.exists(file_path):\\n        raise ValueError(f\\\"File {file_path} does not exist.\\\")\\n\\n    try:\\n        with open(file_path, 'r', encoding='utf-8') as f:\\n            data = json.load(f)\\n    except Exception as e:\\n        raise ValueError(f\\\"Failed to read or parse JSON file: {e}\\\")\\n\\n    if not isinstance(data, dict):\\n        raise ValueError(\\\"JSON root must be an object.\\\")\\n\\n    # Check required attributes\\n    required_keys = INPUT_JSON.get('required', [])\\n    for req_key in required_keys:\\n        if req_key not in data:\\n            raise ValueError(f\\\"Missing required attribute: {req_key}\\\")\\n\\n    # Check properties types\\n    properties = INPUT_JSON.get('properties', {})\\n    for key, prop_def in properties.items():\\n        if key in data:\\n            expected_type = prop_def.get('type')\\n            val = data[key]\\n            if expected_type is not None:\\n                if isinstance(expected_type, type):\\n                    if expected_type is int:\\n                        if not isinstance(val, int) or isinstance(val, bool):\\n                            raise ValueError(f\\\"Attribute '{key}' must be of type {expected_type.__name__}.\\\")\\n                    elif expected_type is float:\\n                        if not isinstance(val, (int, float)) or isinstance(val, bool):\\n                            raise ValueError(f\\\"Attribute '{key}' must be of type float.\\\")\\n                    else:\\n                        if not isinstance(val, expected_type):\\n                            raise ValueError(f\\\"Attribute '{key}' must be of type {expected_type.__name__}.\\\")\\n                elif isinstance(expected_type, str):\\n                    exp = expected_type.lower()\\n                    if exp in ('str', 'string') and not isinstance(val, str):\\n                        raise ValueError(f\\\"Attribute '{key}' must be a string.\\\")\\n                    elif exp in ('int', 'integer') and (not isinstance(val, int) or isinstance(val, bool)):\\n                        raise ValueError(f\\\"Attribute '{key}' must be an integer.\\\")\\n                    elif exp in ('float', 'number') and (not isinstance(val, (int, float)) or isinstance(val, bool)):\\n                        raise ValueError(f\\\"Attribute '{key}' must be a number.\\\")\\n                    elif exp in ('bool', 'boolean') and not isinstance(val, bool):\\n                        raise ValueError(f\\\"Attribute '{key}' must be a boolean.\\\")\\n                    elif exp in ('list', 'array') and not isinstance(val, list):\\n                        raise ValueError(f\\\"Attribute '{key}' must be a list/array.\\\")\\n                    elif exp in ('dict', 'object') and not isinstance(val, dict):\\n                        raise ValueError(f\\\"Attribute '{key}' must be an object/dict.\\\")\\n\\n    # Check email format if email is in data\\n    if 'email' in data:\\n        email_val = data['email']\\n        if not isinstance(email_val, str) or not re.search(EMAIL_REGEX, email_val):\\n            raise ValueError(f\\\"Invalid email format: {email_val}\\\")\\n\\n    if attribute not in data:\\n        raise ValueError(f\\\"Attribute '{attribute}' not found in data.\\\")\\n\\n    return data[attribute]\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_14351953704341672017",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 3991 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_14351953704341672017"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a18DidJubuAAxhdYkcix9YY1V7u3i/R09FyYnZopmA7VaytRU4RUO+DnVDPG8SqmHTB9Go2dy3rs1fozLSk7+tvBexIMPLWxG8/O0nqeqIk8uk0pNBddDhN6B3q1Lm6+vhd+3hApYybnJkYBr6WR8fXRz3dJLF+Wo6SAbuzCUu+P6Xu1O++6rCYJmXwOZnmmYumMMf3AWhFQxQi4PVAFGdaQYCCxOxw8Wi50KcFn2bzcOedzrrQ="
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_14986299777949437513",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_14986299777949437513"
+    },
+    {
+      "content": "Implemented JSON file validation against the schema and email regex, returning the specified attribute or raising `ValueError` on validation failure.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": true,
+  "questions": 1,
+  "run_id": "r4-sc-37flash",
+  "sample_index": 1,
+  "seed": 20261122,
+  "self_check": {
+    "content": "OK",
+    "tool_calls": [],
+    "wrote": false
+  },
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/30",
+  "stakeholder_answers": [
+    {
+      "answer": "Based on the specification, the implementation must handle the following constraints and error cases:\n\n- Raises `ValueError` if:\n  - The file does not exist.\n  - Required attributes defined in the schema are missing.\n  - Attribute types do not match the types defined in the schema.\n  - The email format does not match the provided regular expression.\n\nOther specific edge cases (such as empty inputs, duplicates, ordering, or bounds) are not specified.",
+      "category": "constraints"
+    }
+  ],
+  "started_at": "2026-12-17T21:17:53+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/30",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import json\nimport os\nimport re\n\ndef task_func(file_path, attribute, INPUT_JSON={'type': 'object', 'properties': {'name': {'type': str}, 'age': {'type': int}, 'email': {'type': str}}, 'required': ['name', 'age', 'email']}, EMAIL_REGEX='^[a-z0-9]+[\\\\._]?[a-z0-9]+[@]\\\\w+[.]\\\\w{2,3}$'):\n    \"\"\"\n    Validate the structure and contents of a JSON file against predefined schema rules\n    and retrieve a specified attribute.\n\n    Parameters:\n    - file_path (str): Path to the JSON file.\n    - attribute (str): The attribute key to retrieve.\n    - INPUT_JSON (dict): Schema definition.\n    - EMAIL_REGEX (str): Regex pattern to validate email format.\n\n    Returns:\n    - The value of the requested attribute.\n\n    Raises:\n    - ValueError: If the file does not exist, required attributes are missing,\n                  types do not match, or email format is invalid.\n    \"\"\"\n    if not os.path.exists(file_path):\n        raise ValueError(f\"File {file_path} does not exist.\")\n\n    try:\n        with open(file_path, 'r', encoding='utf-8') as f:\n            data = json.load(f)\n    except Exception as e:\n        raise ValueError(f\"Failed to read or parse JSON file: {e}\")\n\n    if not isinstance(data, dict):\n        raise ValueError(\"JSON root must be an object.\")\n\n    # Check required attributes\n    required_keys = INPUT_JSON.get('required', [])\n    for req_key in required_keys:\n        if req_key not in data:\n            raise ValueError(f\"Missing required attribute: {req_key}\")\n\n    # Check properties types\n    properties = INPUT_JSON.get('properties', {})\n    for key, prop_def in properties.items():\n        if key in data:\n            expected_type = prop_def.get('type')\n            val = data[key]\n            if expected_type is not None:\n                if isinstance(expected_type, type):\n                    if expected_type is int:\n                        if not isinstance(val, int) or isinstance(val, bool):\n                            raise ValueError(f\"Attribute '{key}' must be of type {expected_type.__name__}.\")\n                    elif expected_type is float:\n                        if not isinstance(val, (int, float)) or isinstance(val, bool):\n                            raise ValueError(f\"Attribute '{key}' must be of type float.\")\n                    else:\n                        if not isinstance(val, expected_type):\n                            raise ValueError(f\"Attribute '{key}' must be of type {expected_type.__name__}.\")\n                elif isinstance(expected_type, str):\n                    exp = expected_type.lower()\n                    if exp in ('str', 'string') and not isinstance(val, str):\n                        raise ValueError(f\"Attribute '{key}' must be a string.\")\n                    elif exp in ('int', 'integer') and (not isinstance(val, int) or isinstance(val, bool)):\n                        raise ValueError(f\"Attribute '{key}' must be an integer.\")\n                    elif exp in ('float', 'number') and (not isinstance(val, (int, float)) or isinstance(val, bool)):\n                        raise ValueError(f\"Attribute '{key}' must be a number.\")\n                    elif exp in ('bool', 'boolean') and not isinstance(val, bool):\n                        raise ValueError(f\"Attribute '{key}' must be a boolean.\")\n                    elif exp in ('list', 'array') and not isinstance(val, list):\n                        raise ValueError(f\"Attribute '{key}' must be a list/array.\")\n                    elif exp in ('dict', 'object') and not isinstance(val, dict):\n                        raise ValueError(f\"Attribute '{key}' must be an object/dict.\")\n\n    # Check email format if email is in data\n    if 'email' in data:\n        email_val = data['email']\n        if not isinstance(email_val, str) or not re.search(EMAIL_REGEX, email_val):\n            raise ValueError(f\"Invalid email format: {email_val}\")\n\n    if attribute not in data:\n        raise ValueError(f\"Attribute '{attribute}' not found in data.\")\n\n    return data[attribute]\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 3991 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 0.539,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.007s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 5,
+    "input_tokens": 12969,
+    "output_tokens": 1143,
+    "total_tokens": 17903
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": "Based on the specification, the implementation must handle the following constraints and error cases:\n\n- Raises `ValueError` if:\n  - The file does not exist.\n  - Required attributes defined in the schema are missing.\n  - Attribute types do not match the types defined in the schema.\n  - The email format does not match the provided regular expression.\n\nOther specific edge cases (such as empty inputs, duplicates, ordering, or bounds) are not specified.",
+          "category": "constraints",
+          "label": "constraints and edge cases",
+          "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+          "score": 0.9471651020210733
+        }
+      ]
+    },
+    {
+      "content": "OK",
+      "event": "self_check",
+      "tool_calls": [],
+      "wrote": false
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 3
+}

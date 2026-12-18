@@ -1,0 +1,364 @@
+{
+  "api_error": "",
+  "bucket": "AssertionError",
+  "condition": "DISCARD",
+  "config_hash": "7aa065caa52d9990416213b1edd0c4ea04a0b1899c3933bc2e6b0ca5def3ae95",
+  "created_at": "2026-12-17T20:04:52+00:00",
+  "detector_questions": [
+    {
+      "answer": null,
+      "category": "signature_types",
+      "label": "signature and types",
+      "question": "What are the exact function signature, parameter types, and return type?",
+      "score": 0.499004
+    },
+    {
+      "answer": null,
+      "category": "examples",
+      "label": "examples",
+      "question": "Can you give a concrete example: an input and the exact expected output?",
+      "score": 0.195007
+    }
+  ],
+  "duration_s": 341.443,
+  "entry_point": "sort_numeric_strings",
+  "evaluation": {
+    "bucket": "AssertionError",
+    "duration_s": 0.074,
+    "exception": "AssertionError",
+    "output_tail": "Traceback (most recent call last):\n  File \"/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-rwsx51mz/hidden_test.py\", line 29, in <module>\n    assertion(sort_numeric_strings(*inp), exp, 0)\n  File \"/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-rwsx51mz/hidden_test.py\", line 23, in assertion\n    assert out == exp, f\"out: {out}, exp: {exp}\"\n           ^^^^^^^^^^\nAssertionError: out: ['-500', '-12', '0', '4', '7', '12', '45', '100', '200'], exp: [-500, -12, 0, 4, 7, 12, 45, 100, 200]",
+    "pass": false,
+    "timed_out": false
+  },
+  "final_solution": "import math\nimport re\n\ndef sort_numeric_strings(nums_str=None, *args, **kwargs):\n    reverse = kwargs.get('reverse', False)\n\n    if args:\n        if len(args) == 1 and isinstance(args[0], bool):\n            reverse = args[0]\n            nums = nums_str\n        elif len(args) > 1 and isinstance(args[-1], bool):\n            reverse = args[-1]\n            nums = [nums_str, *args[:-1]]\n        else:\n            nums = [nums_str, *args]\n    else:\n        nums = nums_str\n\n    if nums is None:\n        return []\n\n    if isinstance(nums, str):\n        parts = [p.strip() for p in re.split(r'[,;\\s]+', nums.strip()) if p.strip()]\n        nums = parts\n\n    def key_func(x):\n        if isinstance(x, (int, float)):\n            if isinstance(x, float) and math.isnan(x):\n                return (2, str(x))\n            return (0, x)\n\n        s = str(x).strip()\n\n        try:\n            return (0, int(s))\n        except ValueError:\n            pass\n\n        try:\n            val = float(s)\n            if math.isnan(val):\n                return (2, s)\n            return (0, val)\n        except ValueError:\n            pass\n\n        # Check for thousands separators like '1,000' or '1,000,000.5'\n        if re.match(r'^[-+]?\\d{1,3}(,\\d{3})+(\\.\\d+)?$', s):\n            s_clean = s.replace(',', '')\n            try:\n                return (0, int(s_clean))\n            except ValueError:\n                try:\n                    return (0, float(s_clean))\n                except ValueError:\n                    pass\n\n        return (1, s)\n\n    return sorted(nums, key=key_func, reverse=reverse)\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 0.074,
+  "hidden_output_tail": "Traceback (most recent call last):\n  File \"/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-rwsx51mz/hidden_test.py\", line 29, in <module>\n    assertion(sort_numeric_strings(*inp), exp, 0)\n  File \"/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-rwsx51mz/hidden_test.py\", line 23, in assertion\n    assert out == exp, f\"out: {out}, exp: {exp}\"\n           ^^^^^^^^^^\nAssertionError: out: ['-500', '-12', '0', '4', '7', '12', '45', '100', '200'], exp: [-500, -12, 0, 4, 7, 12, 45, 100, 200]",
+  "llm_calls": [
+    {
+      "content": "The function signature is:\n```python\ndef sort_numeric_strings(nums_str):\n```\n\n- **Parameter:** `nums_str` is a list of strings representing numbers.\n- **Return type:** A list of integers sorted numerically.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 439,
+        "output_tokens": 53,
+        "total_tokens": 744
+      }
+    },
+    {
+      "content": "Here is an example from the specification:\n\nInput:\n`['4', '12', '45', '7', '0', '100', '200', '-12', '-500']`\n\nExpected output:\n`[-500, -12, 0, 4, 7, 12, 45, 100, 200]`",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 440,
+        "output_tokens": 92,
+        "total_tokens": 901
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"def sort_numeric_strings(nums_str):\\n    if nums_str is None:\\n        return []\\n    \\n    def key_func(x):\\n        if isinstance(x, (int, float)):\\n            return x\\n        s = str(x).strip()\\n        try:\\n            return int(s)\\n        except ValueError:\\n            try:\\n                return float(s)\\n            except ValueError:\\n                return s\\n\\n    return sorted(nums_str, key=key_func)\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 633,
+        "output_tokens": 136,
+        "total_tokens": 1393
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1402,
+        "output_tokens": 12,
+        "total_tokens": 1421
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import math\\nimport re\\n\\ndef sort_numeric_strings(nums_str=None, *args, **kwargs):\\n    reverse = kwargs.get('reverse', False)\\n\\n    if args:\\n        if len(args) == 1 and isinstance(args[0], bool):\\n            reverse = args[0]\\n            nums = nums_str\\n        elif len(args) > 1 and isinstance(args[-1], bool):\\n            reverse = args[-1]\\n            nums = [nums_str, *args[:-1]]\\n        else:\\n            nums = [nums_str, *args]\\n    else:\\n        nums = nums_str\\n\\n    if nums is None:\\n        return []\\n\\n    if isinstance(nums, str):\\n        parts = [p.strip() for p in re.split(r'[,;\\\\s]+', nums.strip()) if p.strip()]\\n        nums = parts\\n\\n    def key_func(x):\\n        if isinstance(x, (int, float)):\\n            if isinstance(x, float) and math.isnan(x):\\n                return (2, str(x))\\n            return (0, x)\\n\\n        s = str(x).strip()\\n\\n        try:\\n            return (0, int(s))\\n        except ValueError:\\n            pass\\n\\n        try:\\n            val = float(s)\\n            if math.isnan(val):\\n                return (2, s)\\n            return (0, val)\\n        except ValueError:\\n            pass\\n\\n        # Check for thousands separators like '1,000' or '1,000,000.5'\\n        if re.match(r'^[-+]?\\\\d{1,3}(,\\\\d{3})+(\\\\.\\\\d+)?$', s):\\n            s_clean = s.replace(',', '')\\n            try:\\n                return (0, int(s_clean))\\n            except ValueError:\\n                try:\\n                    return (0, float(s_clean))\\n                except ValueError:\\n                    pass\\n\\n        return (1, s)\\n\\n    return sorted(nums, key=key_func, reverse=reverse)\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1580,
+        "output_tokens": 498,
+        "total_tokens": 9450
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 9460,
+        "output_tokens": 12,
+        "total_tokens": 9481
+      }
+    },
+    {
+      "content": "Implemented `sort_numeric_strings` to sort numeric string iterables by numerical value while defensively handling varied signatures, whitespaces, formats, and non-numeric values.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 9640,
+        "output_tokens": 34,
+        "total_tokens": 10156
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder is unavailable and no answers are available in this condition.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nSort a list of strings representing numbers in numerical order.\n\n## Questions asked to the stakeholder\n\nThe stakeholder was asked the following questions, but the answers are unavailable. Code defensively for these categories:\n\n- **signature_types**: What are the exact function signature, parameter types, and return type?\n- **examples**: Can you give a concrete example: an input and the exact expected output?\n\n## Starting file (solution.py)\n\n```python\ndef sort_numeric_strings(nums_str):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import sort_numeric_strings\nprint(sort_numeric_strings(['4', '12', '45', '7', '0', '100', '200', '-12', '-500']))\nprint(sort_numeric_strings(['2', '3', '8', '4', '7', '9', '8', '2', '6', '5', '1', '6', '1', '2', '3', '4', '6', '9', '1', '2']))\nprint(sort_numeric_strings(['1', '3', '5', '7', '1', '3', '13', '15', '17', '5', '7 ', '9', '1', '11']))\n```\n\nThe questions above were asked, but the answers are unavailable. Implement `solution.py`, coding defensively for those categories.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"def sort_numeric_strings(nums_str):\\n    if nums_str is None:\\n        return []\\n    \\n    def key_func(x):\\n        if isinstance(x, (int, float)):\\n            return x\\n        s = str(x).strip()\\n        try:\\n            return int(s)\\n        except ValueError:\\n            try:\\n                return float(s)\\n            except ValueError:\\n                return s\\n\\n    return sorted(nums_str, key=key_func)\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_12760174659327772069",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 407 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_12760174659327772069"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a198yCHwy6OyjVGdM5CPLNzq5GggtkpmCl8GcVMpl+9wcw6wVRrWiZwRU/hNoklajU3bOfjRLA5CurD54LbJnKU+o9HN6oCwUHNFpWvzrD8zGfq1yeMbTpxxrHFSNbwP/RcPYBa2eeR5UGELUPhMy6vH9tdz+wauNrt3lW0SCQWjgX7wU02dlNaUkfWW1mlzHYueFHWb4U88KtZcV0+ta8MaGbCTc9z68rsvyLHy"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_271510184714777107",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed. Printed output:\n['-500', '-12', '0', '4', '7', '12', '45', '100', '200']\n['1', '1', '1', '2', '2', '2', '2', '3', '3', '4', '4', '5', '6', '6', '6', '7', '8', '8', '9', '9']\n['1', '1', '1', '3', '3', '5', '5', '7', '7 ', '9', '11', '13', '15', '17']",
+      "role": "tool",
+      "tool_call_id": "call_271510184714777107"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import math\\nimport re\\n\\ndef sort_numeric_strings(nums_str=None, *args, **kwargs):\\n    reverse = kwargs.get('reverse', False)\\n\\n    if args:\\n        if len(args) == 1 and isinstance(args[0], bool):\\n            reverse = args[0]\\n            nums = nums_str\\n        elif len(args) > 1 and isinstance(args[-1], bool):\\n            reverse = args[-1]\\n            nums = [nums_str, *args[:-1]]\\n        else:\\n            nums = [nums_str, *args]\\n    else:\\n        nums = nums_str\\n\\n    if nums is None:\\n        return []\\n\\n    if isinstance(nums, str):\\n        parts = [p.strip() for p in re.split(r'[,;\\\\s]+', nums.strip()) if p.strip()]\\n        nums = parts\\n\\n    def key_func(x):\\n        if isinstance(x, (int, float)):\\n            if isinstance(x, float) and math.isnan(x):\\n                return (2, str(x))\\n            return (0, x)\\n\\n        s = str(x).strip()\\n\\n        try:\\n            return (0, int(s))\\n        except ValueError:\\n            pass\\n\\n        try:\\n            val = float(s)\\n            if math.isnan(val):\\n                return (2, s)\\n            return (0, val)\\n        except ValueError:\\n            pass\\n\\n        # Check for thousands separators like '1,000' or '1,000,000.5'\\n        if re.match(r'^[-+]?\\\\d{1,3}(,\\\\d{3})+(\\\\.\\\\d+)?$', s):\\n            s_clean = s.replace(',', '')\\n            try:\\n                return (0, int(s_clean))\\n            except ValueError:\\n                try:\\n                    return (0, float(s_clean))\\n                except ValueError:\\n                    pass\\n\\n        return (1, s)\\n\\n    return sorted(nums, key=key_func, reverse=reverse)\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_6959601235426545874",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1586 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_6959601235426545874"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a19agXaePvrD1gUfZENaTzChpDIPTTKds5RXyl2m1vfkJHJxVuQupFrW0sbXNcg8fhDSLQlzcIZbUJDAoTaDSL0E1wEcGZHIDRniEDYgG/AkoP0txRsWVo3ksdgayonn72jbf7cE6coa2mA+NxY/YX04Kqga4wwth5l7zCflXUWewg6JZbms5le+DzcOdIkXxkAr9GLre0DN1xHlInQrL1hgNJdCuZ14coZFfMB1I724H0QyKw0="
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_15676160492557205684",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed. Printed output:\n['-500', '-12', '0', '4', '7', '12', '45', '100', '200']\n['1', '1', '1', '2', '2', '2', '2', '3', '3', '4', '4', '5', '6', '6', '6', '7', '8', '8', '9', '9']\n['1', '1', '1', '3', '3', '5', '5', '7', '7 ', '9', '11', '13', '15', '17']",
+      "role": "tool",
+      "tool_call_id": "call_15676160492557205684"
+    },
+    {
+      "content": "Implemented `sort_numeric_strings` to sort numeric string iterables by numerical value while defensively handling varied signatures, whitespaces, formats, and non-numeric values.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": false,
+  "questions": 2,
+  "run_id": "r3-vertex-3p8flash",
+  "sample_index": 2,
+  "seed": 20261123,
+  "self_check": null,
+  "solution_written": true,
+  "source": "mbppplus",
+  "source_task_id": "749",
+  "stakeholder_answers": [
+    {
+      "answer": null,
+      "category": "signature_types"
+    },
+    {
+      "answer": null,
+      "category": "examples"
+    }
+  ],
+  "started_at": "2026-12-17T19:59:10+00:00",
+  "status": "complete",
+  "task_key": "mbppplus/749",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "def sort_numeric_strings(nums_str):\n    if nums_str is None:\n        return []\n    \n    def key_func(x):\n        if isinstance(x, (int, float)):\n            return x\n        s = str(x).strip()\n        try:\n            return int(s)\n        except ValueError:\n            try:\n                return float(s)\n            except ValueError:\n                return s\n\n    return sorted(nums_str, key=key_func)\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 407 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed. Printed output:\n['-500', '-12', '0', '4', '7', '12', '45', '100', '200']\n['1', '1', '1', '2', '2', '2', '2', '3', '3', '4', '4', '5', '6', '6', '6', '7', '8', '8', '9', '9']\n['1', '1', '1', '3', '3', '5', '5', '7', '7 ', '9', '11', '13', '15', '17']"
+      },
+      {
+        "arguments": {
+          "content": "import math\nimport re\n\ndef sort_numeric_strings(nums_str=None, *args, **kwargs):\n    reverse = kwargs.get('reverse', False)\n\n    if args:\n        if len(args) == 1 and isinstance(args[0], bool):\n            reverse = args[0]\n            nums = nums_str\n        elif len(args) > 1 and isinstance(args[-1], bool):\n            reverse = args[-1]\n            nums = [nums_str, *args[:-1]]\n        else:\n            nums = [nums_str, *args]\n    else:\n        nums = nums_str\n\n    if nums is None:\n        return []\n\n    if isinstance(nums, str):\n        parts = [p.strip() for p in re.split(r'[,;\\s]+', nums.strip()) if p.strip()]\n        nums = parts\n\n    def key_func(x):\n        if isinstance(x, (int, float)):\n            if isinstance(x, float) and math.isnan(x):\n                return (2, str(x))\n            return (0, x)\n\n        s = str(x).strip()\n\n        try:\n            return (0, int(s))\n        except ValueError:\n            pass\n\n        try:\n            val = float(s)\n            if math.isnan(val):\n                return (2, s)\n            return (0, val)\n        except ValueError:\n            pass\n\n        # Check for thousands separators like '1,000' or '1,000,000.5'\n        if re.match(r'^[-+]?\\d{1,3}(,\\d{3})+(\\.\\d+)?$', s):\n            s_clean = s.replace(',', '')\n            try:\n                return (0, int(s_clean))\n            except ValueError:\n                try:\n                    return (0, float(s_clean))\n                except ValueError:\n                    pass\n\n        return (1, s)\n\n    return sorted(nums, key=key_func, reverse=reverse)\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1586 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed. Printed output:\n['-500', '-12', '0', '4', '7', '12', '45', '100', '200']\n['1', '1', '1', '2', '2', '2', '2', '3', '3', '4', '4', '5', '6', '6', '6', '7', '8', '8', '9', '9']\n['1', '1', '1', '3', '3', '5', '5', '7', '7 ', '9', '11', '13', '15', '17']"
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 0.026,
+        "exception": "None",
+        "ok": true,
+        "output": "['-500', '-12', '0', '4', '7', '12', '45', '100', '200']\n['1', '1', '1', '2', '2', '2', '2', '3', '3', '4', '4', '5', '6', '6', '6', '7', '8', '8', '9', '9']\n['1', '1', '1', '3', '3', '5', '5', '7', '7 ', '9', '11', '13', '15', '17']"
+      },
+      {
+        "duration_s": 0.028,
+        "exception": "None",
+        "ok": true,
+        "output": "['-500', '-12', '0', '4', '7', '12', '45', '100', '200']\n['1', '1', '1', '2', '2', '2', '2', '3', '3', '4', '4', '5', '6', '6', '6', '7', '8', '8', '9', '9']\n['1', '1', '1', '3', '3', '5', '5', '7', '7 ', '9', '11', '13', '15', '17']"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 7,
+    "input_tokens": 23594,
+    "output_tokens": 837,
+    "total_tokens": 33546
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": null,
+          "category": "signature_types",
+          "label": "signature and types",
+          "question": "What are the exact function signature, parameter types, and return type?",
+          "score": 0.499004
+        },
+        {
+          "answer": null,
+          "category": "examples",
+          "label": "examples",
+          "question": "Can you give a concrete example: an input and the exact expected output?",
+          "score": 0.195007
+        }
+      ]
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 5
+}

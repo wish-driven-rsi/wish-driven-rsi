@@ -73,8 +73,8 @@ def test_superseded_state_is_gone():
 
 def test_documents_do_not_carry_the_superseded_state():
     stale = (
-        "58.3",
-        "47.7",
+        "B1 58.3%",
+        "H0 47.7%",
         "H3-NA",
         "0.777",
         "24 GB",

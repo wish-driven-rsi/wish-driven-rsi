@@ -1,0 +1,249 @@
+{
+  "api_error": "",
+  "bucket": "None",
+  "condition": "SC_EX",
+  "detector_questions": [
+    {
+      "answer": "Here is the example provided in the specification:\n\nInput:\n`task_func('/path/to/file.json', 'email')`\n\nExpected output:\n`'john.doe@example.com'`",
+      "category": "examples",
+      "label": "examples",
+      "question": "Can you give a concrete example: an input and the exact expected output?",
+      "score": 0.9797263751810334
+    }
+  ],
+  "duration_s": 58.347,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "None",
+    "duration_s": 0.083,
+    "exception": "",
+    "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.002s\n\nOK",
+    "pass": true,
+    "timed_out": false
+  },
+  "final_solution": "import json\nimport os\nimport re\n\nEMAIL_REGEX = r'^[a-z0-9]+[\\._]?[a-z0-9]+[@]\\w+[.]\\w{2,3}$'\nINPUT_JSON = {\n    'type': 'object',\n    'properties': {\n        'name': {'type': str},\n        'age': {'type': int},\n        'email': {'type': str}\n    },\n    'required': ['name', 'age', 'email']\n}\n\ndef task_func(file_path, attribute, INPUT_JSON=INPUT_JSON, EMAIL_REGEX=EMAIL_REGEX):\n    \"\"\"\n    Validate the structure and contents of a JSON file against predefined schema rules\n    and retrieve a specified attribute, ensuring all required fields exist, match their\n    defined types, and the email format is valid using a regular expression.\n\n    Parameters:\n    file_path (str): The path to the JSON file.\n    attribute (str): The attribute to retrieve from the JSON file.\n    INPUT_JSON (dict): The schema defining required fields and types.\n    EMAIL_REGEX (str): The regular expression for validating email addresses.\n\n    Returns:\n    The value of the requested attribute.\n\n    Raises:\n    ValueError: If validation fails (missing required field, type mismatch, invalid email format,\n                or attribute missing).\n    \"\"\"\n    if not os.path.exists(file_path):\n        raise ValueError(f\"File not found: {file_path}\")\n\n    try:\n        with open(file_path, 'r', encoding='utf-8') as f:\n            data = json.load(f)\n    except Exception as e:\n        raise ValueError(f\"Invalid JSON file: {e}\")\n\n    if INPUT_JSON.get('type') == 'object' and not isinstance(data, dict):\n        raise ValueError(\"JSON root must be an object\")\n\n    # Check required fields\n    required = INPUT_JSON.get('required', [])\n    for req in required:\n        if req not in data:\n            raise ValueError(f\"Missing required field: {req}\")\n\n    # Check properties\n    properties = INPUT_JSON.get('properties', {})\n    for key, spec in properties.items():\n        if key in data:\n            expected_type = spec.get('type')\n            if expected_type is not None:\n                if expected_type is int and isinstance(data[key], bool):\n                    raise ValueError(f\"Field '{key}' has invalid type: expected {expected_type}, got bool\")\n                if not isinstance(data[key], expected_type):\n                    raise ValueError(f\"Field '{key}' has invalid type: expected {expected_type}, got {type(data[key])}\")\n\n    # Check email validation if email is present\n    if 'email' in data:\n        email_val = data['email']\n        if not isinstance(email_val, str) or not re.match(EMAIL_REGEX, email_val):\n            raise ValueError(f\"Invalid email format: {email_val}\")\n\n    if attribute not in data:\n        raise ValueError(f\"Attribute '{attribute}' not found in data\")\n\n    return data[attribute]\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 0.083,
+  "hidden_output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.002s\n\nOK",
+  "llm_calls": [
+    {
+      "content": "Here is the example provided in the specification:\n\nInput:\n`task_func('/path/to/file.json', 'email')`\n\nExpected output:\n`'john.doe@example.com'`",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 421,
+        "output_tokens": 45,
+        "total_tokens": 544
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import json\\nimport os\\nimport re\\n\\nEMAIL_REGEX = r'^[a-z0-9]+[\\\\._]?[a-z0-9]+[@]\\\\w+[.]\\\\w{2,3}$'\\nINPUT_JSON = {\\n    'type': 'object',\\n    'properties': {\\n        'name': {'type': str},\\n        'age': {'type': int},\\n        'email': {'type': str}\\n    },\\n    'required': ['name', 'age', 'email']\\n}\\n\\ndef task_func(file_path, attribute, INPUT_JSON=INPUT_JSON, EMAIL_REGEX=EMAIL_REGEX):\\n    \\\"\\\"\\\"\\n    Validate the structure and contents of a JSON file against predefined schema rules\\n    and retrieve a specified attribute, ensuring all required fields exist, match their\\n    defined types, and the email format is valid using a regular expression.\\n\\n    Parameters:\\n    file_path (str): The path to the JSON file.\\n    attribute (str): The attribute to retrieve from the JSON file.\\n    INPUT_JSON (dict): The schema defining required fields and types.\\n    EMAIL_REGEX (str): The regular expression for validating email addresses.\\n\\n    Returns:\\n    The value of the requested attribute.\\n\\n    Raises:\\n    ValueError: If validation fails (missing required field, type mismatch, invalid email format,\\n                or attribute missing).\\n    \\\"\\\"\\\"\\n    if not os.path.exists(file_path):\\n        raise ValueError(f\\\"File not found: {file_path}\\\")\\n\\n    try:\\n        with open(file_path, 'r', encoding='utf-8') as f:\\n            data = json.load(f)\\n    except Exception as e:\\n        raise ValueError(f\\\"Invalid JSON file: {e}\\\")\\n\\n    if INPUT_JSON.get('type') == 'object' and not isinstance(data, dict):\\n        raise ValueError(\\\"JSON root must be an object\\\")\\n\\n    # Check required fields\\n    required = INPUT_JSON.get('required', [])\\n    for req in required:\\n        if req not in data:\\n            raise ValueError(f\\\"Missing required field: {req}\\\")\\n\\n    # Check properties\\n    properties = INPUT_JSON.get('properties', {})\\n    for key, spec in properties.items():\\n        if key in data:\\n            expected_type = spec.get('type')\\n  ",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1018,
+        "output_tokens": 743,
+        "total_tokens": 3075
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 3085,
+        "output_tokens": 12,
+        "total_tokens": 3105
+      }
+    },
+    {
+      "content": "I have implemented `task_func` in `solution.py` to validate JSON files against a schema, verify email formats with regex, and retrieve the requested attribute.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 3116,
+        "output_tokens": 34,
+        "total_tokens": 3755
+      }
+    },
+    {
+      "content": "OK",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.7-flash",
+      "purpose": "self_check",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 934,
+        "output_tokens": 1,
+        "total_tokens": 1196
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder's answers to the selected questions are in the Requirements block below. No further stakeholder questions are available.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nValidate the structure and contents of a JSON file against predefined schema rules and retrieve a specified attribute, ensuring all required fields exist, match their defined types, and the email format is valid using a regular expression.\n\n## Requirements (from stakeholder answers)\n- **examples**: Here is the example provided in the specification:\n\nInput:\n`task_func('/path/to/file.json', 'email')`\n\nExpected output:\n`'john.doe@example.com'`\n\n## Starting file (solution.py)\n\n```python\nimport json\n\nimport os\n\nimport re\n\ndef task_func(file_path, attribute, INPUT_JSON={'type': 'object', 'properties': {'name': {'type': str}, 'age': {'type': int}, 'email': {'type': str}}, 'required': ['name', 'age', 'email']}, EMAIL_REGEX='^[a-z0-9]+[\\\\._]?[a-z0-9]+[@]\\\\w+[.]\\\\w{2,3}$'):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nimport json\nimport os\nimport re\nEMAIL_REGEX = '(^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\\\.[a-zA-Z0-9-.]+$)'\n\nclass TestCases(unittest.TestCase):\n\n    def setUp(self):\n        self.filepath = '/tmp/test_data.json'\n        self.valid_data = {'name': 'John Doe', 'age': 30, 'email': 'john.doe@example.com'}\n        self.invalid_email_data = {'name': 'John Doe', 'age': 30, 'email': 'johndoe@example'}\n        with open(self.filepath, 'w') as file:\n            json.dump(self.valid_data, file)\n\n    def tearDown(self):\n        os.remove(self.filepath)\n\n    def test_case_valid_json(self):\n        result = task_func(self.filepath, 'name')\n        self.assertEqual(result, 'John Doe')\n\n    def test_case_invalid_email_format(self):\n        with open(self.filepath, 'w') as file:\n            json.dump(self.invalid_email_data, file)\n        with self.assertRaises(ValueError):\n            task_func(self.filepath, 'email')\n\n    def test_case_missing_attribute(self):\n        modified_data = self.valid_data.copy()\n        del modified_data['age']\n        with open(self.filepath, 'w') as file:\n            json.dump(modified_data, file)\n        with self.assertRaises(ValueError):\n            task_func(self.filepath, 'age')\n```\n\nUse the Requirements above as acceptance criteria. Implement `solution.py`, run the visible tests, and stop when done. No further questions are available.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import json\\nimport os\\nimport re\\n\\nEMAIL_REGEX = r'^[a-z0-9]+[\\\\._]?[a-z0-9]+[@]\\\\w+[.]\\\\w{2,3}$'\\nINPUT_JSON = {\\n    'type': 'object',\\n    'properties': {\\n        'name': {'type': str},\\n        'age': {'type': int},\\n        'email': {'type': str}\\n    },\\n    'required': ['name', 'age', 'email']\\n}\\n\\ndef task_func(file_path, attribute, INPUT_JSON=INPUT_JSON, EMAIL_REGEX=EMAIL_REGEX):\\n    \\\"\\\"\\\"\\n    Validate the structure and contents of a JSON file against predefined schema rules\\n    and retrieve a specified attribute, ensuring all required fields exist, match their\\n    defined types, and the email format is valid using a regular expression.\\n\\n    Parameters:\\n    file_path (str): The path to the JSON file.\\n    attribute (str): The attribute to retrieve from the JSON file.\\n    INPUT_JSON (dict): The schema defining required fields and types.\\n    EMAIL_REGEX (str): The regular expression for validating email addresses.\\n\\n    Returns:\\n    The value of the requested attribute.\\n\\n    Raises:\\n    ValueError: If validation fails (missing required field, type mismatch, invalid email format,\\n                or attribute missing).\\n    \\\"\\\"\\\"\\n    if not os.path.exists(file_path):\\n        raise ValueError(f\\\"File not found: {file_path}\\\")\\n\\n    try:\\n        with open(file_path, 'r', encoding='utf-8') as f:\\n            data = json.load(f)\\n    except Exception as e:\\n        raise ValueError(f\\\"Invalid JSON file: {e}\\\")\\n\\n    if INPUT_JSON.get('type') == 'object' and not isinstance(data, dict):\\n        raise ValueError(\\\"JSON root must be an object\\\")\\n\\n    # Check required fields\\n    required = INPUT_JSON.get('required', [])\\n    for req in required:\\n        if req not in data:\\n            raise ValueError(f\\\"Missing required field: {req}\\\")\\n\\n    # Check properties\\n    properties = INPUT_JSON.get('properties', {})\\n    for key, spec in properties.items():\\n        if key in data:\\n            expected_type = spec.get('type')\\n            if expected_type is not None:\\n                if expected_type is int and isinstance(data[key], bool):\\n                    raise ValueError(f\\\"Field '{key}' has invalid type: expected {expected_type}, got bool\\\")\\n                if not isinstance(data[key], expected_type):\\n                    raise ValueError(f\\\"Field '{key}' has invalid type: expected {expected_type}, got {type(data[key])}\\\")\\n\\n    # Check email validation if email is present\\n    if 'email' in data:\\n        email_val = data['email']\\n        if not isinstance(email_val, str) or not re.match(EMAIL_REGEX, email_val):\\n            raise ValueError(f\\\"Invalid email format: {email_val}\\\")\\n\\n    if attribute not in data:\\n        raise ValueError(f\\\"Attribute '{attribute}' not found in data\\\")\\n\\n    return data[attribute]\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_17685101085394155740",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 2705 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_17685101085394155740"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1+8GdiDVWQ9s/JLvLtESqzeRxcPTB0Tg4+5zfN4ssZvGxQMV1IUxoHvthS5h8YZU4KEoSeCkkRJFohPQVmLu1mV0RbSN1ECU+3FPrdcPVd/konPC68370bqhZuhMefZ48sXRHd9/ePEVg3YEvjnen4MuO+oAEyTQPO2FhuLAVtcxWhlC+3rBf9TcqVPaNYfvXY7ZveaUS4wEm6q6hMZ0zr9umkLvCw7hIQfmgcL7Edb77E="
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_14653292988515088415",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_14653292988515088415"
+    },
+    {
+      "content": "I have implemented `task_func` in `solution.py` to validate JSON files against a schema, verify email formats with regex, and retrieve the requested attribute.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": true,
+  "questions": 1,
+  "run_id": "r4-sc-37flash",
+  "sample_index": 2,
+  "seed": 20261123,
+  "self_check": {
+    "content": "OK",
+    "tool_calls": [],
+    "wrote": false
+  },
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/30",
+  "stakeholder_answers": [
+    {
+      "answer": "Here is the example provided in the specification:\n\nInput:\n`task_func('/path/to/file.json', 'email')`\n\nExpected output:\n`'john.doe@example.com'`",
+      "category": "examples"
+    }
+  ],
+  "started_at": "2026-12-17T21:07:06+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/30",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import json\nimport os\nimport re\n\nEMAIL_REGEX = r'^[a-z0-9]+[\\._]?[a-z0-9]+[@]\\w+[.]\\w{2,3}$'\nINPUT_JSON = {\n    'type': 'object',\n    'properties': {\n        'name': {'type': str},\n        'age': {'type': int},\n        'email': {'type': str}\n    },\n    'required': ['name', 'age', 'email']\n}\n\ndef task_func(file_path, attribute, INPUT_JSON=INPUT_JSON, EMAIL_REGEX=EMAIL_REGEX):\n    \"\"\"\n    Validate the structure and contents of a JSON file against predefined schema rules\n    and retrieve a specified attribute, ensuring all required fields exist, match their\n    defined types, and the email format is valid using a regular expression.\n\n    Parameters:\n    file_path (str): The path to the JSON file.\n    attribute (str): The attribute to retrieve from the JSON file.\n    INPUT_JSON (dict): The schema defining required fields and types.\n    EMAIL_REGEX (str): The regular expression for validating email addresses.\n\n    Returns:\n    The value of the requested attribute.\n\n    Raises:\n    ValueError: If validation fails (missing required field, type mismatch, invalid email format,\n                or attribute missing).\n    \"\"\"\n    if not os.path.exists(file_path):\n        raise ValueError(f\"File not found: {file_path}\")\n\n    try:\n        with open(file_path, 'r', encoding='utf-8') as f:\n            data = json.load(f)\n    except Exception as e:\n        raise ValueError(f\"Invalid JSON file: {e}\")\n\n    if INPUT_JSON.get('type') == 'object' and not isinstance(data, dict):\n        raise ValueError(\"JSON root must be an object\")\n\n    # Check required fields\n    required = INPUT_JSON.get('required', [])\n    for req in required:\n        if req not in data:\n            raise ValueError(f\"Missing required field: {req}\")\n\n    # Check properties\n    properties = INPUT_JSON.get('properties', {})\n    for key, spec in properties.items():\n        if key in data:\n            expected_type = spec.get('type')\n            if expected_type is not None:\n                if expected_type is int and isinstance(data[key], bool):\n                    raise ValueError(f\"Field '{key}' has invalid type: expected {expected_type}, got bool\")\n                if not isinstance(data[key], expected_type):\n                    raise ValueError(f\"Field '{key}' has invalid type: expected {expected_type}, got {type(data[key])}\")\n\n    # Check email validation if email is present\n    if 'email' in data:\n        email_val = data['email']\n        if not isinstance(email_val, str) or not re.match(EMAIL_REGEX, email_val):\n            raise ValueError(f\"Invalid email format: {email_val}\")\n\n    if attribute not in data:\n        raise ValueError(f\"Attribute '{attribute}' not found in data\")\n\n    return data[attribute]\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 2705 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 0.055,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 5,
+    "input_tokens": 8574,
+    "output_tokens": 835,
+    "total_tokens": 11675
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": "Here is the example provided in the specification:\n\nInput:\n`task_func('/path/to/file.json', 'email')`\n\nExpected output:\n`'john.doe@example.com'`",
+          "category": "examples",
+          "label": "examples",
+          "question": "Can you give a concrete example: an input and the exact expected output?",
+          "score": 0.9797263751810334
+        }
+      ]
+    },
+    {
+      "content": "OK",
+      "event": "self_check",
+      "tool_calls": [],
+      "wrote": false
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 3
+}

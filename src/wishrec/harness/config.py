@@ -147,6 +147,9 @@ class EndpointConfig:
     # Qwen3 thinks unless told not to, so the generator sends an explicit False.  None
     # omits vLLM's chat_template_kwargs entirely (for non-vLLM endpoints).
     enable_thinking: bool | None = False
+    # OpenAI-compatible servers that reject OpenAI's sampling ``seed`` (Gemini's
+    # OpenAI-compatible endpoint is one) can have it omitted with VLLM_SEND_SEED=false.
+    send_seed: bool = True
     extra_headers: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -204,8 +207,11 @@ class EndpointConfig:
             tool_mode=env.get(f"{prefix}_TOOL_MODE", default.tool_mode).strip().lower(),
             temperature=float(env.get(f"{prefix}_TEMPERATURE", default.temperature)),
             top_p=float(env.get(f"{prefix}_TOP_P", default.top_p)),
-            enable_thinking=_optional_truthy(
+            enable_thinking=_optional_thinking(
                 env.get(f"{prefix}_ENABLE_THINKING"), default.enable_thinking
+            ),
+            send_seed=_truthy(
+                env.get(f"{prefix}_SEND_SEED", "true" if default.send_seed else "false")
             ),
             extra_headers=headers,
         )
@@ -218,6 +224,15 @@ def _truthy(value: str) -> bool:
 def _optional_truthy(value: str | None, default: bool | None) -> bool | None:
     """Parse an optional boolean variable, keeping ``default`` when it is unset."""
     return default if value is None else _truthy(value)
+
+
+def _optional_thinking(value: str | None, default: bool | None) -> bool | None:
+    """Parse ENABLE_THINKING; ``none``/``null``/``omit``/empty omits the kwarg entirely."""
+    if value is None:
+        return default
+    if value.strip().lower() in {"", "none", "null", "omit"}:
+        return None
+    return _truthy(value)
 
 
 def generator_config(environ: Mapping[str, str] | None = None) -> EndpointConfig:
@@ -242,7 +257,11 @@ def frontier_config(environ: Mapping[str, str] | None = None) -> EndpointConfig:
         # A different host must not receive the generator's key or tunnel headers, nor
         # vLLM's chat_template_kwargs extension; it needs its own VLLM_FRONTIER_* values.
         fallback = replace(
-            generator, api_key=DEFAULT_API_KEY, extra_headers={}, enable_thinking=None
+            generator,
+            api_key=DEFAULT_API_KEY,
+            extra_headers={},
+            enable_thinking=None,
+            send_seed=False,
         )
     return EndpointConfig.from_env(prefix="VLLM_FRONTIER", environ=env, fallback=fallback)
 

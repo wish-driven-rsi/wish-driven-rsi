@@ -1,0 +1,436 @@
+{
+  "api_error": "",
+  "bucket": "None",
+  "condition": "H3",
+  "config_hash": "7aa065caa52d9990416213b1edd0c4ea04a0b1899c3933bc2e6b0ca5def3ae95",
+  "created_at": "2026-12-17T11:18:03+00:00",
+  "detector_questions": [
+    {
+      "answer": "The specification lists the following constraints, requirements, and error scenarios:\n\n- **Requirements:** Must use `urllib`, `lxml`, and `pandas`.\n- **URL requirement:** The input `url` must be a valid and accessible URL (string).\n- **Structure:** Each row of the DataFrame corresponds to an `'item'` element in the XML file, with its child elements becoming columns in the DataFrame.\n- **Error handling:** A `ValueError` must be raised in the following scenarios:\n  1. If the URL is invalid or the XML file cannot be fetched from the URL.\n  2. If the XML file has invalid syntax.\n  3. If the XML structure does not conform to the expected format.\n\nSpecific handling for empty inputs, duplicates, ordering, or bounds beyond these scenarios is not specified.",
+      "category": "constraints",
+      "label": "constraints and edge cases",
+      "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+      "score": 0.994405
+    },
+    {
+      "answer": "Based on the specification:\n\n- **Function name:** `task_func`\n- **Parameters:** `url` (`str`)\n- **Return type:** `pandas.DataFrame`",
+      "category": "signature_types",
+      "label": "signature and types",
+      "question": "What are the exact function signature, parameter types, and return type?",
+      "score": 0.499004
+    },
+    {
+      "answer": "A `ValueError` should be raised in the following scenarios:\n1. If the URL is invalid or the XML file cannot be fetched from the URL.\n2. If the XML file has invalid syntax.\n3. If the XML structure does not conform to the expected format.",
+      "category": "error_behaviour",
+      "label": "error behaviour",
+      "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+      "score": 0.480913
+    }
+  ],
+  "duration_s": 349.26,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "None",
+    "duration_s": 0.363,
+    "exception": "",
+    "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.004s\n\nOK",
+    "pass": true,
+    "timed_out": false
+  },
+  "final_solution": "import urllib.request\nfrom lxml import etree\nimport pandas as pd\n\n\ndef task_func(url):\n    \"\"\"\n    Fetches and parses an XML file from a specified URL, then converts it into a Pandas DataFrame.\n\n    Parameters:\n        url (str): The URL of the XML file to fetch.\n\n    Returns:\n        pandas.DataFrame: A DataFrame representing the XML data.\n\n    Raises:\n        ValueError: If the URL is invalid, XML cannot be fetched,\n                    XML syntax is invalid, or XML structure is unexpected.\n    \"\"\"\n    if not isinstance(url, str):\n        raise ValueError(\"URL must be a string\")\n\n    try:\n        with urllib.request.urlopen(url) as response:\n            xml_data = response.read()\n    except Exception as e:\n        raise ValueError(f\"Failed to fetch XML from URL: {e}\") from e\n\n    try:\n        root = etree.fromstring(xml_data)\n    except Exception as e:\n        raise ValueError(f\"Invalid XML syntax: {e}\") from e\n\n    items = root.findall('item')\n    if not items:\n        raise ValueError(\"XML structure does not conform to expected format: no 'item' elements found\")\n\n    rows = []\n    for item in items:\n        row = {child.tag: child.text for child in item}\n        rows.append(row)\n\n    return pd.DataFrame(rows)\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 0.363,
+  "hidden_output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.004s\n\nOK",
+  "llm_calls": [
+    {
+      "content": "The specification lists the following constraints, requirements, and error scenarios:\n\n- **Requirements:** Must use `urllib`, `lxml`, and `pandas`.\n- **URL requirement:** The input `url` must be a valid and accessible URL (string).\n- **Structure:** Each row of the DataFrame corresponds to an `'item'` element in the XML file, with its child elements becoming columns in the DataFrame.\n- **Error handling:** A `ValueError` must be raised in the following scenarios:\n  1. If the URL is invalid or the XML file cannot be fetched from the URL.\n  2. If the XML file has invalid syntax.\n  3. If the XML structure does not conform to the expected format.\n\nSpecific handling for empty inputs, duplicates, ordering, or bounds beyond these scenarios is not specified.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 348,
+        "output_tokens": 171,
+        "total_tokens": 730
+      }
+    },
+    {
+      "content": "Based on the specification:\n\n- **Function name:** `task_func`\n- **Parameters:** `url` (`str`)\n- **Return type:** `pandas.DataFrame`",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 340,
+        "output_tokens": 38,
+        "total_tokens": 866
+      }
+    },
+    {
+      "content": "A `ValueError` should be raised in the following scenarios:\n1. If the URL is invalid or the XML file cannot be fetched from the URL.\n2. If the XML file has invalid syntax.\n3. If the XML structure does not conform to the expected format.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 347,
+        "output_tokens": 57,
+        "total_tokens": 605
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import urllib.request\\nimport urllib.error\\nfrom lxml import etree\\nimport pandas as pd\\n\\n\\ndef task_func(url):\\n    \\\"\\\"\\\"\\n    Fetches and parses an XML file from a specified URL, then converts it into a Pandas DataFrame.\\n    \\\"\\\"\\\"\\n    if not isinstance(url, str):\\n        raise ValueError(\\\"URL must be a string\\\")\\n\\n    try:\\n        req = urllib.request.Request(url)\\n        with urllib.request.urlopen(req) as response:\\n            xml_data = response.read()\\n    except Exception as e:\\n        raise ValueError(f\\\"Failed to fetch XML from URL: {e}\\\") from e\\n\\n    try:\\n        root = etree.fromstring(xml_data)\\n    except Exception as e:\\n        raise ValueError(f\\\"Invalid XML syntax: {e}\\\") from e\\n\\n    # Check structure\\n    items = root.findall('item')\\n    if not items or len(items) != len(root):\\n        raise ValueError(\\\"XML structure does not conform to expected format\\\")\\n\\n    rows = []\\n    for item in items:\\n        if len(item) == 0:\\n            raise ValueError(\\\"Item element has no child elements\\\")\\n        row = {}\\n        for child in item:\\n            row[child.tag] = child.text\\n        rows.append(row)\\n\\n    df = pd.DataFrame(rows)\\n    return df\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 1245,
+        "output_tokens": 334,
+        "total_tokens": 2791
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 2801,
+        "output_tokens": 12,
+        "total_tokens": 2821
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import urllib.request\\nfrom lxml import etree\\nimport pandas as pd\\n\\n\\ndef task_func(url):\\n    \\\"\\\"\\\"\\n    Fetches and parses an XML file from a specified URL, then converts it into a Pandas DataFrame.\\n\\n    Parameters:\\n        url (str): The URL of the XML file to fetch.\\n\\n    Returns:\\n        pandas.DataFrame: A DataFrame representing the XML data.\\n\\n    Raises:\\n        ValueError: If the URL is invalid, XML cannot be fetched,\\n                    XML syntax is invalid, or XML structure is unexpected.\\n    \\\"\\\"\\\"\\n    if not isinstance(url, str):\\n        raise ValueError(\\\"URL must be a string\\\")\\n\\n    try:\\n        with urllib.request.urlopen(url) as response:\\n            xml_data = response.read()\\n    except Exception as e:\\n        raise ValueError(f\\\"Failed to fetch XML from URL: {e}\\\") from e\\n\\n    try:\\n        root = etree.fromstring(xml_data)\\n    except Exception as e:\\n        raise ValueError(f\\\"Invalid XML syntax: {e}\\\") from e\\n\\n    # Check structure: must contain 'item' elements\\n    items = root.findall('item')\\n    if not items:\\n        raise ValueError(\\\"XML structure does not conform to expected format\\\")\\n\\n    # Check if there are any non-item child elements\\n    if any(isinstance(child.tag, str) and child.tag != 'item' for child in root):\\n        raise ValueError(\\\"XML structure does not conform to expected format\\\")\\n\\n    rows = []\\n    for item in items:\\n        if len(item) == 0:\\n            raise ValueError(\\\"Item element has no child elements\\\")\\n        row = {child.tag: child.text for child in item}\\n        rows.append(row)\\n\\n    return pd.DataFrame(rows)\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 2832,
+        "output_tokens": 425,
+        "total_tokens": 10764
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 10774,
+        "output_tokens": 12,
+        "total_tokens": 10795
+      }
+    },
+    {
+      "content": "I have implemented `task_func` to fetch, parse, and convert the XML data from the specified URL into a Pandas DataFrame using `urllib`, `lxml`, and `pandas`, with proper validation and `ValueError` error handling.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 10806,
+        "output_tokens": 49,
+        "total_tokens": 11095
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "self_check",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import urllib.request\\nfrom lxml import etree\\nimport pandas as pd\\n\\n\\ndef task_func(url):\\n    \\\"\\\"\\\"\\n    Fetches and parses an XML file from a specified URL, then converts it into a Pandas DataFrame.\\n\\n    Parameters:\\n        url (str): The URL of the XML file to fetch.\\n\\n    Returns:\\n        pandas.DataFrame: A DataFrame representing the XML data.\\n\\n    Raises:\\n        ValueError: If the URL is invalid, XML cannot be fetched,\\n                    XML syntax is invalid, or XML structure is unexpected.\\n    \\\"\\\"\\\"\\n    if not isinstance(url, str):\\n        raise ValueError(\\\"URL must be a string\\\")\\n\\n    try:\\n        with urllib.request.urlopen(url) as response:\\n            xml_data = response.read()\\n    except Exception as e:\\n        raise ValueError(f\\\"Failed to fetch XML from URL: {e}\\\") from e\\n\\n    try:\\n        root = etree.fromstring(xml_data)\\n    except Exception as e:\\n        raise ValueError(f\\\"Invalid XML syntax: {e}\\\") from e\\n\\n    items = root.findall('item')\\n    if not items:\\n        raise ValueError(\\\"XML structure does not conform to expected format: no 'item' elements found\\\")\\n\\n    rows = []\\n    for item in items:\\n        row = {child.tag: child.text for child in item}\\n        rows.append(row)\\n\\n    return pd.DataFrame(rows)\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 851,
+        "output_tokens": 343,
+        "total_tokens": 8772
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder's answers to the detector-selected questions are in the Requirements block below. No further stakeholder questions are available.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nFetches and parses an XML file from a specified URL, then converts it into a Pandas DataFrame.\n\n## Requirements (from stakeholder answers)\n- **constraints**: The specification lists the following constraints, requirements, and error scenarios:\n\n- **Requirements:** Must use `urllib`, `lxml`, and `pandas`.\n- **URL requirement:** The input `url` must be a valid and accessible URL (string).\n- **Structure:** Each row of the DataFrame corresponds to an `'item'` element in the XML file, with its child elements becoming columns in the DataFrame.\n- **Error handling:** A `ValueError` must be raised in the following scenarios:\n  1. If the URL is invalid or the XML file cannot be fetched from the URL.\n  2. If the XML file has invalid syntax.\n  3. If the XML structure does not conform to the expected format.\n\nSpecific handling for empty inputs, duplicates, ordering, or bounds beyond these scenarios is not specified.\n- **signature_types**: Based on the specification:\n\n- **Function name:** `task_func`\n- **Parameters:** `url` (`str`)\n- **Return type:** `pandas.DataFrame`\n- **error_behaviour**: A `ValueError` should be raised in the following scenarios:\n1. If the URL is invalid or the XML file cannot be fetched from the URL.\n2. If the XML file has invalid syntax.\n3. If the XML structure does not conform to the expected format.\n\n## Starting file (solution.py)\n\n```python\nimport urllib.request\n\nfrom lxml import etree\n\nimport pandas as pd\n\ndef task_func(url):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nimport pandas as pd\nfrom unittest.mock import patch\n\nclass TestCases(unittest.TestCase):\n    \"\"\"Test cases for the task_func function.\"\"\"\n\n    @patch('urllib.request.urlopen')\n    def test_valid_xml(self, mock_urlopen):\n        \"\"\"Test that the function returns the correct DataFrame for a given XML file.\"\"\"\n        valid_xml_data = b'<root><item><name>John</name><age>25</age></item><item><name>Jane</name><age>30</age></item></root>'\n        mock_urlopen.return_value.__enter__.return_value.read.return_value = valid_xml_data\n        url = 'http://example.com/sample_data.xml'\n        expected_df = pd.DataFrame({'name': ['John', 'Jane'], 'age': ['25', '30']})\n        result_df = task_func(url)\n        pd.testing.assert_frame_equal(result_df, expected_df)\n\n    @patch('urllib.request.urlopen')\n    def test_empty_xml(self, mock_urlopen):\n        \"\"\"Test that the function raises an error for an empty XML file.\"\"\"\n        empty_xml_data = b'<root></root>'\n        mock_urlopen.return_value.__enter__.return_value.read.return_value = empty_xml_data\n        url = 'http://example.com/empty_data.xml'\n        with self.assertRaises(ValueError):\n            task_func(url)\n\n    @patch('urllib.request.urlopen')\n    def test_different_structure_xml(self, mock_urlopen):\n        \"\"\"Test that the function raises an error for an XML file with a different structure.\"\"\"\n        different_structure_xml = b'<root><different><name>John</name></different></root>'\n        mock_urlopen.return_value.__enter__.return_value.read.return_value = different_structure_xml\n        url = 'http://example.com/different_structure_data.xml'\n        with self.assertRaises(ValueError):\n            task_func(url)\n```\n\nUse the Requirements above as acceptance criteria. Implement `solution.py`, run the visible tests, and stop when done. No further questions are available.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import urllib.request\\nimport urllib.error\\nfrom lxml import etree\\nimport pandas as pd\\n\\n\\ndef task_func(url):\\n    \\\"\\\"\\\"\\n    Fetches and parses an XML file from a specified URL, then converts it into a Pandas DataFrame.\\n    \\\"\\\"\\\"\\n    if not isinstance(url, str):\\n        raise ValueError(\\\"URL must be a string\\\")\\n\\n    try:\\n        req = urllib.request.Request(url)\\n        with urllib.request.urlopen(req) as response:\\n            xml_data = response.read()\\n    except Exception as e:\\n        raise ValueError(f\\\"Failed to fetch XML from URL: {e}\\\") from e\\n\\n    try:\\n        root = etree.fromstring(xml_data)\\n    except Exception as e:\\n        raise ValueError(f\\\"Invalid XML syntax: {e}\\\") from e\\n\\n    # Check structure\\n    items = root.findall('item')\\n    if not items or len(items) != len(root):\\n        raise ValueError(\\\"XML structure does not conform to expected format\\\")\\n\\n    rows = []\\n    for item in items:\\n        if len(item) == 0:\\n            raise ValueError(\\\"Item element has no child elements\\\")\\n        row = {}\\n        for child in item:\\n            row[child.tag] = child.text\\n        rows.append(row)\\n\\n    df = pd.DataFrame(rows)\\n    return df\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_17270762823178855370",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1148 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_17270762823178855370"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a18OlT8TQIVB0VkZ0IOQUJwYma7eq2WD3dRNyPG5DlVSeK+rfFx5rhUqNy0st7QF7VKWYGVfd6fWHgPMli8roiQHSZ/4KjfGksHabrSOwXMyNBOjRYDbtkQZSDSQTgot76j19EKjbFKLJYLCGz2+QbmAh5my7Q2ZBc+9rZ6Bwp0fEsnZrIOtIvH9f0u9N2WGp7liS4FC30LnwBSUFs1FBwtH7oX1yknpDCVmCp0874tHTaE="
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_16705067055620296554",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_16705067055620296554"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import urllib.request\\nfrom lxml import etree\\nimport pandas as pd\\n\\n\\ndef task_func(url):\\n    \\\"\\\"\\\"\\n    Fetches and parses an XML file from a specified URL, then converts it into a Pandas DataFrame.\\n\\n    Parameters:\\n        url (str): The URL of the XML file to fetch.\\n\\n    Returns:\\n        pandas.DataFrame: A DataFrame representing the XML data.\\n\\n    Raises:\\n        ValueError: If the URL is invalid, XML cannot be fetched,\\n                    XML syntax is invalid, or XML structure is unexpected.\\n    \\\"\\\"\\\"\\n    if not isinstance(url, str):\\n        raise ValueError(\\\"URL must be a string\\\")\\n\\n    try:\\n        with urllib.request.urlopen(url) as response:\\n            xml_data = response.read()\\n    except Exception as e:\\n        raise ValueError(f\\\"Failed to fetch XML from URL: {e}\\\") from e\\n\\n    try:\\n        root = etree.fromstring(xml_data)\\n    except Exception as e:\\n        raise ValueError(f\\\"Invalid XML syntax: {e}\\\") from e\\n\\n    # Check structure: must contain 'item' elements\\n    items = root.findall('item')\\n    if not items:\\n        raise ValueError(\\\"XML structure does not conform to expected format\\\")\\n\\n    # Check if there are any non-item child elements\\n    if any(isinstance(child.tag, str) and child.tag != 'item' for child in root):\\n        raise ValueError(\\\"XML structure does not conform to expected format\\\")\\n\\n    rows = []\\n    for item in items:\\n        if len(item) == 0:\\n            raise ValueError(\\\"Item element has no child elements\\\")\\n        row = {child.tag: child.text for child in item}\\n        rows.append(row)\\n\\n    return pd.DataFrame(rows)\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_12014662880214422623",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1566 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_12014662880214422623"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a18+6egBnRvGMMT/0jXDuSBXIxWLwSCCp8M9T0+XfaDDK1AeOndNwfnTMF4gq4NFampzvI9ut8JTT0ymckSwAzCFH2rCOUCwXLvsrv2Tr1DMmTE0BAt/BsLk8cMQBJeifZRlsQ41vD6TBI+l3tP23QzXcouYAU83dMMbADxY2BW80nsn3WqPOZgX4AtfsANYH+R5aDUSq4pNq1PUYJFIDCC7BgSt5kEeKqCbi9k1CPramVtc5I0R"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_16303085970824458982",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_16303085970824458982"
+    },
+    {
+      "content": "I have implemented `task_func` to fetch, parse, and convert the XML data from the specified URL into a Pandas DataFrame using `urllib`, `lxml`, and `pandas`, with proper validation and `ValueError` error handling.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": true,
+  "questions": 3,
+  "run_id": "r3-vertex-3p8flash",
+  "sample_index": 1,
+  "seed": 20261122,
+  "self_check": {
+    "content": "",
+    "tool_calls": [
+      "write_file"
+    ],
+    "wrote": true
+  },
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/1003",
+  "stakeholder_answers": [
+    {
+      "answer": "The specification lists the following constraints, requirements, and error scenarios:\n\n- **Requirements:** Must use `urllib`, `lxml`, and `pandas`.\n- **URL requirement:** The input `url` must be a valid and accessible URL (string).\n- **Structure:** Each row of the DataFrame corresponds to an `'item'` element in the XML file, with its child elements becoming columns in the DataFrame.\n- **Error handling:** A `ValueError` must be raised in the following scenarios:\n  1. If the URL is invalid or the XML file cannot be fetched from the URL.\n  2. If the XML file has invalid syntax.\n  3. If the XML structure does not conform to the expected format.\n\nSpecific handling for empty inputs, duplicates, ordering, or bounds beyond these scenarios is not specified.",
+      "category": "constraints"
+    },
+    {
+      "answer": "Based on the specification:\n\n- **Function name:** `task_func`\n- **Parameters:** `url` (`str`)\n- **Return type:** `pandas.DataFrame`",
+      "category": "signature_types"
+    },
+    {
+      "answer": "A `ValueError` should be raised in the following scenarios:\n1. If the URL is invalid or the XML file cannot be fetched from the URL.\n2. If the XML file has invalid syntax.\n3. If the XML structure does not conform to the expected format.",
+      "category": "error_behaviour"
+    }
+  ],
+  "started_at": "2026-12-17T11:12:14+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/1003",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import urllib.request\nimport urllib.error\nfrom lxml import etree\nimport pandas as pd\n\n\ndef task_func(url):\n    \"\"\"\n    Fetches and parses an XML file from a specified URL, then converts it into a Pandas DataFrame.\n    \"\"\"\n    if not isinstance(url, str):\n        raise ValueError(\"URL must be a string\")\n\n    try:\n        req = urllib.request.Request(url)\n        with urllib.request.urlopen(req) as response:\n            xml_data = response.read()\n    except Exception as e:\n        raise ValueError(f\"Failed to fetch XML from URL: {e}\") from e\n\n    try:\n        root = etree.fromstring(xml_data)\n    except Exception as e:\n        raise ValueError(f\"Invalid XML syntax: {e}\") from e\n\n    # Check structure\n    items = root.findall('item')\n    if not items or len(items) != len(root):\n        raise ValueError(\"XML structure does not conform to expected format\")\n\n    rows = []\n    for item in items:\n        if len(item) == 0:\n            raise ValueError(\"Item element has no child elements\")\n        row = {}\n        for child in item:\n            row[child.tag] = child.text\n        rows.append(row)\n\n    df = pd.DataFrame(rows)\n    return df\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1148 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import urllib.request\nfrom lxml import etree\nimport pandas as pd\n\n\ndef task_func(url):\n    \"\"\"\n    Fetches and parses an XML file from a specified URL, then converts it into a Pandas DataFrame.\n\n    Parameters:\n        url (str): The URL of the XML file to fetch.\n\n    Returns:\n        pandas.DataFrame: A DataFrame representing the XML data.\n\n    Raises:\n        ValueError: If the URL is invalid, XML cannot be fetched,\n                    XML syntax is invalid, or XML structure is unexpected.\n    \"\"\"\n    if not isinstance(url, str):\n        raise ValueError(\"URL must be a string\")\n\n    try:\n        with urllib.request.urlopen(url) as response:\n            xml_data = response.read()\n    except Exception as e:\n        raise ValueError(f\"Failed to fetch XML from URL: {e}\") from e\n\n    try:\n        root = etree.fromstring(xml_data)\n    except Exception as e:\n        raise ValueError(f\"Invalid XML syntax: {e}\") from e\n\n    # Check structure: must contain 'item' elements\n    items = root.findall('item')\n    if not items:\n        raise ValueError(\"XML structure does not conform to expected format\")\n\n    # Check if there are any non-item child elements\n    if any(isinstance(child.tag, str) and child.tag != 'item' for child in root):\n        raise ValueError(\"XML structure does not conform to expected format\")\n\n    rows = []\n    for item in items:\n        if len(item) == 0:\n            raise ValueError(\"Item element has no child elements\")\n        row = {child.tag: child.text for child in item}\n        rows.append(row)\n\n    return pd.DataFrame(rows)\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1566 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import urllib.request\nfrom lxml import etree\nimport pandas as pd\n\n\ndef task_func(url):\n    \"\"\"\n    Fetches and parses an XML file from a specified URL, then converts it into a Pandas DataFrame.\n\n    Parameters:\n        url (str): The URL of the XML file to fetch.\n\n    Returns:\n        pandas.DataFrame: A DataFrame representing the XML data.\n\n    Raises:\n        ValueError: If the URL is invalid, XML cannot be fetched,\n                    XML syntax is invalid, or XML structure is unexpected.\n    \"\"\"\n    if not isinstance(url, str):\n        raise ValueError(\"URL must be a string\")\n\n    try:\n        with urllib.request.urlopen(url) as response:\n            xml_data = response.read()\n    except Exception as e:\n        raise ValueError(f\"Failed to fetch XML from URL: {e}\") from e\n\n    try:\n        root = etree.fromstring(xml_data)\n    except Exception as e:\n        raise ValueError(f\"Invalid XML syntax: {e}\") from e\n\n    items = root.findall('item')\n    if not items:\n        raise ValueError(\"XML structure does not conform to expected format: no 'item' elements found\")\n\n    rows = []\n    for item in items:\n        row = {child.tag: child.text for child in item}\n        rows.append(row)\n\n    return pd.DataFrame(rows)\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1232 characters to solution.py."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 0.364,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.006s\n\nOK"
+      },
+      {
+        "duration_s": 0.377,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.004s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 9,
+    "input_tokens": 30344,
+    "output_tokens": 1441,
+    "total_tokens": 49239
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": "The specification lists the following constraints, requirements, and error scenarios:\n\n- **Requirements:** Must use `urllib`, `lxml`, and `pandas`.\n- **URL requirement:** The input `url` must be a valid and accessible URL (string).\n- **Structure:** Each row of the DataFrame corresponds to an `'item'` element in the XML file, with its child elements becoming columns in the DataFrame.\n- **Error handling:** A `ValueError` must be raised in the following scenarios:\n  1. If the URL is invalid or the XML file cannot be fetched from the URL.\n  2. If the XML file has invalid syntax.\n  3. If the XML structure does not conform to the expected format.\n\nSpecific handling for empty inputs, duplicates, ordering, or bounds beyond these scenarios is not specified.",
+          "category": "constraints",
+          "label": "constraints and edge cases",
+          "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+          "score": 0.994405
+        },
+        {
+          "answer": "Based on the specification:\n\n- **Function name:** `task_func`\n- **Parameters:** `url` (`str`)\n- **Return type:** `pandas.DataFrame`",
+          "category": "signature_types",
+          "label": "signature and types",
+          "question": "What are the exact function signature, parameter types, and return type?",
+          "score": 0.499004
+        },
+        {
+          "answer": "A `ValueError` should be raised in the following scenarios:\n1. If the URL is invalid or the XML file cannot be fetched from the URL.\n2. If the XML file has invalid syntax.\n3. If the XML structure does not conform to the expected format.",
+          "category": "error_behaviour",
+          "label": "error behaviour",
+          "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+          "score": 0.480913
+        }
+      ]
+    },
+    {
+      "content": "",
+      "event": "self_check",
+      "tool_calls": [
+        "write_file"
+      ],
+      "wrote": true
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 5
+}

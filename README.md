@@ -11,31 +11,46 @@ Requirement recovery in wish-driven code agents. Columbia COMS 4705.
 A wish-driven coding agent receives an intent and builds an artifact. When the wish leaves a
 requirement implicit, the program can run, pass the tests the user remembered to mention, and
 still violate what the user meant. This repository mechanically degrades public code
-specifications into *wishes* by deleting fields, trains a small **silence detector** that
-predicts which requirement categories a wish leaves implicit, and uses that ranking to choose
-clarification questions. The measured pilot uses Qwen3-8B on one A100, three samples per
-condition, and a 100-task development split.
+specifications into *wishes* by deleting fields, measures how much the deleted material costs
+a ReAct coding agent, and studies two learning problems on top of that gap: a **silence
+detector** that predicts which requirement categories a wish leaves implicit, and a
+**value-of-a-question** model that predicts which clarification actually helps.
 
-The accepted final milestone is
-[`paper/milestone/main.pdf`](paper/milestone/main.pdf) (source:
-[`paper/milestone/main.tex`](paper/milestone/main.tex)): a two-page body with references on
-page 3. The extended measured report is [`paper/main.pdf`](paper/main.pdf). The submitted
-milestone is preserved byte-identically under
+The final report is [`paper/main.pdf`](paper/main.pdf) (source
+[`paper/main.tex`](paper/main.tex); every number is mapped to its artifact in
+[`paper/PROVENANCE.md`](paper/PROVENANCE.md) and recomputed by
+`scripts/check_report.py`). The accepted milestone is
+[`paper/milestone/main.pdf`](paper/milestone/main.pdf), preserved byte-identically under
 [`paper/milestone/submitted/`](paper/milestone/submitted/).
 
-Headline result (v2 pipeline, `r3-pilot`) on 100 development tasks, three samples per
-condition (2,700/2,700 units, 3.65 GPU-hours, $0 API, no held-out tasks touched): the
-full-specification ceiling B1 reaches 66.3% against 54.3% for the plain wish loop H0
-(+12.0 pp, 95% CI [+4.7, +19.3]). It is the only paired contrast whose interval excludes
-zero: H3 (55.0%), H2 (54.0%), H1 (56.3%) and H4 (51.7%) are all within noise of H0, and the
-earlier R2b harms of H1, H2 and H3⁻ and the H3 > H2 gain do not reproduce under v2 (they are
-consistent with the stub-finish and parser bugs v2 fixed). The refit detector reaches
-macro-F1 0.819; the calibrated `examples` AUROC (0.189) is uninformative. Two
-BigCodeBench/1097 units hit the 16k context cap and count as failures. Full tables:
-[`results/runs/r3-pilot/`](results/runs/r3-pilot/)
-([`bootstrap.md`](results/runs/r3-pilot/bootstrap.md),
-[`report.md`](results/runs/r3-pilot/report.md)) and the paper. The earlier v1 measurement
-(R2b: B1 62.3%, H0 52.0%) is kept under [`results/runs/r2b-pilot/`](results/runs/r2b-pilot/).
+**Headline results.**
+
+- *The specification gap is real.* On the 100 development tasks (v2 pipeline, `r3-pilot`,
+  Qwen3-8B, three samples per condition) the full-specification ceiling B1 reaches 66.3%
+  against 54.3% for the plain wish loop H0 (+12.0 pp, 95% CI [+4.7, +19.3]). The
+  preregistered 300-task held-out run (`r4-heldout`) confirms about half of it: 63.6% against
+  57.6% (+6.0 pp [+1.7, +10.6], Holm p = 0.032). Swapping in Qwen3-14B (`r5-qwen14b`) leaves
+  the gap at +12.3 pp.
+- *Clarification does not recover it.* Targeted (H3) and generic (H2) questions sit within
+  noise of H0 in the pilot and held-out runs; the earlier R2b harms and the H3 > H2 gain do not
+  reproduce under v2. With Gemini 3.8 Flash on the R2b inputs (`r3-vertex-3p8flash`) there is
+  no conclusive gap at all (B1 72.7% against H0 75.7%, -3.0 pp [-10.0, +3.3]).
+- *Detector capacity is not the bottleneck.* The deployed frozen Qwen3-Embedding-0.6B linear
+  head reaches five-label macro-F1 0.819 (0.699 on the three varying labels). The architecture
+  study (`results/analysis/arch-study/`) compares prior, TF-IDF, linear and MLP heads on two
+  encoders, and LoRA fine-tuning of E5-base-v2: the best, E5 + LoRA, reaches 0.678
+  three-label macro-F1 against 0.654 for the linear Qwen3 head and 0.648 for TF-IDF, and no
+  model fixes the weak error-behaviour label.
+- *Presence is not value.* Single-category runs on Gemini 3.7 Flash (`r4-sc-37flash`) show
+  that a category's predicted presence correlates only weakly with the gain from asking about
+  it (Spearman rho = 0.07). A learned question policy trained on those outcomes
+  (`r4-p1-37flash`) passes 81.3% against 80.0% for fixed H3 (+1.3 pp [-1.3, +4.3]) and does
+  not reach generic H2 (83.7%).
+
+Full tables: the paper, [`results/runs/r3-pilot/`](results/runs/r3-pilot/),
+[`results/runs/r4-heldout/`](results/runs/r4-heldout/) and section 6 below. The earlier v1
+measurement (R2b: B1 62.3%, H0 52.0%) is kept under
+[`results/runs/r2b-pilot/`](results/runs/r2b-pilot/).
 
 ## Quickstart
 
@@ -213,8 +228,57 @@ committed `paper/milestone/main.pdf`, which was compiled before the later `paper
 corrections (for example the ClarifyGPT and NeurIPS volume entries); PDF bytes also differ
 because pdfLaTeX embeds timestamps.
 
-The extended report [`paper/main.pdf`](paper/main.pdf) is compiled from
-[`paper/main.tex`](paper/main.tex) in `paper/` with the same pdfLaTeX/BibTeX sequence.
+The final report [`paper/main.pdf`](paper/main.pdf) is compiled from
+[`paper/main.tex`](paper/main.tex) in `paper/` with the same pdfLaTeX/BibTeX sequence. It
+includes the generated tables `paper/tables_conditions.tex`, `tables_arch.tex` and
+`tables_value.tex`. [`paper/PROVENANCE.md`](paper/PROVENANCE.md) maps every reported number
+to its source file. To recompute every table, figure and headline number from `results/` and
+check the 8-page body boundary (the PDF must exist; the expected output ends with
+`"status": "ok"`):
+
+```bash
+PYTHONPATH=src uv run python scripts/check_report.py
+```
+
+### 6. Final-report studies (Gemini runs, analyses, Colab)
+
+The final report adds four runs, three analyses and a set of Colab notebooks. The Gemini runs
+are API runs through Vertex AI; their unit traces and `results.jsonl` are committed, so every
+number is recomputable on CPU.
+
+| Run | Content |
+| --- | --- |
+| `results/runs/r3-vertex-3p8flash/` | Gemini 3.8 Flash, nine conditions, 100 tasks × 3 samples, on the older R2b levels, wishes and detector. |
+| `results/runs/r3-vertex-3p7flash/` | Gemini 3.7 Flash baselines H0, H2, H3, B1 (1,200 units used); the partial B3 arm is unused. |
+| `results/runs/r4-sc-37flash/` | Single-category conditions SC_SIG, SC_EX, SC_CON, SC_ERR on Gemini 3.7 Flash. |
+| `results/runs/r4-p1-37flash/` | Learned question policy P1 on Gemini 3.7 Flash. |
+
+| Analysis | Content |
+| --- | --- |
+| `results/analysis/arch-study/` | Detector architecture study on the 500 R2b train tasks: prior, TF-IDF, linear and MLP heads on Qwen3-Embedding-0.6B and EmbeddingGemma-2, linear and LoRA E5-base-v2. |
+| `results/analysis/value-study/` | Value-of-a-question predictors (ridge, logistic, pairwise ranker), P1 selections and results. |
+| `results/analysis/critic-h5/` | Ridge critic feasibility probe for the H5 harness-evolution idea. |
+
+Scripts (run from the repo root with `PYTHONPATH=src`): `run_vertex_full.py` launches the nine
+conditions on Gemini; `run_value_study.py` runs the SC and P1 conditions; `value_analysis.py`
+and `p1_analysis.py` write the value-study files; `arch_study_frozen.py`,
+`arch_study_lora.py` and `arch_finalize.py` run the architecture study; `critic_h5.py` writes
+the critic probe; `check_report.py` verifies the report.
+
+**Gemini endpoint settings.** The harness reaches Gemini through its OpenAI-compatible
+endpoint. Set `VLLM_BASE_URL`, `VLLM_API_KEY` and `VLLM_MODEL` (or the `VLLM_FRONTIER_*`
+equivalents) as for vLLM, plus:
+
+- `VLLM_SEND_SEED=false` (or `VLLM_FRONTIER_SEND_SEED=false`) omits the OpenAI sampling seed,
+  which Gemini's endpoint does not accept.
+- `VLLM_ENABLE_THINKING=none` omits vLLM's `chat_template_kwargs` entirely.
+- Tool calls replay Gemini's `extra_content` thought signatures on later turns.
+
+`scripts/run_vertex_full.py` sets these itself and refreshes the gcloud OAuth token.
+
+**Colab.** [`colab/`](colab/) holds six notebooks (milestone verification, reported-digit
+check, detector architecture retrain, value-policy recomputation, harness smoke test, full
+Qwen pilot) and `arch_study_colab_lib.py`; see [`colab/README.md`](colab/README.md).
 
 ## Development
 
@@ -239,13 +303,18 @@ and data flow.
 | `results/runs/r2b-pilot/` | committed | Earlier v1 GPU run; kept as the first measurement. |
 | `results/runs/r2b-local-dry-run/` | committed | CPU-only fake-endpoint verification summary; its `.local-dry-run` output is gitignored. |
 | `results/runs/r3-local-dry-run/` | committed | The same check on the v2 levels (r3 path); its `.local-dry-run-r3` output is gitignored. |
+| `results/runs/r3-vertex-3p8flash/`, `r3-vertex-3p7flash/`, `r4-sc-37flash/`, `r4-p1-37flash/` | committed | Gemini API runs for the final report, with unit traces and `results.jsonl`; not reproducible without Vertex access and a paid quota. |
+| `results/analysis/{arch-study,value-study,critic-h5}/` | committed | Architecture, value-of-a-question and H5 critic analyses; produced by the matching `scripts/` files. |
+| `colab/` | committed | Verification and reproduction notebooks. |
+| `paper/tables_*.tex`, `paper/PROVENANCE.md` | committed | Generated report tables and the number-to-source map. |
 | `data/raw/`, `data/derived/levels/`, `data/manifest.json` | committed | Pinned benchmark files and the materialized visible/hidden tests; `make levels` verifies them and `python -m wishrec.materialize --check-only` checks their hashes. |
 | `data/cache/`, `data/raw/_hf-cache/` | regenerated | Gitignored validation and download caches. |
 | `.venv/` | regenerated | Created by `uv sync --frozen`. |
 
 The only steps that require a GPU are the pilot runs themselves, r3 and the earlier R2b (vLLM serving Qwen3-8B-AWQ). The
 committed traces make their analysis reproducible, and the local fake-endpoint dry run checks
-the same harness path without a GPU. No paid API is used anywhere.
+the same harness path without a GPU. The Qwen runs use no paid API. The Gemini runs listed
+above were paid Vertex AI calls; their committed traces make them reproducible offline.
 
 ## Conditions
 
@@ -254,7 +323,11 @@ specification, ceiling), H0 (plain wish loop), H1 (acceptance tests first), H2 (
 clarification), H3 (detector-targeted clarification), H4 (five sibling functions with
 doctests), B2 (five direct samples instead of questions), B3 (one call, wish and stub only),
 and H3⁻ (H3's questions with the answers withheld). H5, offline harness evolution, remains
-future work. A loop unit whose conversation outgrows the model's context window ends at that
+future work (a ridge-critic feasibility probe is in `results/analysis/critic-h5/`). The value study adds
+single-category conditions SC_SIG, SC_EX, SC_CON and SC_ERR (the H3 loop with only one
+requirement category asked up front: signature, examples, constraints, error behaviour) and P1,
+the learned policy that asks the top categories ranked by a logistic value model. They run
+with `scripts/run_value_study.py` on Gemini 3.7 Flash, not through `runner`. A loop unit whose conversation outgrows the model's context window ends at that
 point like the turn cap (`context_cap_hit`) and is scored on its final workspace.
 
 ## Repository layout
@@ -263,10 +336,13 @@ point like the turn cap (`context_cap_hit`) and is scored on its final workspace
 src/wishrec/            level builder, parser, datasets, artifacts
 src/wishrec/harness/    ReAct loop, tools, conditions, stakeholder, vLLM client, runner
 src/wishrec/detector/   frozen encoder, linear head, calibration, policy, evaluation
-notebooks/              clean R2b, r3 and r4 (held-out) notebooks, short Colab runbook
-results/                levels (v1, v2), detectors, r3 and R2b runs, analyses, dry runs
+notebooks/              A100 run notebooks, plus detector, value-policy and Gemini-critic study
+                        notebooks with their data (see notebooks/README.md)
+results/                levels (v1, v2), detectors, Qwen and Gemini runs, analyses, dry runs
+colab/                  verification and reproduction notebooks (see colab/README.md)
+scripts/                dry run, Gemini launchers, final-report analyses, check_report.py
 paper/milestone/        accepted final milestone; submitted/ preserved byte-identically
-paper/main.pdf          extended measured report
+paper/main.pdf          final report (tables_*.tex inputs; PROVENANCE.md maps numbers to files)
 PLAN.md                 final milestone plan and verification
 PROJECT.md              data, harness, detector and pilot design
 ARCHITECTURE.md         module boundaries and data flow

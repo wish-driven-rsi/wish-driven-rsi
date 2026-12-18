@@ -13,7 +13,8 @@ from fakes import (
     tool_result,
 )
 from wishrec.harness.conditions import get_condition
-from wishrec.harness.loop import run_direct_unit, run_repl_unit, run_unit
+from wishrec.harness.llm import ChatResult, ToolCall
+from wishrec.harness.loop import _assistant_message, run_direct_unit, run_repl_unit, run_unit
 
 
 def test_h0_writes_runs_visible_tests_and_passes_hidden(tmp_path):
@@ -565,3 +566,22 @@ def test_default_sampling_matches_the_constants_without_env(monkeypatch):
     llm = FakeLLM([text_result("done")])
     run_repl_unit(make_task(), get_condition("H0"), llm)
     assert (llm.calls[0]["temperature"], llm.calls[0]["top_p"]) == (0.7, 0.95)
+
+
+def test_assistant_message_replays_extra_content_only_when_present():
+    """Truthy ``extra_content`` is echoed on its tool call; empty or None adds no key."""
+    extra = {"google": {"thought_signature": "sig"}}
+    result = ChatResult(
+        content="",
+        tool_calls=[
+            ToolCall(id="a", name="write_file", arguments="{}", extra_content=extra),
+            ToolCall(id="b", name="run_tests", arguments="{}"),
+            ToolCall(id="c", name="run_tests", arguments="{}", extra_content={}),
+        ],
+        model="m",
+        usage={},
+    )
+    calls = _assistant_message(result)["tool_calls"]
+    assert calls[0]["extra_content"] == extra
+    assert "extra_content" not in calls[1]
+    assert "extra_content" not in calls[2]

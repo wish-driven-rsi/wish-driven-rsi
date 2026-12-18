@@ -1,0 +1,240 @@
+{
+  "api_error": "",
+  "bucket": "None",
+  "condition": "H1",
+  "config_hash": "7aa065caa52d9990416213b1edd0c4ea04a0b1899c3933bc2e6b0ca5def3ae95",
+  "created_at": "2026-12-17T09:49:02+00:00",
+  "detector_questions": [],
+  "duration_s": 366.153,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "None",
+    "duration_s": 0.336,
+    "exception": "",
+    "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.003s\n\nOK",
+    "pass": true,
+    "timed_out": false
+  },
+  "final_solution": "import pandas as pd\nfrom itertools import combinations\n\nMIN_PERCENTAGE = 0.75\n\ndef task_func(data, cols, percentage=MIN_PERCENTAGE):\n    \"\"\"\n    Identify all pairs of columns in the DataFrame that have an absolute correlation value\n    exceeding a specified threshold.\n\n    Parameters:\n    - data: 2D array-like or pd.DataFrame\n    - cols: list of column names\n    - percentage: float threshold (default MIN_PERCENTAGE = 0.75)\n\n    Returns:\n    - list of tuples: pairs of column names with absolute correlation > percentage\n    \"\"\"\n    if percentage is None:\n        percentage = MIN_PERCENTAGE\n\n    if isinstance(data, pd.DataFrame):\n        df = data[cols] if cols is not None else data\n    else:\n        df = pd.DataFrame(data, columns=cols)\n\n    if cols is None:\n        cols = list(df.columns)\n\n    corr_matrix = df.corr()\n\n    high_corr_pairs = []\n    for col1, col2 in combinations(cols, 2):\n        if col1 in corr_matrix.index and col2 in corr_matrix.columns:\n            val = corr_matrix.loc[col1, col2]\n            if pd.notna(val) and abs(val) > percentage:\n                high_corr_pairs.append((col1, col2))\n\n    return high_corr_pairs\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 0.336,
+  "hidden_output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.003s\n\nOK",
+  "llm_calls": [
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import unittest\\nimport pandas as pd\\nimport numpy as np\\nfrom solution import task_func, MIN_PERCENTAGE\\n\\nclass TestTaskFunc(unittest.TestCase):\\n    def setUp(self):\\n        self.data = [[5.1, 5.0, 1.4], [4.9, 4.8, 1.4], [4.7, 4.6, 2.0]]\\n        self.cols = ['x', 'y', 'z']\\n\\n    def test_case_1(self):\\n        self.assertEqual(task_func(self.data, self.cols, 0.9), [('x', 'y')])\\n\\n    def test_case_2(self):\\n        self.assertEqual(task_func(self.data, self.cols, 0.5), [('x', 'y'), ('x', 'z'), ('y', 'z')])\\n\\n    def test_case_3(self):\\n        self.assertEqual(task_func(self.data, self.cols, 0.1), [('x', 'y'), ('x', 'z'), ('y', 'z')])\\n\\n    def test_default_percentage(self):\\n        # Default MIN_PERCENTAGE is 0.75\\n        # |corr(x,y)| = 1.0 > 0.75, |corr(x,z)| = 0.866 > 0.75, |corr(y,z)| = 0.866 > 0.75\\n        self.assertEqual(task_func(self.data, self.cols), [('x', 'y'), ('x', 'z'), ('y', 'z')])\\n\\n    def test_dataframe_input(self):\\n        df = pd.DataFrame(self.data, columns=self.cols)\\n        self.assertEqual(task_func(df, self.cols, 0.9), [('x', 'y')])\\n\\n    def test_no_correlations_exceeding(self):\\n        # Threshold higher than 1.0\\n        self.assertEqual(task_func(self.data, self.cols, 1.0), [])\\n\\n    def test_negative_correlation(self):\\n        # x and z are negatively correlated (-0.866), abs is 0.866\\n        # threshold 0.8 should include (x, z)\\n        res = task_func(self.data, self.cols, 0.8)\\n        self.assertIn(('x', 'z'), res)\\n\\nif __name__ == '__main__':\\n    unittest.main()\\n\",\"path\":\"acceptance_tests.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 765,
+        "output_tokens": 612,
+        "total_tokens": 3651
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import pandas as pd\\nfrom itertools import combinations\\n\\nMIN_PERCENTAGE = 0.75\\n\\ndef task_func(data, cols, percentage=MIN_PERCENTAGE):\\n    \\\"\\\"\\\"\\n    Identify all pairs of columns in the DataFrame that have an absolute correlation value\\n    exceeding a specified threshold.\\n\\n    Parameters:\\n    - data: 2D array-like or pd.DataFrame\\n    - cols: list of column names\\n    - percentage: float threshold (default MIN_PERCENTAGE = 0.75)\\n\\n    Returns:\\n    - list of tuples: pairs of column names with absolute correlation > percentage\\n    \\\"\\\"\\\"\\n    if percentage is None:\\n        percentage = MIN_PERCENTAGE\\n\\n    if isinstance(data, pd.DataFrame):\\n        df = data[cols] if cols is not None else data\\n    else:\\n        df = pd.DataFrame(data, columns=cols)\\n\\n    if cols is None:\\n        cols = list(df.columns)\\n\\n    corr_matrix = df.corr()\\n\\n    high_corr_pairs = []\\n    for col1, col2 in combinations(cols, 2):\\n        if col1 in corr_matrix.index and col2 in corr_matrix.columns:\\n            val = corr_matrix.loc[col1, col2]\\n            if pd.notna(val) and abs(val) > percentage:\\n                high_corr_pairs.append((col1, col2))\\n\\n    return high_corr_pairs\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 3663,
+        "output_tokens": 350,
+        "total_tokens": 4439
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 4449,
+        "output_tokens": 12,
+        "total_tokens": 4470
+      }
+    },
+    {
+      "content": "Implemented `task_func` to compute pairwise column correlations and return pairs exceeding the absolute correlation threshold.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 4481,
+        "output_tokens": 20,
+        "total_tokens": 4699
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. You cannot ask the stakeholder questions in this condition.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nIdentify all pairs of columns in the DataFrame that have an absolute correlation value exceeding a specified threshold.\n\n## Starting file (solution.py)\n\n```python\nimport pandas as pd\n\nfrom itertools import combinations\n\nMIN_PERCENTAGE = 0.75\n\ndef task_func(data, cols, percentage):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\n\nclass TestCases(unittest.TestCase):\n\n    def test_case_1(self):\n        self.assertEqual(task_func([[5.1, 5.0, 1.4], [4.9, 4.8, 1.4], [4.7, 4.6, 2.0]], ['x', 'y', 'z'], 0.9), [('x', 'y')])\n\n    def test_case_2(self):\n        self.assertEqual(task_func([[5.1, 5.0, 1.4], [4.9, 4.8, 1.4], [4.7, 4.6, 2.0]], ['x', 'y', 'z'], 0.5), [('x', 'y'), ('x', 'z'), ('y', 'z')])\n\n    def test_case_3(self):\n        self.assertEqual(task_func([[5.1, 5.0, 1.4], [4.9, 4.8, 1.4], [4.7, 4.6, 2.0]], ['x', 'y', 'z'], 0.1), [('x', 'y'), ('x', 'z'), ('y', 'z')])\n```\n\nBefore implementing, write your acceptance tests to `acceptance_tests.py` with write_file. Then implement `solution.py` and run the visible tests.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a19WJ7AvJFpWH1tUa9rWIh0+wDbKZ0g3RZDVBw2ta6s/uoSCWTzd8eoE/dDbPCCLUMoaPjh+qWwKqgNZ+3c700SsE4CQUyAY/uX2jKZ7iCiq34qvPP3HOivewQ5ko5C8zd9+asJyZCZ4hoXcrUFh0BZ2giKxZOzhx3gPMJKpFF4LX1zLwdZq9Ea+VqvbiNtPkrQi2VgufxywSVoeasDcEE8lVJX8Myq/baDoulrxkLS1uAgOJ02WRDeUiXrjLB44IW/dI1NFijnyruj2H6gZDMSkfU1VsqmyR7zgPXhmezP7vmPixNUhi/L+31XTk2XFL9n8O1LiBF89ZT6cGWKiq+sQ1sx+BEAoMWa62oCVpoqpTlXZJn8yCBEqW3zgSzm6gQZuC+Dtp29T7lxsFAW48T5NlZCCz8TEvKMXI7elqBty+8REkEhka4IG+1Opzp1wbbUPlV7Xqs8Ac4ogQdRVQxbqJgxv6vDEG+xXsN8xFSb3EeHBKEypLI90oDa+iY5Td/DAA01HyafP2jyboQ2QulKGiWcUmKrsV1maF4q+fRGOEkTZYfNCdDrHVItyjOuV8owHawpskJVeNn0JY4lGNI/+Ik+DIh53pe8ie6mD2hOCPF9rsrPwBylsb7MKrxzSxxZhRGX70x/ox4/HvErb59uJwcg844/vG3FFpKmoCrGlF+1TgoUArXuZJAjCw2NOMlGsrCRYGObCsxV5GymbXsnG1iKTaQtgMcQpCwj1DzkSirL5SxC8jaClbBXeQMkvKnOvujJ8ZSYE1RdklV1Jr7+wZapLHNctHGluS0h+rmk2l4OCmr9YGIS7hXPnVPXNmaRxx8SgZY8ZSzXtoVDutwea6HJbb6ZcQaxKzRQkxTB1FB2epqosHiHM0q8R5thtJh4uSdsXwOlUFkPpF2pMk5apqj7Ikf9cVwCm5rDoRl5+pS87QCfRENnFdLtepUSQ1TjAKks9gxbuQxF8eEWMgPuf5NTtXjR2+Z79/qxnmohKMBwWi7AfbGl0oY7QIInPO4CQZXIPHkCef3oluRRJqh5qZBgD7hLri7mA0P5VrusbCv+BUQza91aAeyOddL57Vnv5JvvDHAEyKNGPNGJ94WVddnRiZgGSFoGfWAgAnbLEec4NbeeoZMxs5vqAdZGqJ2nHAUglvKMcSzeruW7vrvxBmRh7NTmkCgSDUW6Fd2rgZ0P7PE0BVkbGf+XN0Q/qBBjtVY9dfznCg+hnsIe8PrVyjQTvAMj7L45Ksa6hjUqgL7r6tY1vcHImu0PI7HRDxye/YAVwJD7trPIB+5Qe6/cxP7ryTh5BLrkkBQ8PeOIcLygvtgAgRuaBWKyoUi5ULAY2Ro9L2giZFiV7K0vRRymSwadqB/I/0N/jjNdkQGEJ2XgWiZEjMwer0ocuRAy8IBFF4D/y+4a3/xh02wvBZi/SgnQu8b5WFpW9FVmJHZn/vuubXxpZbxXTWqigRk3HfE5TJoUt/ffKu1oVWVlNYfYbIXMVNJr94pTn0h7aC3j9kAWYvhCkfyJ6954VsXwWCaDPDEfFW36DRqeD/c21qDar6o2dVEzeOQeEq1A5pIM5qcSqxiBaPR9lBscge3SwFmxzOUjkrTEtyiaGzNcEw5jNsvho4e/nVPHSCcEj70IiusrpFrTgh7JmSaszvqjKPRKxkOY2L/i15bt20wDmIi79B5/fq+SxD3AfPse5+Y7aE+MPYVo31whjJcEDhUncNkQnRBICWPFPm1Wn+jOAu0Tz21TPx2x3Se0dH07RuoTZIolGzB+tvb1ckzWSSteO0YYDWdq5cRvw8P9nTeIAvjO0NG920kPcgZ9Why5G/1N7tvgJj+D+V12MlgVXDzqpSE8eqUdz6h/OaWEEcYcg6Lz/7IwepkCTlgE3NhGWP0qr5IYuItIfFStd5tfNw6vnbAzei8eQdv8robFgmgWv3/Y1PHxae1yrDdPJoGTHWKmlJRxsEQvCAHN+hzAuWWT8L+wQ9LTb0rut4Q/xelo8HJDcpDM+FrW/VsXYwEigyyUZgyHPkRr8kMupuvjgV5vsKkm78/odWuGxeFdS1nwpj7XBbK9uT6OMYPYEYFIsy3eMS/PFRL0Rf425meCAkq/2Dl0mI/BWwU6fkelFbZLOVYWpVKOE3asBr6h+ct1TLovgXKDk0kFbmwB1yKZ5OhPsSZ+ffVn8wh2AtyaH9TW9U6B3CCKL07BbcxSq028h07Bx0Om3RlhoLZjTCc8hTQLJLHx8x6RABUILfzwxlFNIUzm6LZ7riuB2niCWCeNeX/jxLCLTP3hOMn+L0TgorPrhLNQXI10p2vYLA6qfMd3ywN4mtiK5ojOjwLtPCmiznXAlE1BURyffqwmNQBZN0zIHer2VXgyskc2BV5eLnQC3hKJAQBaqAzUc2g+r5Avsxb63RVTgRlYOAR7gH8DbzGg0tKBPQ4cJRV0nPeYN5+lXxx9Ev+ssCsfEbxcH4C+S4xLsfgOlIkqvcllyxNDemE2zcbtan7HBGrcvH5J96QMeBfS56wlcmrle5mDRuTKPjGrNDhRj4knEfYpVY3o7fXiEIZCjofllF+ZCFzF5ii4sPtZZxrp6rVgntf8t0uOD/ccyjSKCw1sUp+EUbpC/iMMJ9KsUaCoiBJA0TyGaOnUEjeKEooraTxCGqX0jctaqmuUuRu6wtUwVLFHPCXmtZHH5IFjqH57wGrpHAN+HM01liW6be6pdquhJ+78ZmIVTYW2QDWmAJTsjHOmcdyNEoX/GWK7LX4UQ2x6C7Gv0+YOdhUx1nZh+Pl2c0kA2Mb++XUZ2oG7S1fxliCDqFS15Y2xrV7A0D+z9GkUAVdB6BqUUcZLo7eIeuVryJEwKUTEmCajAVvV4s0pg4jwCpE1wIWpDXMiUx0AZEhoUgF3KmOmRNXTYOLjP0G3D2FWLoElmkAI0b4gx+tt0Tbj3DNkcodsR4TFe4xCCyRQVp5gMh+jZDpexyTy3wfgkhZOB45B1bvpT+0xkAac+408vvvx9uonzKmePElt0Hr0kuB3GNyRo0Pw2/IbUnSpw1IzAN69hh7oO+1rPrKPrPTLcgXNsx3lFMMqBBNLkWuwUZxpmyj7I6O445soHa0Oglahz/HtPokJFlJPhWezvAlBjdpP++Lhc2qH3zbK+GNdF01dGHDJNmSsVVw9keAcb3h7tGCZA7uxVroYEFsACFvsscuz6L4lZy4VcDrhxuP8yQ1StpsRT4IIkY1ZT8jmCuGK8qIbEy9njAwq3u8Qg5h14kI+EozIM4OC06Ai9QStNxt/FNO/EAMlneF13+mnLW/gFCwD7hqOA2okMhXs36Z/P6W8th4rwxee263ia+kb7du9LRzI04mlgzwxH3XPmGrfcXsfe/8AXtjwNwVHHkWCDz1dcIFvou4PuReqAjxe7/IssqBf4xpLi/Fy65TDSPLFbBGHsfUo5TKSzyoT/XZIj61R2QkkmBdnTeehRKMyQRNkLLrBcrA3lkR4lcuNWaZHnus/T/EDKXMIeaJtRBwdvYC73C06bJFy8s1AmOFrA3pbSnjBajMtAbX1G9ExCC43DAUBvGYSdyF4+1qX0zxa6NJ6InSNEXRzB8IUloVZTnfs3rrBofJFFlJ0f1dsBbfhj8q/oPBIxINmM96Y1DVEBsKuFhOUXbIlKy//lcvIPyYzu8U+887Av4TKEtlyxZLsjPw1ZY6hzwZu0tXjVjIjhLSdh81nKo5wtV/fCX5OjpDmVenvw98hUAl43Gi6RuJGOhpeioAMevT6tBFd5A24yVxB81yhWpD285xxSocS93tv5n+dzyywymuXmB7Qe6PTbaTA06SB/+QFwbhZq4UxPHSxCvo+45O+EItsJjuMvK1rc5sXLpmLeaM4QMrvWYQe8weUAMG3eHTM92qiSpKiEWzFfVgx1mzKX1js6AwKPa8syWIFtua7WXsr1Jzs91xUwG/wcKYxBsVIb2ZOJzKZ4ngx9ZV7T8GzV7SkhtBC/EgPrgqbNjYZWTYpgACY7XEOXmzKBZevLqLzDEnDCmWd6NN01CD8RJcLZadUVqOeg6FTPrIJ3UMFjDsA46RFe18WEEyp7bFo6nBAP1GuwhCCn37CCeM7WXSKhPx53+cGFfERGIPCxXCiY4yCyff6AQ+/J+ImPLG4+jqgNBn+6pfMKdHfkf2mvMHBmwNvE6R9xLQTDxf92LmK4txSwH7Cl1comWCAPqm+25Ssky6wazi5tB7EqtEjcoeucj2ZuWELOWB4dQG5m9xvftYtPcXGGq4HcuJdfC14Fe4Ja1wJ+PZF7oP61elPkZv0E8ya8a/kow9So2EVE1uH2rVmtOyN9RprZddXodwdNs5mw5RLV75XqTLSFNXoRb1vwWhU1OteY9UcSshD29IyJXUoXRs+tidyMz5+C5RKhb+XCker6tCy1RN/zQMU7itOTHHh32vkKh2lImATwIahMLc5HTTdRdRW4lJAjmLs5XnkeViet6w/k6cS9Gd7K2Jbz3tpHugWbnmPfjg+OSquQwvhFLYSfLrnULstTz3/TZrNrLo09HNFToxTfpUvdXiPNRBytJtuwnlimPmUZZnU8LZ7cFUm8J/C9Lte5k8FoQ+73QR3QhYxKfQIyx6ra4pc56ZrFru5JYrhILpQsr9xWtmGM8FKaT3TTMHHA2czjij0aBJJzJJhNusdUANYB29FqZBO7wGjH+0d3Qc9dKEFKj0LI6Z/hEGDexPON9J3XTOvCyAxsppmKM3EjJbqummJEZi4HH0jfjY7PLlJ+V3I7B3JF53TzG97BbPGGsS4k7HYq+5q0dSa3mUCj2fsKuR6m+iytQtF9gkjGd1G8Hl2RCNEPRaVpViktagCsh89+OhruJNxoE2Fg3LuxxuHaQg3QUCXHuTgh/VtYppgI99iKSR2uNyOzmZFp9d8lvh6bMS77/3sRPwcZRb+P+CqasfdN2fG0iqrg27KQfpn9UnLcJ8a39/+PgJnjNHNbuPuxHSQAQSZZPC92oTPa9Bc2QY2rKIEaZkaOsEkqRqEFMZlplXMMXxqyVOPgUoEp/UlX1/glrlIR1fEyQsPJLJmXr5qmsilFFd6VXz0jcoBL3JCH6wxf8yXawV/S8JzWB+Y2gXvS2Wp+NvXgDK012vfoo3Fs6gbvsgPQOdMfxY3B9kwR11GfaDhMDxbaZiCQotCbiq0L0f5USW2VNHtAySuTuHwGHa0cbByEHltF7p9qQ4zxONw7GPljtZ+Vr7NLyDCUlQne6HI5lGcORwnHxuLvqNGwbFVOx5C1WRDsHx5uNnrIAPVbsaXpiFvXelGrGpzr5WEV6/ymIs96JTRt/6leZpWToVe6zhs5lAUZ3thLpm9hqXog4Ki6n4tywBlORQ80KC2XemhmbMWHopSTjOPofOyH4WPUAacevBN2gGyxI6ONrQ94Ufd4zzcNmX8gbv9/PZJAkxpgCpb2j3xcIlo/eyG8MlTeh4pmcV6bM1gEnH+8XV7jA6Fzm3+UPVC8Ihkn8hYp8SlMesVTlKRBr1L1R1DRi7MKGgg1dSG5ONw2IqHOPfg2oNI2UUgOAMku148qgr9cvTLN+0VwsZz/hS9K/ZOz+lEBgc8yWEqPUSdbbxQBH+q7J2zLI1yVYcOzQXkX2JqS299YyCwE+vbWhOvS1dnf0WIdaUBPrif0gNOpxRcCYfC5DY9zCI5iX00Q/kHUvcWnx1Q3MmVjqsBDZMPLFaTd2EFNqDLH2yPAUC5E1uSNDcFZ3hiJV7M1xK3N4SH/6aVKyVqVLBKNUqTttO5gKHkbdBZ4JECo0bFPLCssutwvJKLdXvCcX+cf210pHxXsuwjprAxXlWpxvkpWnIMJaB+r+YkReCvnZW6PSJGnHvk4nnh0KH7ncRp++TjtJroVPH6ggQJuX4AWJn47tQw5mSqXewcSkPJt+1rY4HdQaBKqEWVE5d3MiFOjZdR9vGKuCwP2kzn6O4lKtTOXH5vHHdtdM9vGyF7wNUMubgj45EST0/Tht7ultJYEmz/kwZnsexwuim6/VTMS3PTGvxS9De4wm6qBuHWdGiBRmJN/mkxyyTpV7P3AcgbHZql4o5lHEXjogepuzeZmAcXJamPq1Idw/oLAA8MvyZzZMhxLGxfJDQ+pxVd45DY+9LWZDuDo0Jx52TFcjxPnCGH+JUQyodDeVTLtCG64GlzmPUOZJyhfKXDuhH74ZNGCYoAMf3szGTvR++vZ+xJvt8q6UKUCCFlExwRzkZAtq9FBGjcmioapV6TwFK6a0I5MMamenAQbdYTsuWdmq9jiOGmomBpk1F+jd5fM4SaGSdlDSAadr84DLlcS5rUVUqXgjVxg22MtGugKU1nwxA7opzwbu1AzrBxUWPrI5WP821MHPVoZdOMuhLsHx0xqFP6e8TqUjBa/wb89aef1JIDq/vR36jPAQvOjozcLGCi7a8wWlNu4xJYUJf+gI0gH4s26t6I9OCObTehlwQuMcrM/b8CU3s06Qw0G+WcCJ1XEUhSQ88iV1iJbPbxTswawZeiIm3ulp2JeFwF95PaQpa5AhwdcBQZwcZ4W6a58PI21yU/I66BmJhCxL31ivH31Fn8QYqxC9qnGmwbW37hhL9OWHJNwi8v+fT4IYIrT39RlWQa9iYOUqyoP+/kwAANh6zXZL4nP4CIJ0iMTarXlfCaHKmghCpQBxASWd2mrsuvkJ8e+7MZnbV5+dTwKWPcK7guZgENecryBB4wl7PQ/q5I/VwlhrpUyaurPm6tROzLIM+6v4Dgo/JZzRn3m+onYForCOOu14XIXIWRsalDkzJUNbNiEYhgJ/B3QFPHYRpp+7rMVuF3CLtTT1VqRaSARpME6WRqzHGvqcheJSv3jo03P+WQn7zdrL1I3dpmwc0V/AesFCmh5W5wrcbRW6Cy2dpiniuFV3Vn1jDfl2UGI4FPRhVflyrahMjEvuqny1Y5A2N4JqDjAVtc3weRWKNSH5W6ZNX74rbyUo9JxAje2dnjidz7m9bOF277wseyPVKl3DK5Ik7mRTcQXFewbCMxber70XWkPzgr3X/B9B8n9Ttf7BV3ZyfzzxcFW9OGeoTiJ64LPp61nZpmOSTNqT9IhCdAU0MSm7hcd6YrQZHm4i1GO1iXZbSKR16P/hf+Tz3bP/Iu87XB6ZBK1XAUXevbkSdJ7CNP6Ht8YjIDUWEk9lQWfxmfYj+QwT8FrvsxLDC+aocUY6ZW7kL1wQpuPlPBlsno0tV9tgncNOsafAJY/hlo9C+YKrJwXvwllwfSgvGM8QOegQUQr/lONvxfXbYcEiIe64Pek/3twK/zLYgyJa74foMx1b5c/eYAYN0RE4eLfc4uMR27/5J5UbLuq0C7NdO/n6SM+O2VwIIqZMEY/QhVLFXuSiEZkK3q2nbtqUrnikdw0JKHDMmyiQJc+hIRgChACyxjz7S0tUCF5/sFptpZ5KRiCHWCJnEn0tYjaAvXMBtb0RvnxwHSDP1SkmxBCGbL+VFb0Rz4mt6cQZUZogEJ3vIfBVlX49dbxyFSmUKQ36fMxzJiZMhgw+bgIu4xYxXxnXQwl7TNWw9MdjJ6VfxsF/fBuY6UJrgeJCKPMD7dTfvaaHd+vuxjdxeHPaLV1Wc70pj2Hj0zVXOXMs0arPZaXcBfN9JAEqmde6n+eaz+G20Of3MnB8X76W2Oh7/+Z5DTI+n30xQEKAIZm7fbw9+SRpFDfiuWA4LrpLFuiiTQp8UFNWkqmvTq9N7dFcysNYD2cZAt61O4hEMZkJUKinxmfeqYW9hgxgGwGsMNMgFl0HbNKHO25rICw4vGjTzA+KqU6Empo7K0dgVQQkH29EOri3WuCU6TJ5IO0WnolN1jJ0Nm19xcvY7djHlaQ3rhTdXC3B8e9lWy9XPdMBPSWSgAHPNrAM78MAd/pplB6u62vdiEkzCcdo7CyMQVkhFFkfWpaar/urmEMyO6JIOiRwpc8xXOGnJu9j0o39lZRmMWpeOC2u4761J/ufnVkE4odR3a/hFDaGQH2SLBwZ3vcw97fkX2izL0Xrqd1Zwr4Ni4Jt8D2owiKgiTnNXuJbW4M/nKUea83+MqD0b07EmpDt8ZitKGdyw/Tnn3RPc6foDImMFQuzpx4MgWmwX16620TBBP0q4Ayo3B4kfirlUnRb7AJybdzEsANLAfNIpxvPDXozjsdt/RVul4KkyISLpmwjOTglWKSFazUDVKTHHyqO1CIAr7yXcDj6ALuqalKUlCYCF3+saecUM9rqnZVGt+AO6RhDzSDv5dtn04cSFmqW02heSCc"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import unittest\\nimport pandas as pd\\nimport numpy as np\\nfrom solution import task_func, MIN_PERCENTAGE\\n\\nclass TestTaskFunc(unittest.TestCase):\\n    def setUp(self):\\n        self.data = [[5.1, 5.0, 1.4], [4.9, 4.8, 1.4], [4.7, 4.6, 2.0]]\\n        self.cols = ['x', 'y', 'z']\\n\\n    def test_case_1(self):\\n        self.assertEqual(task_func(self.data, self.cols, 0.9), [('x', 'y')])\\n\\n    def test_case_2(self):\\n        self.assertEqual(task_func(self.data, self.cols, 0.5), [('x', 'y'), ('x', 'z'), ('y', 'z')])\\n\\n    def test_case_3(self):\\n        self.assertEqual(task_func(self.data, self.cols, 0.1), [('x', 'y'), ('x', 'z'), ('y', 'z')])\\n\\n    def test_default_percentage(self):\\n        # Default MIN_PERCENTAGE is 0.75\\n        # |corr(x,y)| = 1.0 > 0.75, |corr(x,z)| = 0.866 > 0.75, |corr(y,z)| = 0.866 > 0.75\\n        self.assertEqual(task_func(self.data, self.cols), [('x', 'y'), ('x', 'z'), ('y', 'z')])\\n\\n    def test_dataframe_input(self):\\n        df = pd.DataFrame(self.data, columns=self.cols)\\n        self.assertEqual(task_func(df, self.cols, 0.9), [('x', 'y')])\\n\\n    def test_no_correlations_exceeding(self):\\n        # Threshold higher than 1.0\\n        self.assertEqual(task_func(self.data, self.cols, 1.0), [])\\n\\n    def test_negative_correlation(self):\\n        # x and z are negatively correlated (-0.866), abs is 0.866\\n        # threshold 0.8 should include (x, z)\\n        res = task_func(self.data, self.cols, 0.8)\\n        self.assertIn(('x', 'z'), res)\\n\\nif __name__ == '__main__':\\n    unittest.main()\\n\",\"path\":\"acceptance_tests.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_4028933730719186448",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1508 characters to acceptance_tests.py.",
+      "role": "tool",
+      "tool_call_id": "call_4028933730719186448"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a18kCKwB70VlVgkuoI1BQPY3jGC/P5VSn5siEE4YImzKbxQcMFz0K4qT6alMo9jlSQZ8W6O29lAmUtIY6nmcIXnXZYjVd3XU+ABjP9Bzvc0RSd112rgvx6ezILAMpDL/iE8IvB/UBkQ32u5fkwW1rP42/PqLMTYRu/3jRcBS+cOvG0Klxw6hQ1lEscfIPezGetXDVjbtYuwj5n+94pb+MOQsQnDkAQQwnQvr0efXkKgzqV+TN0L4t4TdvwR5q/C87Xd+Ur6s6TzOnBPzNXGhuI9c3SrpEJg/tWBBLqLOrmUXVV40Wldkp8uxv3dpTLPWi/LCRzmOyr3OK7dApc/x6VtVgpTDyMaZ+3H1jJZu3ZwmLIa4283dtJqq+2RKaiDNxxOrT7Fv2OfB4jlosMnf04Ruqfgz3TX+rp8bXc8GwTQCKm/B1a4NYmfUvzdiYWaW6OIrRZIgQsd68ABtxyaqWZe7tcd+Lo0BuXS6pIKdtnwt8hLqAr0kTDxOvxUdxWK75GVGQX1UEGM/FLaqtj+Qh8OMF74KO2Tf62XfT6uVQntuUz00JQEY4+1VmZ7n1niqR4lFy0W0nNRm3UNQMZw2AnCZnCOzgbrdjVRJMU5bGo1qy272caBrc6NutwybWMnC0UHKnYxdT2ioVMrVVE067SRThGN87tkDysOl4+nN4NQdTc/emU6fnxHLLHKuzBO2S64dvk2MhO8b5+4YVjbZ9TIlNwL4qkWMqP9WFGyUNeE5ydCND2pCsrl7CAKySlI4sr+bcwydgcshHgQshdfIX9refpWM16glXcModcm/RokUVDb7xd9XR6u74yW4Oc8seeqhQxnh1ce0PXEAR9pElfMFojJ+5PtqBD5rOAPhle+ca8SLsXxNXhj/iEHj6gS0mzBkEo8jBKQuzk695pfiFVpeB2EI3iMzAzK5p75xfmCoR8WigsXmcw6ujF1MHOX+b23Zm/sczqgBnlJuNe2SUaHoJhY986VqDrTPBEMngiNm5nf3fiJXycB9zOIlKFwQoZDkcWmJicErzv66E4wTq/CMZbnmO6scGMUZBFd9Ae9+o4ii8luoIQ45S7rvXMgU9EiEgvjpL3EThynR7ZlN+eVHhFxMcRh9+FY3UuSaeNtxLSm4GAuauNNDz5U+TOAKLtY8DCSxv7d/5yqvm6Jmae+F/RaTErhGp/YpQZytK4eOlhiBF72i7WI4ddI1GntaLsL9mMcTPYLeTwdTB0DgD0YyaL1qYjwngD1Uoo8xuxfHTZWj95sW3CZqy3mob1WVzXBJLrLJirUKJ7gc4B1h2tN9tQ6TUaX40j0ZvB5CuTisk8Mr3wMc9Qo+DxJ2rxmVOzcOUZGitGziePcAyGvXO+TbMI42x1uqfqdPkcynyHINgrv6yVDXpe/lVFLqZYKQofrxJOPpZjneVEfWsXCTN+GpgGM8p3M3jgqXE01KuF3a5l2sQ0YiIIN9U1DPfEpHK83+J8+TwYS8C7538WIO70C2ANWyEq3edKj8Wtwqu+Phm6gVpXv5esXyNy1hPtjNTeepCYjBqeRhzvWArbOuqcFB84NSET6XYd6KLB+aRsYgsDcYNm0bFlh3oinahCOu6MU4fSn91NAWWngWEuLHNQj7fhXndpSXQxn5610AA1K6ensaxqA/orKhuZStLa/dL1bqxxruv3Pu+P/tA6d43CDQS5jSQCK5ap+CWoszet1Nh4fUTCqIZAz898ebgxk6+1lxAg6gocU5vP5OfQv8GIjN4GRwKIdtv60fK68cFZyae2TgQBq1aFAj/B4Kmmk9GyPJ05fKJTHzC1/WFSRP1/tp9HFtLNlndBu7odQfzAd2UcQNyn4GKhAfu+UH4Af9XUw++dYCAuSpf0Km1QaJBw9svLJR6aLd1PH0f+/00f7sImAl9+i6HG5aKlDHLL9PvU+GHd6iMIVIgtWzPUV2tCw8jddwvE5qob1Fxq3fVpggYH3PWY7hUS5qiTE/mQyDRO9Z2udkt5jYGxqdPBxtHM/PwJi/tXoDwgXOJ+Hp3YasdHeTO2SqkUFIODpzLCxdBF7g2AkD10jTuo9QbN7PPXej07T/h4pIZqHVBmf3NjwUSGrLMOk="
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import pandas as pd\\nfrom itertools import combinations\\n\\nMIN_PERCENTAGE = 0.75\\n\\ndef task_func(data, cols, percentage=MIN_PERCENTAGE):\\n    \\\"\\\"\\\"\\n    Identify all pairs of columns in the DataFrame that have an absolute correlation value\\n    exceeding a specified threshold.\\n\\n    Parameters:\\n    - data: 2D array-like or pd.DataFrame\\n    - cols: list of column names\\n    - percentage: float threshold (default MIN_PERCENTAGE = 0.75)\\n\\n    Returns:\\n    - list of tuples: pairs of column names with absolute correlation > percentage\\n    \\\"\\\"\\\"\\n    if percentage is None:\\n        percentage = MIN_PERCENTAGE\\n\\n    if isinstance(data, pd.DataFrame):\\n        df = data[cols] if cols is not None else data\\n    else:\\n        df = pd.DataFrame(data, columns=cols)\\n\\n    if cols is None:\\n        cols = list(df.columns)\\n\\n    corr_matrix = df.corr()\\n\\n    high_corr_pairs = []\\n    for col1, col2 in combinations(cols, 2):\\n        if col1 in corr_matrix.index and col2 in corr_matrix.columns:\\n            val = corr_matrix.loc[col1, col2]\\n            if pd.notna(val) and abs(val) > percentage:\\n                high_corr_pairs.append((col1, col2))\\n\\n    return high_corr_pairs\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_3002669583888521473",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1152 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_3002669583888521473"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1+E97aTFzViz9x4eNkFxqobPxct6FASu4mLMw7AC9HYyiZ17VDYYHU0Xz4SHyI1TZExYsEtDhDie6VJOoZgr9pC7C7XouU0PHVBvU9bb7V9i+Ry4f9UCVS4eG4yInMswLE8GauiRsq0/bMZ1M7v9l6Liqg1pbwqKq4IMjTmACR9fX6xxD77aty7qKsHL0DBR8SEtAd9yHCIMp31eyXCGc/vEC4qo8FWWyUFplClsbzKau8/ANYu"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_5040346212111990894",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_5040346212111990894"
+    },
+    {
+      "content": "Implemented `task_func` to compute pairwise column correlations and return pairs exceeding the absolute correlation threshold.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": true,
+  "questions": 0,
+  "run_id": "r3-vertex-3p8flash",
+  "sample_index": 1,
+  "seed": 20261122,
+  "self_check": null,
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/704",
+  "stakeholder_answers": [],
+  "started_at": "2026-12-17T09:42:56+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/704",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import unittest\nimport pandas as pd\nimport numpy as np\nfrom solution import task_func, MIN_PERCENTAGE\n\nclass TestTaskFunc(unittest.TestCase):\n    def setUp(self):\n        self.data = [[5.1, 5.0, 1.4], [4.9, 4.8, 1.4], [4.7, 4.6, 2.0]]\n        self.cols = ['x', 'y', 'z']\n\n    def test_case_1(self):\n        self.assertEqual(task_func(self.data, self.cols, 0.9), [('x', 'y')])\n\n    def test_case_2(self):\n        self.assertEqual(task_func(self.data, self.cols, 0.5), [('x', 'y'), ('x', 'z'), ('y', 'z')])\n\n    def test_case_3(self):\n        self.assertEqual(task_func(self.data, self.cols, 0.1), [('x', 'y'), ('x', 'z'), ('y', 'z')])\n\n    def test_default_percentage(self):\n        # Default MIN_PERCENTAGE is 0.75\n        # |corr(x,y)| = 1.0 > 0.75, |corr(x,z)| = 0.866 > 0.75, |corr(y,z)| = 0.866 > 0.75\n        self.assertEqual(task_func(self.data, self.cols), [('x', 'y'), ('x', 'z'), ('y', 'z')])\n\n    def test_dataframe_input(self):\n        df = pd.DataFrame(self.data, columns=self.cols)\n        self.assertEqual(task_func(df, self.cols, 0.9), [('x', 'y')])\n\n    def test_no_correlations_exceeding(self):\n        # Threshold higher than 1.0\n        self.assertEqual(task_func(self.data, self.cols, 1.0), [])\n\n    def test_negative_correlation(self):\n        # x and z are negatively correlated (-0.866), abs is 0.866\n        # threshold 0.8 should include (x, z)\n        res = task_func(self.data, self.cols, 0.8)\n        self.assertIn(('x', 'z'), res)\n\nif __name__ == '__main__':\n    unittest.main()\n",
+          "path": "acceptance_tests.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1508 characters to acceptance_tests.py."
+      },
+      {
+        "arguments": {
+          "content": "import pandas as pd\nfrom itertools import combinations\n\nMIN_PERCENTAGE = 0.75\n\ndef task_func(data, cols, percentage=MIN_PERCENTAGE):\n    \"\"\"\n    Identify all pairs of columns in the DataFrame that have an absolute correlation value\n    exceeding a specified threshold.\n\n    Parameters:\n    - data: 2D array-like or pd.DataFrame\n    - cols: list of column names\n    - percentage: float threshold (default MIN_PERCENTAGE = 0.75)\n\n    Returns:\n    - list of tuples: pairs of column names with absolute correlation > percentage\n    \"\"\"\n    if percentage is None:\n        percentage = MIN_PERCENTAGE\n\n    if isinstance(data, pd.DataFrame):\n        df = data[cols] if cols is not None else data\n    else:\n        df = pd.DataFrame(data, columns=cols)\n\n    if cols is None:\n        cols = list(df.columns)\n\n    corr_matrix = df.corr()\n\n    high_corr_pairs = []\n    for col1, col2 in combinations(cols, 2):\n        if col1 in corr_matrix.index and col2 in corr_matrix.columns:\n            val = corr_matrix.loc[col1, col2]\n            if pd.notna(val) and abs(val) > percentage:\n                high_corr_pairs.append((col1, col2))\n\n    return high_corr_pairs\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1152 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 0.314,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 4,
+    "input_tokens": 13358,
+    "output_tokens": 994,
+    "total_tokens": 17259
+  },
+  "trace_events": [],
+  "turn_cap_hit": false,
+  "turns": 4
+}

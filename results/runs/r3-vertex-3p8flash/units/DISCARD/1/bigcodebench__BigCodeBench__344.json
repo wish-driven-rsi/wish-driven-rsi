@@ -1,0 +1,500 @@
+{
+  "api_error": "",
+  "bucket": "AssertionError",
+  "condition": "DISCARD",
+  "config_hash": "7aa065caa52d9990416213b1edd0c4ea04a0b1899c3933bc2e6b0ca5def3ae95",
+  "created_at": "2026-12-17T19:29:19+00:00",
+  "detector_questions": [
+    {
+      "answer": null,
+      "category": "constraints",
+      "label": "constraints and edge cases",
+      "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+      "score": 0.88724
+    },
+    {
+      "answer": null,
+      "category": "signature_types",
+      "label": "signature and types",
+      "question": "What are the exact function signature, parameter types, and return type?",
+      "score": 0.499004
+    },
+    {
+      "answer": null,
+      "category": "error_behaviour",
+      "label": "error behaviour",
+      "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+      "score": 0.275561
+    }
+  ],
+  "duration_s": 90.185,
+  "entry_point": "task_func",
+  "evaluation": {
+    "bucket": "AssertionError",
+    "duration_s": 0.055,
+    "exception": "AssertionError",
+    "output_tail": "...EF\n======================================================================\nERROR: test_case_4 (hidden_test.TestCases.test_case_4)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-vayt0xho/hidden_test.py\", line 44, in test_case_4\n    self.assertTrue(task_func(self.src_folder, self.src_folder))\n                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-vayt0xho/solution.py\", line 33, in task_func\n    raise ValueError(\"Backup directory cannot be inside or equal to the source folder.\")\nValueError: Backup directory cannot be inside or equal to the source folder.\n\n======================================================================\nFAIL: test_case_5 (hidden_test.TestCases.test_case_5)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-vayt0xho/hidden_test.py\", line 48, in test_case_5\n    with self.assertRaises(FileExistsError):\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: FileExistsError not raised\n\n----------------------------------------------------------------------\nRan 5 tests in 0.005s\n\nFAILED (failures=1, errors=1)",
+    "pass": false,
+    "timed_out": false
+  },
+  "final_solution": "import os\nimport shutil\n\ndef task_func(src_folder, backup_dir):\n    \"\"\"\n    Backs up the source folder to the backup directory and then removes the source folder.\n\n    Parameters:\n    - src_folder (str): The path to the source folder to back up.\n    - backup_dir (str): The path to the backup directory.\n\n    Returns:\n    - bool: True if the operation was successful.\n\n    Raises:\n    - ValueError: If the source folder does not exist or is not a directory,\n                  or if backup_dir is invalid.\n    \"\"\"\n    if not src_folder or not os.path.exists(src_folder) or not os.path.isdir(src_folder):\n        raise ValueError(f\"Source folder does not exist or is not a directory: {src_folder}\")\n\n    if not backup_dir:\n        raise ValueError(f\"Invalid backup directory: {backup_dir}\")\n\n    if os.path.isfile(backup_dir):\n        raise ValueError(f\"Backup directory cannot be a file: {backup_dir}\")\n\n    abs_src = os.path.abspath(src_folder)\n    abs_backup = os.path.abspath(backup_dir)\n\n    try:\n        if os.path.commonpath([abs_src, abs_backup]) == abs_src:\n            raise ValueError(\"Backup directory cannot be inside or equal to the source folder.\")\n    except ValueError as e:\n        if \"cannot be inside\" in str(e):\n            raise\n        # Paths on different drives (Windows) have no common path; that's fine.\n        pass\n\n    os.makedirs(backup_dir, exist_ok=True)\n    folder_name = os.path.basename(abs_src)\n    dest_path = os.path.join(backup_dir, folder_name)\n\n    if os.path.abspath(dest_path) == abs_src:\n        raise ValueError(\"Destination path cannot be the same as the source folder.\")\n\n    if os.path.exists(dest_path):\n        if os.path.isdir(dest_path):\n            shutil.rmtree(dest_path)\n        else:\n            os.remove(dest_path)\n\n    shutil.copytree(src_folder, dest_path)\n    shutil.rmtree(src_folder)\n\n    return True\n",
+  "follow_up_questions": [],
+  "hidden_duration_s": 0.055,
+  "hidden_output_tail": "...EF\n======================================================================\nERROR: test_case_4 (hidden_test.TestCases.test_case_4)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-vayt0xho/hidden_test.py\", line 44, in test_case_4\n    self.assertTrue(task_func(self.src_folder, self.src_folder))\n                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-vayt0xho/solution.py\", line 33, in task_func\n    raise ValueError(\"Backup directory cannot be inside or equal to the source folder.\")\nValueError: Backup directory cannot be inside or equal to the source folder.\n\n======================================================================\nFAIL: test_case_5 (hidden_test.TestCases.test_case_5)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/var/folders/9n/phmsx2k138ncpkdrffcfjx9c0000gn/T/wish-eval-vayt0xho/hidden_test.py\", line 48, in test_case_5\n    with self.assertRaises(FileExistsError):\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: FileExistsError not raised\n\n----------------------------------------------------------------------\nRan 5 tests in 0.005s\n\nFAILED (failures=1, errors=1)",
+  "llm_calls": [
+    {
+      "content": "Based on the specification, the following constraints and edge cases are defined:\n\n- Requirements: Uses `os` and `shutil`.\n- A `ValueError` must be raised if the source folder does not exist.\n- An `Exception` must be raised if an error occurs while deleting the source folder.\n- Returns `False` if the operation is otherwise not successful.\n\nAny other specific constraints or edge cases (such as empty inputs, duplicates, ordering, or bounds) are not specified.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 322,
+        "output_tokens": 102,
+        "total_tokens": 736
+      }
+    },
+    {
+      "content": "Based on the specification:\n\n- **Function Name / Signature**: `task_func(src_folder, backup_dir)`\n- **Parameters**:\n  - `src_folder` (str): The path of the source folder to be backed up and deleted.\n  - `backup_dir` (str): The path of the directory where the source folder will be backed up.\n- **Return Type**:\n  - `bool`: True if the operation is successful, False otherwise.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 314,
+        "output_tokens": 102,
+        "total_tokens": 996
+      }
+    },
+    {
+      "content": "Based on the specification:\n\n- A `ValueError` is raised if the source folder does not exist.\n- An `Exception` is raised if an error occurs while deleting the source folder.\n- The function returns `False` if the operation is otherwise not successful (and `True` if it is successful).\n\nAny other handling for invalid or unexpected input is not specified.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "stakeholder",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 321,
+        "output_tokens": 77,
+        "total_tokens": 725
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import os\\nimport shutil\\n\\ndef task_func(src_folder, backup_dir):\\n    \\\"\\\"\\\"\\n    Backs up the source folder to the backup directory and then removes the source folder.\\n\\n    Parameters:\\n    - src_folder (str): The path to the source folder to back up.\\n    - backup_dir (str): The path to the backup directory.\\n\\n    Returns:\\n    - bool: True if the operation was successful.\\n\\n    Raises:\\n    - ValueError: If the source folder does not exist.\\n    \\\"\\\"\\\"\\n    if not os.path.exists(src_folder) or not os.path.isdir(src_folder):\\n        raise ValueError(f\\\"Source folder does not exist: {src_folder}\\\")\\n\\n    os.makedirs(backup_dir, exist_ok=True)\\n    folder_name = os.path.basename(os.path.normpath(src_folder))\\n    dest_path = os.path.join(backup_dir, folder_name)\\n\\n    if os.path.exists(dest_path):\\n        shutil.rmtree(dest_path)\\n\\n    shutil.copytree(src_folder, dest_path)\\n    shutil.rmtree(src_folder)\\n\\n    return True\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 969,
+        "output_tokens": 300,
+        "total_tokens": 3918
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 3927,
+        "output_tokens": 12,
+        "total_tokens": 3948
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import os\\nimport shutil\\n\\ndef task_func(src_folder, backup_dir):\\n    \\\"\\\"\\\"\\n    Backs up the source folder to the backup directory and then removes the source folder.\\n\\n    Parameters:\\n    - src_folder (str): The path to the source folder to back up.\\n    - backup_dir (str): The path to the backup directory.\\n\\n    Returns:\\n    - bool: True if the operation was successful.\\n\\n    Raises:\\n    - ValueError: If the source folder does not exist or is not a directory,\\n                  or if backup_dir is invalid.\\n    \\\"\\\"\\\"\\n    if not src_folder or not os.path.exists(src_folder) or not os.path.isdir(src_folder):\\n        raise ValueError(f\\\"Source folder does not exist or is not a directory: {src_folder}\\\")\\n\\n    if not backup_dir:\\n        raise ValueError(f\\\"Invalid backup directory: {backup_dir}\\\")\\n\\n    if os.path.isfile(backup_dir):\\n        raise ValueError(f\\\"Backup directory cannot be a file: {backup_dir}\\\")\\n\\n    os.makedirs(backup_dir, exist_ok=True)\\n    folder_name = os.path.basename(os.path.abspath(src_folder))\\n    dest_path = os.path.join(backup_dir, folder_name)\\n\\n    if os.path.exists(dest_path):\\n        if os.path.isdir(dest_path):\\n            shutil.rmtree(dest_path)\\n        else:\\n            os.remove(dest_path)\\n\\n    shutil.copytree(src_folder, dest_path)\\n    shutil.rmtree(src_folder)\\n\\n    return True\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 3959,
+        "output_tokens": 407,
+        "total_tokens": 7386
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 7396,
+        "output_tokens": 12,
+        "total_tokens": 7416
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{\"content\":\"import os\\nimport shutil\\n\\ndef task_func(src_folder, backup_dir):\\n    \\\"\\\"\\\"\\n    Backs up the source folder to the backup directory and then removes the source folder.\\n\\n    Parameters:\\n    - src_folder (str): The path to the source folder to back up.\\n    - backup_dir (str): The path to the backup directory.\\n\\n    Returns:\\n    - bool: True if the operation was successful.\\n\\n    Raises:\\n    - ValueError: If the source folder does not exist or is not a directory,\\n                  or if backup_dir is invalid.\\n    \\\"\\\"\\\"\\n    if not src_folder or not os.path.exists(src_folder) or not os.path.isdir(src_folder):\\n        raise ValueError(f\\\"Source folder does not exist or is not a directory: {src_folder}\\\")\\n\\n    if not backup_dir:\\n        raise ValueError(f\\\"Invalid backup directory: {backup_dir}\\\")\\n\\n    if os.path.isfile(backup_dir):\\n        raise ValueError(f\\\"Backup directory cannot be a file: {backup_dir}\\\")\\n\\n    abs_src = os.path.abspath(src_folder)\\n    abs_backup = os.path.abspath(backup_dir)\\n\\n    try:\\n        if os.path.commonpath([abs_src, abs_backup]) == abs_src:\\n            raise ValueError(\\\"Backup directory cannot be inside or equal to the source folder.\\\")\\n    except ValueError as e:\\n        if \\\"cannot be inside\\\" in str(e):\\n            raise\\n        # Paths on different drives (Windows) have no common path; that's fine.\\n        pass\\n\\n    os.makedirs(backup_dir, exist_ok=True)\\n    folder_name = os.path.basename(abs_src)\\n    dest_path = os.path.join(backup_dir, folder_name)\\n\\n    if os.path.abspath(dest_path) == abs_src:\\n        raise ValueError(\\\"Destination path cannot be the same as the source folder.\\\")\\n\\n    if os.path.exists(dest_path):\\n        if os.path.isdir(dest_path):\\n            shutil.rmtree(dest_path)\\n        else:\\n            os.remove(dest_path)\\n\\n    shutil.copytree(src_folder, dest_path)\\n    shutil.rmtree(src_folder)\\n\\n    return True\\n\",\"path\":\"solution.py\"}",
+          "name": "write_file"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 7427,
+        "output_tokens": 557,
+        "total_tokens": 8766
+      }
+    },
+    {
+      "content": "",
+      "finish_reason": "tool_calls",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [
+        {
+          "arguments": "{}",
+          "name": "run_visible_tests"
+        }
+      ],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 8776,
+        "output_tokens": 12,
+        "total_tokens": 8796
+      }
+    },
+    {
+      "content": "Implemented `task_func` to defensively validate paths, create the backup directory, copy the source folder into it, and remove the original source folder.",
+      "finish_reason": "stop",
+      "model": "google/gemini-3.8-flash",
+      "purpose": "generator",
+      "tool_calls": [],
+      "transport": "native",
+      "usage": {
+        "input_tokens": 8807,
+        "output_tokens": 30,
+        "total_tokens": 8870
+      }
+    }
+  ],
+  "messages": [
+    {
+      "content": "You are a coding agent working on one Python task. You cannot browse a repository or read files; the task workspace contains only the files described below. The evaluated file is solution.py, which starts as a stub.\n\nUse write_file to submit code. Use run_visible_tests to run the three visible tests against the current solution.py; use read_error to see the traceback of the last failed run. The stakeholder is unavailable and no answers are available in this condition.\n\nWork in at most 12 assistant turns. When you are done, stop calling tools and reply with a one-line summary. Do not put the solution in the chat; write it with write_file.",
+      "role": "system"
+    },
+    {
+      "content": "## Task\n\n## Wish\n\nBacks up the source folder to the backup directory and then removes the source folder.\n\n## Questions asked to the stakeholder\n\nThe stakeholder was asked the following questions, but the answers are unavailable. Code defensively for these categories:\n\n- **constraints**: What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?\n- **signature_types**: What are the exact function signature, parameter types, and return type?\n- **error_behaviour**: What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?\n\n## Starting file (solution.py)\n\n```python\nimport os\n\nimport shutil\n\ndef task_func(src_folder, backup_dir):\n    # TODO: implement this function.\n    pass\n```\n\n## Visible tests\n\nThese are the three tests the stakeholder remembers. run_visible_tests executes exactly this file:\n\n```python\nfrom solution import task_func\nfrom solution import *  # BigCodeBench official harness runs test and solution\n                          # in one namespace; this keeps module constants resolved.\nimport unittest\nimport tempfile\nimport doctest\n\nclass TestCases(unittest.TestCase):\n\n    def setUp(self):\n        self.src_folder = tempfile.mkdtemp()\n        self.backup_dir = tempfile.mkdtemp()\n        with open(os.path.join(self.src_folder, 'sample.txt'), 'w') as f:\n            f.write('This is a sample file.')\n\n    def tearDown(self):\n        if os.path.exists(self.src_folder):\n            shutil.rmtree(self.src_folder)\n        if os.path.exists(self.backup_dir):\n            shutil.rmtree(self.backup_dir)\n\n    def test_case_1(self):\n        result = task_func(self.src_folder, self.backup_dir)\n        self.assertTrue(result)\n        self.assertFalse(os.path.exists(self.src_folder))\n        self.assertTrue(os.path.exists(os.path.join(self.backup_dir, os.path.basename(self.src_folder), 'sample.txt')))\n\n    def test_case_2(self):\n        shutil.rmtree(self.src_folder)\n        with self.assertRaises(ValueError):\n            task_func(self.src_folder, self.backup_dir)\n\n    def test_case_3(self):\n        os.rmdir(self.backup_dir)\n        result = task_func(self.src_folder, self.backup_dir)\n        self.assertTrue(result)\n        self.assertFalse(os.path.exists(self.src_folder))\n        self.assertTrue(os.path.exists(os.path.join(self.backup_dir, os.path.basename(self.src_folder), 'sample.txt')))\n```\n\nThe questions above were asked, but the answers are unavailable. Implement `solution.py`, coding defensively for those categories.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import os\\nimport shutil\\n\\ndef task_func(src_folder, backup_dir):\\n    \\\"\\\"\\\"\\n    Backs up the source folder to the backup directory and then removes the source folder.\\n\\n    Parameters:\\n    - src_folder (str): The path to the source folder to back up.\\n    - backup_dir (str): The path to the backup directory.\\n\\n    Returns:\\n    - bool: True if the operation was successful.\\n\\n    Raises:\\n    - ValueError: If the source folder does not exist.\\n    \\\"\\\"\\\"\\n    if not os.path.exists(src_folder) or not os.path.isdir(src_folder):\\n        raise ValueError(f\\\"Source folder does not exist: {src_folder}\\\")\\n\\n    os.makedirs(backup_dir, exist_ok=True)\\n    folder_name = os.path.basename(os.path.normpath(src_folder))\\n    dest_path = os.path.join(backup_dir, folder_name)\\n\\n    if os.path.exists(dest_path):\\n        shutil.rmtree(dest_path)\\n\\n    shutil.copytree(src_folder, dest_path)\\n    shutil.rmtree(src_folder)\\n\\n    return True\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_15312946456713610485",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 910 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_15312946456713610485"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1/ruq8fUmJckKs7V0eVQmQx3UUwBURfbk96LcTOk8RAaVMGQLr4bg/CMbBw40DX2St8BUWTAy5e9ZTry7+UecrOwpFe6Pf7IjTDYDShK4v63CDmYn3tSjoaMvzeIY/ERmNuK2RNvqRhj9Pl3fu7QXSYaVuWtr03EhcV9ctXUG8HqUpauBEzQiXd4EdOMYaUxEEwJojIzkUleyAbIPnGYnxROi9gCUGaio0wDuiYYQsKVreCow5n"
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_8853340944680970610",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_8853340944680970610"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import os\\nimport shutil\\n\\ndef task_func(src_folder, backup_dir):\\n    \\\"\\\"\\\"\\n    Backs up the source folder to the backup directory and then removes the source folder.\\n\\n    Parameters:\\n    - src_folder (str): The path to the source folder to back up.\\n    - backup_dir (str): The path to the backup directory.\\n\\n    Returns:\\n    - bool: True if the operation was successful.\\n\\n    Raises:\\n    - ValueError: If the source folder does not exist or is not a directory,\\n                  or if backup_dir is invalid.\\n    \\\"\\\"\\\"\\n    if not src_folder or not os.path.exists(src_folder) or not os.path.isdir(src_folder):\\n        raise ValueError(f\\\"Source folder does not exist or is not a directory: {src_folder}\\\")\\n\\n    if not backup_dir:\\n        raise ValueError(f\\\"Invalid backup directory: {backup_dir}\\\")\\n\\n    if os.path.isfile(backup_dir):\\n        raise ValueError(f\\\"Backup directory cannot be a file: {backup_dir}\\\")\\n\\n    os.makedirs(backup_dir, exist_ok=True)\\n    folder_name = os.path.basename(os.path.abspath(src_folder))\\n    dest_path = os.path.join(backup_dir, folder_name)\\n\\n    if os.path.exists(dest_path):\\n        if os.path.isdir(dest_path):\\n            shutil.rmtree(dest_path)\\n        else:\\n            os.remove(dest_path)\\n\\n    shutil.copytree(src_folder, dest_path)\\n    shutil.rmtree(src_folder)\\n\\n    return True\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_18013931464980412325",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1311 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_18013931464980412325"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a1/0lg/EYdMzWpOvzJw4A4uLfaksodjB1vSJn7RVppVTTxQ8KXp/Ju5leGSWndIUS3U25lYC+VPzH3ve0AxNt1blgKdQ/nS1z+a2YRCh32UxnL5TemXFktNcWaLQx827y9I3NwZ8JO8WSfA61GYhdGOzjNoXZwDgrV2sPTXfVclDSTQgREjkpTnvOSMsdK5W98UyY+8EzqF5FQVvO/TukbaFkM+SK4pwuGiSQlaWXIMRnj8="
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_57279843532548259",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_57279843532548259"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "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"
+            }
+          },
+          "function": {
+            "arguments": "{\"content\":\"import os\\nimport shutil\\n\\ndef task_func(src_folder, backup_dir):\\n    \\\"\\\"\\\"\\n    Backs up the source folder to the backup directory and then removes the source folder.\\n\\n    Parameters:\\n    - src_folder (str): The path to the source folder to back up.\\n    - backup_dir (str): The path to the backup directory.\\n\\n    Returns:\\n    - bool: True if the operation was successful.\\n\\n    Raises:\\n    - ValueError: If the source folder does not exist or is not a directory,\\n                  or if backup_dir is invalid.\\n    \\\"\\\"\\\"\\n    if not src_folder or not os.path.exists(src_folder) or not os.path.isdir(src_folder):\\n        raise ValueError(f\\\"Source folder does not exist or is not a directory: {src_folder}\\\")\\n\\n    if not backup_dir:\\n        raise ValueError(f\\\"Invalid backup directory: {backup_dir}\\\")\\n\\n    if os.path.isfile(backup_dir):\\n        raise ValueError(f\\\"Backup directory cannot be a file: {backup_dir}\\\")\\n\\n    abs_src = os.path.abspath(src_folder)\\n    abs_backup = os.path.abspath(backup_dir)\\n\\n    try:\\n        if os.path.commonpath([abs_src, abs_backup]) == abs_src:\\n            raise ValueError(\\\"Backup directory cannot be inside or equal to the source folder.\\\")\\n    except ValueError as e:\\n        if \\\"cannot be inside\\\" in str(e):\\n            raise\\n        # Paths on different drives (Windows) have no common path; that's fine.\\n        pass\\n\\n    os.makedirs(backup_dir, exist_ok=True)\\n    folder_name = os.path.basename(abs_src)\\n    dest_path = os.path.join(backup_dir, folder_name)\\n\\n    if os.path.abspath(dest_path) == abs_src:\\n        raise ValueError(\\\"Destination path cannot be the same as the source folder.\\\")\\n\\n    if os.path.exists(dest_path):\\n        if os.path.isdir(dest_path):\\n            shutil.rmtree(dest_path)\\n        else:\\n            os.remove(dest_path)\\n\\n    shutil.copytree(src_folder, dest_path)\\n    shutil.rmtree(src_folder)\\n\\n    return True\\n\",\"path\":\"solution.py\"}",
+            "name": "write_file"
+          },
+          "id": "call_4291620105900144205",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Wrote 1864 characters to solution.py.",
+      "role": "tool",
+      "tool_call_id": "call_4291620105900144205"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "extra_content": {
+            "google": {
+              "thought_signature": "AY89a18/t0DTyCsFXJ7DEG3wW4Pi6IsqYAW/gmH90JQsl7PE0IlNcpdvTsLF80UWK74ezgdkiQRTSIfMMdvIVljWRViirP9YO3jbNE06IVjfGaAqpPySJGPr1jXE7p4/F1WDcgrDDctx0QMDaMunb/DIwMYEyCv2OR2h/OL6MGUgY/+X87XGKRqQwBv4AqzuSaajTzUbnqzrqNnD6oYJZQ3EOQ6KSMOY++JJFTmvsd2TzLB8jw0="
+            }
+          },
+          "function": {
+            "arguments": "{}",
+            "name": "run_visible_tests"
+          },
+          "id": "call_11242988575055482068",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Visible tests passed.",
+      "role": "tool",
+      "tool_call_id": "call_11242988575055482068"
+    },
+    {
+      "content": "Implemented `task_func` to defensively validate paths, create the backup directory, copy the source folder into it, and remove the original source folder.",
+      "role": "assistant"
+    }
+  ],
+  "no_call_feedback": [],
+  "pass": false,
+  "questions": 3,
+  "run_id": "r3-vertex-3p8flash",
+  "sample_index": 1,
+  "seed": 20261122,
+  "self_check": null,
+  "solution_written": true,
+  "source": "bigcodebench",
+  "source_task_id": "BigCodeBench/344",
+  "stakeholder_answers": [
+    {
+      "answer": null,
+      "category": "constraints"
+    },
+    {
+      "answer": null,
+      "category": "signature_types"
+    },
+    {
+      "answer": null,
+      "category": "error_behaviour"
+    }
+  ],
+  "started_at": "2026-12-17T19:27:49+00:00",
+  "status": "complete",
+  "task_key": "bigcodebench/BigCodeBench/344",
+  "tools": {
+    "ask_used": 0,
+    "calls": [
+      {
+        "arguments": {
+          "content": "import os\nimport shutil\n\ndef task_func(src_folder, backup_dir):\n    \"\"\"\n    Backs up the source folder to the backup directory and then removes the source folder.\n\n    Parameters:\n    - src_folder (str): The path to the source folder to back up.\n    - backup_dir (str): The path to the backup directory.\n\n    Returns:\n    - bool: True if the operation was successful.\n\n    Raises:\n    - ValueError: If the source folder does not exist.\n    \"\"\"\n    if not os.path.exists(src_folder) or not os.path.isdir(src_folder):\n        raise ValueError(f\"Source folder does not exist: {src_folder}\")\n\n    os.makedirs(backup_dir, exist_ok=True)\n    folder_name = os.path.basename(os.path.normpath(src_folder))\n    dest_path = os.path.join(backup_dir, folder_name)\n\n    if os.path.exists(dest_path):\n        shutil.rmtree(dest_path)\n\n    shutil.copytree(src_folder, dest_path)\n    shutil.rmtree(src_folder)\n\n    return True\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 910 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import os\nimport shutil\n\ndef task_func(src_folder, backup_dir):\n    \"\"\"\n    Backs up the source folder to the backup directory and then removes the source folder.\n\n    Parameters:\n    - src_folder (str): The path to the source folder to back up.\n    - backup_dir (str): The path to the backup directory.\n\n    Returns:\n    - bool: True if the operation was successful.\n\n    Raises:\n    - ValueError: If the source folder does not exist or is not a directory,\n                  or if backup_dir is invalid.\n    \"\"\"\n    if not src_folder or not os.path.exists(src_folder) or not os.path.isdir(src_folder):\n        raise ValueError(f\"Source folder does not exist or is not a directory: {src_folder}\")\n\n    if not backup_dir:\n        raise ValueError(f\"Invalid backup directory: {backup_dir}\")\n\n    if os.path.isfile(backup_dir):\n        raise ValueError(f\"Backup directory cannot be a file: {backup_dir}\")\n\n    os.makedirs(backup_dir, exist_ok=True)\n    folder_name = os.path.basename(os.path.abspath(src_folder))\n    dest_path = os.path.join(backup_dir, folder_name)\n\n    if os.path.exists(dest_path):\n        if os.path.isdir(dest_path):\n            shutil.rmtree(dest_path)\n        else:\n            os.remove(dest_path)\n\n    shutil.copytree(src_folder, dest_path)\n    shutil.rmtree(src_folder)\n\n    return True\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1311 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      },
+      {
+        "arguments": {
+          "content": "import os\nimport shutil\n\ndef task_func(src_folder, backup_dir):\n    \"\"\"\n    Backs up the source folder to the backup directory and then removes the source folder.\n\n    Parameters:\n    - src_folder (str): The path to the source folder to back up.\n    - backup_dir (str): The path to the backup directory.\n\n    Returns:\n    - bool: True if the operation was successful.\n\n    Raises:\n    - ValueError: If the source folder does not exist or is not a directory,\n                  or if backup_dir is invalid.\n    \"\"\"\n    if not src_folder or not os.path.exists(src_folder) or not os.path.isdir(src_folder):\n        raise ValueError(f\"Source folder does not exist or is not a directory: {src_folder}\")\n\n    if not backup_dir:\n        raise ValueError(f\"Invalid backup directory: {backup_dir}\")\n\n    if os.path.isfile(backup_dir):\n        raise ValueError(f\"Backup directory cannot be a file: {backup_dir}\")\n\n    abs_src = os.path.abspath(src_folder)\n    abs_backup = os.path.abspath(backup_dir)\n\n    try:\n        if os.path.commonpath([abs_src, abs_backup]) == abs_src:\n            raise ValueError(\"Backup directory cannot be inside or equal to the source folder.\")\n    except ValueError as e:\n        if \"cannot be inside\" in str(e):\n            raise\n        # Paths on different drives (Windows) have no common path; that's fine.\n        pass\n\n    os.makedirs(backup_dir, exist_ok=True)\n    folder_name = os.path.basename(abs_src)\n    dest_path = os.path.join(backup_dir, folder_name)\n\n    if os.path.abspath(dest_path) == abs_src:\n        raise ValueError(\"Destination path cannot be the same as the source folder.\")\n\n    if os.path.exists(dest_path):\n        if os.path.isdir(dest_path):\n            shutil.rmtree(dest_path)\n        else:\n            os.remove(dest_path)\n\n    shutil.copytree(src_folder, dest_path)\n    shutil.rmtree(src_folder)\n\n    return True\n",
+          "path": "solution.py"
+        },
+        "name": "write_file",
+        "ok": true,
+        "result": "Wrote 1864 characters to solution.py."
+      },
+      {
+        "arguments": {},
+        "name": "run_visible_tests",
+        "ok": true,
+        "result": "Visible tests passed."
+      }
+    ],
+    "questions": [],
+    "solution_written": true,
+    "visible_runs": [
+      {
+        "duration_s": 0.058,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.004s\n\nOK"
+      },
+      {
+        "duration_s": 0.052,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.004s\n\nOK"
+      },
+      {
+        "duration_s": 0.053,
+        "exception": "None",
+        "ok": true,
+        "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.004s\n\nOK"
+      }
+    ]
+  },
+  "totals": {
+    "cached_calls": 0,
+    "calls": 10,
+    "input_tokens": 42218,
+    "output_tokens": 1611,
+    "total_tokens": 51557
+  },
+  "trace_events": [
+    {
+      "event": "detector_prepass",
+      "questions": [
+        {
+          "answer": null,
+          "category": "constraints",
+          "label": "constraints and edge cases",
+          "question": "What constraints and edge cases should the implementation handle (for example empty inputs, duplicates, ordering, or bounds)?",
+          "score": 0.88724
+        },
+        {
+          "answer": null,
+          "category": "signature_types",
+          "label": "signature and types",
+          "question": "What are the exact function signature, parameter types, and return type?",
+          "score": 0.499004
+        },
+        {
+          "answer": null,
+          "category": "error_behaviour",
+          "label": "error behaviour",
+          "question": "What should happen on invalid or unexpected input — which exceptions should be raised, or what should be returned?",
+          "score": 0.275561
+        }
+      ]
+    }
+  ],
+  "turn_cap_hit": false,
+  "turns": 7
+}

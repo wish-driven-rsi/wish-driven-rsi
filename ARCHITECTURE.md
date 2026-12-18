@@ -72,7 +72,11 @@ model for inference; `train` is the CLI entry point.
 `conditions` defines the nine conditions; `loop` runs the ReAct loop and the direct-sample
 conditions; `tools` implements the four agent tools; `execution` runs generated code in a
 subprocess with a scrubbed environment and timeouts; `stakeholder` simulates the user from the
-L0 specification; `llm` is the OpenAI-compatible client with native and text tool transports;
+L0 specification; `llm` is the OpenAI-compatible client with native and text tool transports (tool calls
+replay Gemini's `extra_content` thought signatures); `config` holds `EndpointConfig`, which
+reads `VLLM_*` and `VLLM_FRONTIER_*` variables: `SEND_SEED=false` omits the OpenAI sampling
+seed (Gemini's OpenAI-compatible endpoint rejects it) and `ENABLE_THINKING=none` omits vLLM's
+`chat_template_kwargs`;
 `prompts` keeps every prompt template in one place; `runner` is the resumable CLI;
 `report` and `bootstrap` aggregate results; `endpoint_check` probes an endpoint before a run.
 A loop unit ends at the twelve-turn cap (`turn_cap_hit`), at a context-length overflow
@@ -80,6 +84,11 @@ A loop unit ends at the twelve-turn cap (`turn_cap_hit`), at a context-length ov
 endpoint errors set `api_error` and leave the unit missing until a resume re-runs it.
 `reclassify` converts the overflow `api_error` units of run directories made before the
 context cap into context-cap units.
+
+The single-category conditions (SC_SIG, SC_EX, SC_CON, SC_ERR) and the learned policy P1 are
+not in `conditions`; `scripts/run_value_study.py` builds them on the H3 loop (targeted
+prepass, requirements block, self-check repair) and shares the Vertex client with
+`scripts/run_vertex_full.py`.
 
 The 300 held-out tasks are used only once, by the preregistered final evaluation
 ([`docs/preregistration-heldout.md`](docs/preregistration-heldout.md)). `smoke`, `pilot` and
@@ -125,6 +134,19 @@ in both run manifests are equal. It restricts both runs to the sample indices r5
 for every condition and task (a capped run of one or two sample-index shards) and refuses
 uneven coverage. It writes `results/analysis-r5/model_swap.{json,md}`.
 
+### `scripts/` and `colab/`: final-report studies
+
+`run_vertex_full.py` (nine conditions on Gemini via Vertex AI) and `run_value_study.py` (SC and
+P1) produce `results/runs/{r3-vertex-3p8flash,r3-vertex-3p7flash,r4-sc-37flash,r4-p1-37flash}/`.
+`arch_study_frozen.py`, `arch_study_lora.py` and `arch_finalize.py` write
+`results/analysis/arch-study/` (detector architectures on the 500 R2b train tasks);
+`value_analysis.py` and `p1_analysis.py` write `results/analysis/value-study/`; `critic_h5.py`
+writes `results/analysis/critic-h5/`. `check_report.py` recomputes every table, figure and
+headline number of `paper/main.pdf` from `results/` and checks the 8-page body
+(`PYTHONPATH=src uv run python scripts/check_report.py`); `paper/PROVENANCE.md`
+maps numbers to sources. `colab/` holds notebooks that verify the digits and retrain the
+trained components (see `colab/README.md`).
+
 ## Design principles
 
 - **Determinism and provenance.** Every artifact records its inputs' hashes; splits and
@@ -134,7 +156,8 @@ uneven coverage. It writes `results/analysis-r5/model_swap.{json,md}`.
   checked by rerunning `make detector-smoothed` or `make levels`.
 - **No leakage.** The 300 held-out tasks are never used for training, calibration, threshold
   selection or the pilot; hidden tests never enter the agent workspace.
-- **CPU-first.** Everything except the R2b pilot (vLLM on an A100) runs on CPU, and the
+- **CPU-first.** Everything except the Qwen pilots (vLLM on an A100) and the Gemini API runs
+  runs on CPU, and the
   harness path is exercised end to end against a fake endpoint in tests.
 - **Lazy heavy imports.** `torch` and `sentence-transformers` are imported only inside the
   detector functions that need them, so the rest of the package imports quickly.

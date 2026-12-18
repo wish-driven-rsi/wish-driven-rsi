@@ -152,14 +152,16 @@ def evaluate_solution(task: Task, solution_source: str, *, timeout: float = HIDD
 def _assistant_message(result: ChatResult) -> dict:
     message: dict = {"role": "assistant", "content": result.content or ""}
     if result.tool_calls:
-        message["tool_calls"] = [
-            {
+        message["tool_calls"] = []
+        for call in result.tool_calls:
+            item: dict = {
                 "id": call.id,
                 "type": "function",
                 "function": {"name": call.name, "arguments": call.arguments},
             }
-            for call in result.tool_calls
-        ]
+            if getattr(call, "extra_content", None):
+                item["extra_content"] = call.extra_content
+            message["tool_calls"].append(item)
     return message
 
 
